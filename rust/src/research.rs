@@ -188,6 +188,12 @@ impl App {
         self.cmd.clear();
         self.completions.clear();
         self.focus_list();
+        self.research_set(func, i);
+    }
+
+    /// Point the current research view (self.research, or a Launchpad panel swapped into it) at
+    /// security i and function func, keeping its state when the security is the same.
+    pub fn research_set(&mut self, func: Func, i: usize) {
         match self.research.as_mut() {
             Some(r) if r.sec == i => r.func = func,
             _ => {
@@ -220,7 +226,7 @@ impl App {
     }
 
     /// Start whatever the current function needs (options chains or a data blob).
-    fn research_activate(&mut self) {
+    pub fn research_activate(&mut self) {
         let Some(r) = self.research.as_mut() else { return };
         r.top = 0;
         if !r.func.is_options() {
@@ -376,15 +382,19 @@ impl App {
         if date.is_none() {
             let err = got.as_ref().err().cloned().unwrap_or_default();
             self.opt.expiries.insert(sym.clone(), (now, expiries.clone().filter(|e| !e.is_empty()), err.clone()));
-            if let Some(r) = &self.research
-                && r.symbol == sym
-                && r.expiries.is_empty()
-            {
+            let mut waiting = false;
+            self.each_view(|app| waiting |= app.research.as_ref().is_some_and(|r| r.symbol == sym && r.expiries.is_empty()));
+            if waiting {
                 // store the nearest chain first so got_expiries sees it as fresh
                 if let Ok(ch) = &got {
                     self.store_chain(&sym, ch.expiry, Ok(ch.clone()));
                 }
-                self.got_expiries(expiries.unwrap_or_default(), &err);
+                let ex = expiries.unwrap_or_default();
+                self.each_view(|app| {
+                    if app.research.as_ref().is_some_and(|r| r.symbol == sym && r.expiries.is_empty()) {
+                        app.got_expiries(ex.clone(), &err);
+                    }
+                });
                 return;
             }
         }
@@ -402,12 +412,15 @@ impl App {
         let now = Instant::now();
         let slot = match (got, old) {
             (Ok(ch), old) => {
-                if let Some(r) = self.research.as_mut()
-                    && r.symbol == sym
-                    && r.expiries.get(r.exp_i) == Some(&d)
-                    && let Some(Some(o)) = old.as_ref().map(|s| s.chain.as_ref())
-                {
-                    diff(&mut r.flash, o, &ch, now);
+                if let Some(Some(o)) = old.as_ref().map(|s| s.chain.as_ref()) {
+                    self.each_view(|app| {
+                        if let Some(r) = app.research.as_mut()
+                            && r.symbol == sym
+                            && r.expiries.get(r.exp_i) == Some(&d)
+                        {
+                            diff(&mut r.flash, o, &ch, now);
+                        }
+                    });
                 }
                 Slot { at: now, chain: Some(ch), err: String::new(), fetched: Utc::now() }
             }
@@ -422,6 +435,10 @@ impl App {
         if self.demo {
             return;
         }
+        self.each_view(|app| app.research_tick_one(now));
+    }
+
+    fn research_tick_one(&mut self, now: Instant) {
         let Some(r) = self.research.as_mut() else { return };
         if now < r.next_refresh {
             return;

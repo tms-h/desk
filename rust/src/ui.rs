@@ -306,8 +306,8 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         put(buf, 0, 0, "desk: window too small", area.width, fg(T::DIM));
         return;
     }
-    if app.research.is_some() {
-        let cmd = crate::ui_opt::draw(buf, area, app);
+    if app.lp.is_some() || app.research.is_some() {
+        let cmd = if app.lp.is_some() { crate::ui_lp::draw(buf, area, app) } else { crate::ui_opt::draw(buf, area, app) };
         if !app.completions.is_empty() && app.focus == Focus::Cmd {
             draw_completions(buf, area, cmd, app);
         }
@@ -999,6 +999,11 @@ fn hints_for(app: &App) -> (&'static str, Vec<(&'static str, &'static str)>) {
     let tail = [("?", "help"), ("^P", "search")];
     let view: Vec<(&str, &str)> = if app.shape.views.is_empty() { vec![] } else { vec![("[ ]", "view")] };
     let mut h: Vec<(&str, &str)>;
+    if app.lp.is_some() && app.focus != Focus::Cmd {
+        let mut h = crate::ui_lp::hints(app);
+        h.extend(tail);
+        return ("LP", h);
+    }
     if let Some(r) = &app.research
         && app.focus != Focus::Cmd
     {
@@ -1170,7 +1175,7 @@ pub(crate) fn app_data_label(app: &App, w: usize) -> Ln {
     t
 }
 
-fn draw_completions(buf: &mut Buffer, area: Rect, cmd: Rect, app: &App) {
+pub(crate) fn draw_completions(buf: &mut Buffer, area: Rect, cmd: Rect, app: &App) {
     let n = app.completions.len().min(8);
     let w = 70.min(area.width.saturating_sub(4));
     let h = n as u16 + 2;

@@ -23,7 +23,7 @@ const HEAT_HI: Color = Color::Rgb(0x3d, 0x24, 0x12);
 const COMPARE: Color = Color::Rgb(0x4b, 0x53, 0x63);
 const LIQ_MAX: usize = 26;
 
-fn st(f: Option<Color>, b: Option<Color>, bold: bool) -> Style {
+pub(crate) fn st(f: Option<Color>, b: Option<Color>, bold: bool) -> Style {
     let mut s = Style::new();
     if let Some(c) = f {
         s = s.fg(c);
@@ -145,7 +145,7 @@ pub fn draw(buf: &mut Buffer, area: Rect, app: &mut App) -> Rect {
 }
 
 /// HIVG/DES/FA/EE/ANR: lines from ui_fund, scrolled. Returns the clamped (top, cursor row).
-fn draw_data(buf: &mut Buffer, a: Rect, app: &App, r: &Research) -> (usize, Option<usize>) {
+pub(crate) fn draw_data(buf: &mut Buffer, a: Rect, app: &App, r: &Research) -> (usize, Option<usize>) {
     let (w, h) = (a.width as usize, a.height as usize);
     if w < 20 || h < 4 {
         return (r.top, None);
@@ -170,7 +170,7 @@ fn chip(label: &str, value: &str, colour: Color) -> Ln {
     Ln::new().s(format!(" {label} "), fg_bg(T::DIM, T::RAISED)).s(format!("{value} "), st(Some(colour), Some(T::RAISED), true))
 }
 
-fn chips(app: &App, r: &Research, room: usize) -> Ln {
+pub(crate) fn chips(app: &App, r: &Research, room: usize) -> Ln {
     if !r.func.is_options() {
         return fill_chips(crate::ui_fund::chips(app, r), room);
     }
@@ -263,7 +263,7 @@ fn draw_cmdline(buf: &mut Buffer, rr: Rect, app: &App, r: &Research) {
     draw_ln(buf, rr.x, rr.y, rr.width, &ln);
 }
 
-fn draw_status(buf: &mut Buffer, rr: Rect, app: &App) {
+pub(crate) fn draw_status(buf: &mut Buffer, rr: Rect, app: &App) {
     let w = rr.width as usize;
     let mut left = Ln::new();
     if let Some((m, until)) = &app.status_msg
@@ -327,7 +327,7 @@ fn expiry_strip(buf: &mut Buffer, x: u16, y: u16, w: u16, app: &App, r: &Researc
 
 // ---------------------------------------------------------------- OMON
 
-fn draw_omon(buf: &mut Buffer, a: Rect, app: &App, r: &Research) {
+pub(crate) fn draw_omon(buf: &mut Buffer, a: Rect, app: &App, r: &Research) {
     if a.width < 20 || a.height < 6 {
         return;
     }
@@ -342,7 +342,8 @@ fn draw_omon(buf: &mut Buffer, a: Rect, app: &App, r: &Research) {
     };
     let card_right = w >= 150;
     let card_w = if card_right { 34 } else { 0 };
-    let card_h = if card_right { 0 } else { 4 };
+    // a short view (a Launchpad tile) gives its rows to strikes: the card would leave one row of chain
+    let card_h = if card_right || h < 16 { 0 } else { 4 };
     let tw = w - card_w - if card_right { 2 } else { 0 };
     let th = h.saturating_sub(3 + card_h + usize::from(card_h > 0));
     let cur = r.index(ch);
@@ -350,7 +351,7 @@ fn draw_omon(buf: &mut Buffer, a: Rect, app: &App, r: &Research) {
     let row = &ch.rows[cur];
     if card_right {
         card_v(buf, a.x + tw as u16 + 2, y0, card_w, ch, row);
-    } else {
+    } else if card_h > 0 {
         card_h_draw(buf, a.x, y0 + th as u16 + 1, w, ch, row);
     }
 }
@@ -826,7 +827,7 @@ impl Canvas {
     }
 }
 
-fn draw_skew(buf: &mut Buffer, a: Rect, app: &App, r: &Research) {
+pub(crate) fn draw_skew(buf: &mut Buffer, a: Rect, app: &App, r: &Research) {
     if a.width < 20 || a.height < 8 {
         return;
     }

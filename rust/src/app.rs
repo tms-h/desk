@@ -21,6 +21,7 @@ pub const FUNCS: &[(&str, &str)] = &[
     ("FA", "financial statements"),
     ("EE", "earnings estimates and surprises"),
     ("ANR", "analyst ratings and price targets"),
+    ("LP", "launchpad: 2-4 views tiled; LP SAVE name, LP name, LP ADD SPY OMON, LP CLOSE"),
     ("ADD", "add the loaded security to the watchlist (saved)"),
     ("RM", "remove the loaded security from the watchlist (saved)"),
     ("HELP", "all keys and commands"),
@@ -160,6 +161,9 @@ pub struct App {
     /// OMON/SKEW full screen, when up.
     pub research: Option<crate::research::Research>,
     pub opt: crate::research::OptStore,
+    pub lp: Option<crate::app_lp::Launchpad>,
+    /// Demo mode keeps saved layouts in memory (never touches config.toml).
+    pub lp_demo_layouts: std::collections::BTreeMap<String, Vec<String>>,
 }
 
 impl App {
@@ -220,6 +224,8 @@ impl App {
             live: None,
             research: None,
             opt: Default::default(),
+            lp: None,
+            lp_demo_layouts: Default::default(),
         }
     }
 
@@ -340,6 +346,9 @@ impl App {
         }
         if self.focus == Focus::Cmd {
             self.cmd_key(k);
+            return;
+        }
+        if self.lp.is_some() && self.lp_key(k) {
             return;
         }
         if self.research.is_some() && self.research_key(k) {
@@ -516,7 +525,7 @@ impl App {
     fn cmd_key(&mut self, k: KeyEvent) {
         let ctrl = k.modifiers.contains(KeyModifiers::CONTROL);
         match k.code {
-            KeyCode::Esc if self.research.is_some() => {
+            KeyCode::Esc if self.research.is_some() || self.lp.is_some() => {
                 self.cmd.clear();
                 self.completions.clear();
                 self.focus_list();
@@ -682,6 +691,19 @@ impl App {
         let up = raw.to_uppercase();
         let mut toks: Vec<&str> = up.split_whitespace().collect();
         if toks.is_empty() {
+            self.focus_list();
+            return true;
+        }
+        if self.lp.is_some() && self.lp_command(raw) {
+            self.cmd.clear();
+            self.completions.clear();
+            self.focus_list();
+            return true;
+        }
+        if toks[0] == "LP" {
+            self.lp_open(raw);
+            self.cmd.clear();
+            self.completions.clear();
             self.focus_list();
             return true;
         }

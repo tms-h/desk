@@ -66,6 +66,26 @@ tmux resize-window -t $S -x 80 -y 24; sleep 0.4; cap gp-spread-80x24
 tmux resize-window -t $S -x 200 -y 50; sleep 0.3
 type "NVDA/AVGO DES"; tmux send-keys -t $S Enter; sleep 0.3; cap gp-des-refused
 type "NVDA"; tmux send-keys -t $S Enter; sleep 0.3; cap back-to-nvda
+# Launchpad: open, move, view keys in a tile, retarget, add/close, save/load, resize, back
+type "LP"; tmux send-keys -t $S Enter; sleep 0.5; cap lp-default
+tmux send-keys -t $S C-Right; sleep 0.2; tmux send-keys -t $S c; sleep 0.3; cap lp-skew-compare
+tmux send-keys -t $S Tab; sleep 0.3; cap lp-tab-omon
+type "AAPL"; tmux send-keys -t $S Enter; sleep 0.4; cap lp-aapl
+type "HIVG"; tmux send-keys -t $S Enter; sleep 0.4; cap lp-hivg
+type "LP ADD NVDA DES"; tmux send-keys -t $S Enter; sleep 0.3; cap lp-add-full
+tmux send-keys -t $S C-Down; sleep 0.2; type "LP CLOSE"; tmux send-keys -t $S Enter; sleep 0.3; cap lp-closed
+type "LP ADD NVDA FA"; tmux send-keys -t $S Enter; sleep 0.4; cap lp-added-fa
+for k in ']' p j j; do tmux send-keys -t $S "$k"; sleep 0.1; done; sleep 0.2; cap lp-fa-keys
+type "LP SAVE mm"; tmux send-keys -t $S Enter; sleep 0.3; cap lp-saved
+type "LP"; tmux send-keys -t $S Enter; sleep 0.4; cap lp-reload-default
+type "LP mm"; tmux send-keys -t $S Enter; sleep 0.4; cap lp-load-mm
+type "LP LIST"; tmux send-keys -t $S Enter; sleep 0.3; cap lp-list
+tmux resize-window -t $S -x 80 -y 24; sleep 0.4; cap lp-80x24
+tmux resize-window -t $S -x 300 -y 80; sleep 0.4; cap lp-300x80
+tmux resize-window -t $S -x 200 -y 50; sleep 0.3
+for k in C-Left C-Up C-Right C-Down j k '[' ']'; do tmux send-keys -t $S "$k"; sleep 0.05; done
+type "NVDA GP"; tmux send-keys -t $S Enter; sleep 0.4; cap lp-left-for-gp
+type "LP"; tmux send-keys -t $S Enter; sleep 0.4; tmux send-keys -t $S Escape; sleep 0.3; cap lp-esc
 for i in $(seq 1 30); do tmux send-keys -t $S j; sleep 0.05; tmux send-keys -t $S k; sleep 0.05; done
 tmux send-keys -t $S C-q; sleep 0.3
 tmux kill-session -t $S 2>/dev/null
