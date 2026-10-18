@@ -33,6 +33,25 @@ impl Tf {
 pub enum Kind {
     Equity,
     Index,
+    /// An expression over tickers (GP NVDA/AMD): quote and history computed from its legs.
+    Expr,
+}
+
+/// The parts of an expression security: the tree, its legs (symbol, index into App.all), the previous
+/// close (kept explicitly: a spread's prev can be negative) and the 1Y z-score (z, mean, sd).
+#[derive(Clone, Debug)]
+pub struct ExprSec {
+    pub node: crate::expr::Node,
+    pub legs: Vec<(String, usize)>,
+    pub prev: f64,
+    pub z: (Option<f64>, Option<f64>, Option<f64>),
+}
+
+impl ExprSec {
+    /// A spread or sum: a % move means nothing there (it flips sign at zero).
+    pub fn is_spread(&self) -> bool {
+        matches!(self.node, crate::expr::Node::Bin('+' | '-', ..))
+    }
 }
 
 /// How a price prints: decimals, with thousands separators.
@@ -64,6 +83,7 @@ pub struct Security {
     pub hi52: Option<f64>,
     pub summary: String,
     pub info_loaded: bool,
+    pub ex: Option<Box<ExprSec>>,
 }
 
 impl Security {
@@ -92,9 +112,13 @@ impl Security {
             hi52: None,
             summary: String::new(),
             info_loaded: false,
+            ex: None,
         }
     }
     pub fn prev_close(&self) -> f64 {
+        if let Some(e) = &self.ex {
+            return e.prev;
+        }
         self.last / (1.0 + self.chg_pct / 100.0)
     }
     pub fn day_open(&self) -> f64 {
@@ -137,6 +161,7 @@ impl Security {
                 s if s.contains("Crypto") => "Curncy".into(),
                 _ => "Index".into(),
             },
+            Kind::Expr => if long { "Expression".into() } else { "Expr".into() },
             Kind::Equity => {
                 let cc = if self.exchange == "ASX" || self.yahoo.ends_with(".AX") { "AU" } else { "US" };
                 if long { format!("{cc} Equity") } else { cc.into() }

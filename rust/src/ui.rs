@@ -273,7 +273,7 @@ pub fn layout(app: &App, area: Rect) -> Areas {
             (Some(work), None)
         };
         if let Some(c) = centre {
-            let need = keystats_lines(app.sec(), c.width.saturating_sub(4).max(20) as usize).len() as u16 + 2;
+            let need = keystats_lines(app.sec(), &app.all, c.width.saturating_sub(4).max(20) as usize).len() as u16 + 2;
             if c.height >= 22 {
                 let (ch, st) = split_v(c, c.height - need);
                 a.chart = Some(ch);
@@ -342,7 +342,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     }
     if let Some(r) = a.stats {
         let inner = panel(buf, r, &plain_title("KEY STATS"), "", false);
-        for (i, ln) in keystats_lines(app.sec(), inner.width as usize).iter().enumerate() {
+        for (i, ln) in keystats_lines(app.sec(), &app.all, inner.width as usize).iter().enumerate() {
             if (i as u16) < inner.height {
                 draw_ln(buf, inner.x, inner.y + i as u16, inner.width, ln);
             }
@@ -741,10 +741,23 @@ fn draw_chart_panel(buf: &mut Buffer, r: Rect, app: &App) {
     if !s.has_quote {
         put(buf, r.x, r.y + 1, "—", r.width, fgb(T::TEXT));
     }
-    let l2 = if !s.has_quote { Ln::new() } else { Ln::new()
+    // A % move only means something for a ratio or a price; on a spread it flips sign at zero.
+    let spread = s.ex.as_ref().is_some_and(|e| e.is_spread());
+    let move_txt = if spread { String::new() } else { format!("  {}", pct(chp)) };
+    let mut l2 = if !s.has_quote { Ln::new() } else { Ln::new()
         .s(s.px(), fgb(T::TEXT))
-        .s(format!("  {}{}  {}", if ch >= 0.0 { "+" } else { "-" }, s.px_of(ch.abs()), pct(chp)), mvb(ch))
+        .s(format!("  {}{}{move_txt}", if ch >= 0.0 { "+" } else { "-" }, s.px_of(ch.abs())), mvb(ch))
         .s(format!("  {}", tf.label()), fg(T::DIM)) };
+    if s.has_quote
+        && let Some(e) = &s.ex
+        && let (Some(z), Some(mu), Some(sd)) = e.z
+    {
+        let zc = if z.abs() >= 2.0 { T::ACCENT } else { T::TEXT };
+        l2.push("   ", Style::new());
+        l2.push(" z ", fg_bg(T::DIM, T::RAISED));
+        l2.push(format!("{z:+.2}σ "), fg_bg(zc, T::RAISED).add_modifier(ratatui::style::Modifier::BOLD));
+        l2.push(format!("  1Y μ {}  σ {}", s.px_of(mu), s.px_of(sd)), fg(T::DIM));
+    }
     let x = if s.has_quote { draw_ln(buf, r.x, r.y + 1, r.width, &l2) } else { r.x + 1 };
     let (hi, lo) = (max(ser), min(ser));
     let stat_opts = if !s.has_quote { vec![] } else { vec![
@@ -794,12 +807,23 @@ fn range_bar(s: &Security, lo: f64, hi: f64, w: usize) -> Ln {
         .s(format!(" {b}"), fg(T::MUTED))
 }
 
-pub fn keystats_lines(s: &Security, w: usize) -> Vec<Ln> {
+pub fn keystats_lines(s: &Security, legs: &[Security], w: usize) -> Vec<Ln> {
     if !s.has_quote {
         return vec![Ln::new().s(" waiting for a quote…", fg(T::DIM))];
     }
     let (lo52, hi52) = s.wk52();
-    let cells: Vec<(&str, String)> = if s.kind == Kind::Index {
+    let mut leg_cells: Vec<(&str, String)> = vec![];
+    if let Some(e) = &s.ex {
+        for (sym, li) in &e.legs {
+            leg_cells.push((sym.as_str(), legs.get(*li).map_or("—".into(), |l| l.px())));
+        }
+        if let (Some(z), Some(mu), Some(sd)) = e.z {
+            leg_cells.extend([("z 1Y", format!("{z:+.2}σ")), ("μ", s.px_of(mu)), ("σ", s.px_of(sd))]);
+        }
+    }
+    let cells: Vec<(&str, String)> = if s.ex.is_some() {
+        leg_cells
+    } else if s.kind == Kind::Index {
         vec![
             ("Open", s.px_of(s.day_open())),
             ("Prev", s.px_of(s.prev_close())),

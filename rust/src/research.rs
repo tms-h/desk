@@ -180,6 +180,11 @@ impl App {
     }
 
     pub fn open_research(&mut self, func: Func, i: usize) {
+        if self.all[i].kind == crate::model::Kind::Expr {
+            let t = self.all[i].ticker.clone();
+            self.flash_msg(format!("{} works on one ticker, not {t}", func.label()));
+            return;
+        }
         self.cmd.clear();
         self.completions.clear();
         self.focus_list();

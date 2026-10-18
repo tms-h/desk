@@ -56,6 +56,16 @@ tmux resize-window -t $S -x 300 -y 80; sleep 0.4; cap des-300x80
 type "AAPL EE"; tmux send-keys -t $S Enter; sleep 0.4; tmux send-keys -t $S Tab; sleep 0.3; cap anr-aapl
 tmux resize-window -t $S -x 200 -y 50; sleep 0.3
 tmux send-keys -t $S Escape; sleep 0.3; cap back-again
+# expression charts: ratio, spread with a range, bad input, resize, range keys, back to a ticker
+type "GP NVDA/AVGO"; tmux send-keys -t $S Enter; sleep 0.4; cap gp-ratio
+for k in 1 2 3 4 5; do tmux send-keys -t $S $k; sleep 0.1; done; sleep 0.2; cap gp-ratio-ranges
+type "NVDA-AVGO 6M"; tmux send-keys -t $S Enter; sleep 0.4; cap gp-spread-6m
+type "GP 2*3"; tmux send-keys -t $S Enter; sleep 0.3; cap gp-no-ticker
+type "GP NVDA/"; tmux send-keys -t $S Enter; sleep 0.3; cap gp-bad
+tmux resize-window -t $S -x 80 -y 24; sleep 0.4; cap gp-spread-80x24
+tmux resize-window -t $S -x 200 -y 50; sleep 0.3
+type "NVDA/AVGO DES"; tmux send-keys -t $S Enter; sleep 0.3; cap gp-des-refused
+type "NVDA"; tmux send-keys -t $S Enter; sleep 0.3; cap back-to-nvda
 for i in $(seq 1 30); do tmux send-keys -t $S j; sleep 0.05; tmux send-keys -t $S k; sleep 0.05; done
 tmux send-keys -t $S C-q; sleep 0.3
 tmux kill-session -t $S 2>/dev/null

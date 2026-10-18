@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 pub const FUNCS: &[(&str, &str)] = &[
-    ("GP", "price graph"),
+    ("GP", "price graph; GP NVDA/AMD, GP SPY-IVV, GP 2*XLK-QQQ chart an expression (z vs 1Y)"),
     ("N", "news for the loaded security"),
     ("DES", "description: valuation, margins, balance, peers"),
     ("TOP", "top market news"),
@@ -277,7 +277,8 @@ impl App {
         self.sel = i;
         self.news_top_mode = false;
         if self.demo {
-            self.news = demo::news_for(&self.all[i]);
+            let ni = self.all[i].ex.as_ref().and_then(|e| e.legs.first()).map_or(i, |l| l.1);
+            self.news = demo::news_for(&self.all[ni]);
         }
         self.nl = ListState::new();
         if let Some(p) = self.watch.iter().position(|&w| w == i) {
@@ -318,6 +319,7 @@ impl App {
             }
             self.flash.insert(s.ticker.clone(), (now, d));
         }
+        self.expr_demo_tick();
     }
 
     // ---------------------------------------------------------------- keys
@@ -685,6 +687,34 @@ impl App {
         }
         if toks[0] == "WATCH" && matches!(toks.get(1), Some(&"ADD") | Some(&"RM")) {
             toks.remove(0);
+        }
+        // GP NVDA/AMD, SPY-IVV, 2*XLK-QQQ [range]: an expression over tickers, charted like a security
+        if toks[0] == "GP" || !is_func(toks[0]) {
+            let legs: Vec<&str> = toks.iter().copied().filter(|t| *t != "GP" && Tf::parse(t).is_none()).collect();
+            let text = legs.join(" ");
+            if !legs.is_empty() && crate::expr::is_expression(&text) {
+                match self.ensure_expression(&text) {
+                    Ok(i) => {
+                        if let Some(tf) = toks.iter().find_map(|t| Tf::parse(t)) {
+                            self.tf = tf;
+                        }
+                        self.research = None;
+                        self.load_security(i);
+                        self.set_view(View::GP);
+                        let s = self.sec();
+                        self.flash_msg(format!("{}  {}", s.ticker, s.name));
+                    }
+                    Err(e) => self.flash_msg(if e.starts_with("demo:") { e } else { format!("expression: {e}") }),
+                }
+                return true;
+            }
+            if !legs.is_empty() && text.contains(['/', '*', '+', '(', ')']) {
+                self.flash_msg(match crate::expr::parse(&text) {
+                    Ok(_) => "expression needs a ticker and an operator: GP NVDA/AMD".to_string(),
+                    Err(e) => format!("expression: {e}  ·  e.g. GP NVDA/AMD  GP SPY-IVV  GP 2*XLK-QQQ"),
+                });
+                return true;
+            }
         }
         let mut found = self.find(toks[0]).filter(|_| !is_func(toks[0]) || toks.len() > 1 && !is_func(toks[1]));
         if found.is_none() && self.looks_like_symbol(toks[0]) {

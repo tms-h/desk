@@ -101,7 +101,8 @@ pub fn render_chart(
         return;
     }
     let axis_w = 10i32;
-    let vol_rows = if height >= 16 { 3 } else if height >= 10 { 2 } else { 0 };
+    // expressions (and anything else without volume): give the volume rows to price
+    let vol_rows = if !volumes.iter().any(|v| *v > 0.0) { 0 } else if height >= 16 { 3 } else if height >= 10 { 2 } else { 0 };
     let pw = (width - axis_w).max(10) as usize;
     let ph = (height - vol_rows - if vol_rows > 0 { 2 } else { 1 }).max(3) as usize;
 

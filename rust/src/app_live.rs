@@ -117,6 +117,9 @@ impl App {
     }
 
     pub fn want_history(&mut self, i: usize, tf: Tf) {
+        if self.all[i].ex.is_some() {
+            return self.expr_want_history(i, tf);
+        }
         let sym = self.all[i].yahoo.clone();
         let Some(l) = self.live.as_mut() else { return };
         let key = (sym.clone(), tf);
@@ -137,6 +140,9 @@ impl App {
     }
 
     pub fn news_key(&self, i: usize) -> String {
+        if let Some(e) = &self.all[i].ex {
+            return e.legs.first().map(|(_, li)| self.news_key(*li)).unwrap_or_else(|| MARKET.into());
+        }
         let s = &self.all[i];
         if s.kind == Kind::Equity || ["BTC", "WTI", "XAU", "AUDUSD", "NKY", "HSI", "AS51"].contains(&s.ticker.as_str()) {
             s.yahoo.clone()
@@ -183,9 +189,13 @@ impl App {
     pub fn notes(&mut self) {
         let Some(l) = self.live.as_ref() else { return };
         let s = &self.all[self.sel];
-        let key = (s.yahoo.clone(), self.tf);
+        let key = (if s.ex.is_some() { s.ticker.clone() } else { s.yahoo.clone() }, self.tf);
         let mut note = l.hist_note.get(&key).cloned().unwrap_or_default();
-        if note.is_empty() && l.hist_inflight.contains(&key) && s.series[self.tf.idx()].len() < 2 {
+        let inflight = match &s.ex {
+            Some(e) => e.legs.iter().any(|(_, li)| l.hist_inflight.contains(&(self.all[*li].yahoo.clone(), self.tf))),
+            None => l.hist_inflight.contains(&key),
+        };
+        if note.is_empty() && inflight && s.series[self.tf.idx()].len() < 2 {
             note = "loading…".into();
         }
         if l.quotes_at.is_some_and(|t| t.elapsed().as_secs() > 300) {
@@ -380,6 +390,7 @@ impl App {
                     }
                     Err(e) => l.quote_err = e,
                 }
+                self.expr_quotes();
             }
             Resp::Sparks(sp) => {
                 for s in self.all.iter_mut() {
@@ -409,6 +420,7 @@ impl App {
                         l.hist_note.insert(key, format!("no data ({e})"));
                     }
                 }
+                self.expr_on_history(&sym, tf);
             }
             Resp::Info(sym, info) => {
                 if let Some(s) = self.all.iter_mut().find(|s| s.yahoo == sym) {
