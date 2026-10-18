@@ -202,7 +202,7 @@ class CursorList(Widget, can_focus=True):
         Binding("down", "move(1)", show=False),
         Binding("home", "jump(0)", show=False),
         Binding("end", "jump(-1)", show=False),
-        Binding("enter", "activate", show=False),
+        Binding("enter", "enter", show=False),
     ]
     cursor: reactive[int] = reactive(0, init=False)
     top = 0  # first visible row
@@ -220,6 +220,15 @@ class CursorList(Widget, can_focus=True):
 
     def action_activate(self) -> None:
         pass
+
+    def action_enter(self) -> None:
+        # Enter that finishes a fast-typed command belongs to the command bar, not this list.
+        try:
+            if self.app.query_one("#cmd").value:
+                return
+        except Exception:
+            pass
+        self.action_activate()
 
     def window(self, visible: int) -> range:
         visible = max(1, visible)

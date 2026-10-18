@@ -702,7 +702,8 @@ class DeskApp(App):
         body = Text()
         body.append(f" {head}\n\n", Style(color=P.TEXT, bold=True))
         body.append(f" {src} · {D.fmt_age(age)} ago · {self.sec.ticker}\n\n", Style(color=P.DIM))
-        body.append(" (Story text would load here. This is a look-and-feel mock with no data feed.)\n",
+        body.append(" (Full story text isn't fetched: headlines only.)\n" if not self.demo else
+                    " (Story text would load here. This is a look-and-feel mock with no data feed.)\n",
                     Style(color=P.MUTED))
         self.push_screen(FuncScreen(f"{src} · story", body))
 
