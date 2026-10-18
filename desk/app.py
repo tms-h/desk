@@ -1378,5 +1378,11 @@ def main() -> None:
 
     ap = argparse.ArgumentParser(prog="desk", description="Bloomberg-lite terminal")
     ap.add_argument("--demo", action="store_true", help="fake data, no network")
+    ap.add_argument("command", nargs="?", choices=["record"],
+                    help="record: save today's IV snapshot for the watchlist (for HIVG)")
     args = ap.parse_args()
+    if args.command == "record":
+        from .record import main as record_main
+
+        raise SystemExit(record_main())
     DeskApp(demo=args.demo).run()

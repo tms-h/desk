@@ -1,0 +1,10 @@
+[Unit]
+Description=desk: IV snapshot after the US close (Tue-Sat 06:30 Perth = Mon-Fri evening ET)
+
+[Timer]
+OnCalendar=Tue..Sat 06:30 Australia/Perth
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

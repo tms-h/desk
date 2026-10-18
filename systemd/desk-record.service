@@ -1,0 +1,10 @@
+[Unit]
+Description=desk: record implied-vol snapshot for the watchlist (for HIVG)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/desk record
+Nice=10
+TimeoutStartSec=20min
