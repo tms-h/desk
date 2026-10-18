@@ -9,6 +9,10 @@ import json
 import sys
 from pathlib import Path
 
+from zoneinfo import ZoneInfo
+from datetime import datetime
+
+from desk import eco as ECO
 from desk import expr as E
 from desk import layout as LY
 
@@ -107,7 +111,32 @@ def alrt() -> dict:
     return out
 
 
-FILES = {"vectors_lp.json": lp, "vectors_expr.json": expr, "vectors_alrt.json": alrt}
+ECO_ITEMS = [
+    {"title": "IMF Meetings", "country": "All", "date": "2026-10-18T10:15:00-04:00", "impact": "Low", "forecast": "", "previous": ""},
+    {"title": "Trade Balance", "country": "NZD", "date": "2026-10-18T17:45:00-04:00", "impact": "Low", "forecast": "-775M", "previous": "-1349M"},
+    {"title": "GDP q/y", "country": "CNY", "date": "2026-10-18T22:00:00-04:00", "impact": "High", "forecast": "4.8%", "previous": "5.2%", "actual": "4.9%"},
+    {"title": "Industrial Production y/y", "country": "CNY", "date": "2026-10-18T22:00:00-04:00", "impact": "Medium", "forecast": "5.0%", "previous": "5.2%"},
+    {"title": "Bank Holiday", "country": "CAD", "date": "2026-10-19T00:00:00-04:00", "impact": "Holiday", "forecast": "", "previous": ""},
+    {"title": "German PPI m/m", "country": "EUR", "date": "2026-10-19T02:00:00-04:00", "impact": "Low", "forecast": "-0.1%", "previous": "-0.5%"},
+    {"title": "Building Permits", "country": "USD", "date": "2026-10-19T08:30:00-04:00", "impact": "Medium", "forecast": "1.33M", "previous": "1.31M"},
+    {"title": "CPI y/y", "country": "GBP", "date": "2026-10-21T02:00:00-04:00", "impact": "High", "forecast": "3.9%", "previous": "3.8%"},
+    {"title": "broken date", "country": "USD", "date": "next tuesday", "impact": "High"},
+    {"title": "Unknown ccy", "country": "SEK", "date": "2026-10-20T03:30:00-04:00", "impact": "Medium", "forecast": "", "previous": ""},
+]
+
+
+def eco() -> dict:
+    tz = ZoneInfo("Australia/Perth")
+    nows = ["2026-10-19T11:00:00+08:00", "2026-10-19T09:59:00+08:00", "2026-10-25T00:00:00+08:00"]
+    out = {"tz": "Australia/Perth", "items": ECO_ITEMS, "rows": []}
+    for n in nows:
+        for mi, mp in ((1, 3), (2, 3), (0, 0)):
+            r = ECO.rows(ECO_ITEMS, datetime.fromisoformat(n), tz, min_impact=mi, max_past=mp)
+            out["rows"].append({"now": n, "min_impact": mi, "max_past": mp, "out": [list(x) for x in r]})
+    return out
+
+
+FILES = {"vectors_lp.json": lp, "vectors_expr.json": expr, "vectors_alrt.json": alrt, "vectors_eco.json": eco}
 
 
 def main() -> int:
