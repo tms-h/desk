@@ -35,6 +35,16 @@ Research screens, Bloomberg-style. Each opens from the command bar or ctrl+p (`N
 - [ ] `GC`: US Treasury curve (FRED), today vs 1M vs 1Y ago
 - [ ] `WIRP`-lite: Fed odds from ZQ futures, only as precise as the data allows
 
+## Phase 4: relative value, arbitrage and pricing
+Pure maths in `desk/rv/maths.py` (formulas in docstrings), golden vectors in `tests/vectors_*.json` for the Rust port.
+- [x] `FWD`: implied forward from put-call parity per strike, bid/ask band around F*, parity breaks (American early-exercise ones split out), implied spot, carry vs textbook forward, residual map across expiries
+- [ ] `EM`: earnings implied move (ATM straddle, event-only variance) vs the last 8 reactions; watchlist earnings calendar
+- [ ] `ETF`: premium/discount to NAV, iNAV proxy from top holdings
+- [ ] `ADR`: ADR vs home listing parity (ratio, FX), premium bp, 60-day history and z-score, closed-market flags
+- [ ] `FVD`: index futures fair value, basis, implied financing vs T-bill
+- [ ] `OVDV`: vol surface heatmap (delta or moneyness x expiry)
+- [ ] `OSA`: scenario P&L grid (spot x vol) and net greeks for a hand-entered position
+
 ## Known issues
 - HIVG implied history only grows from the day `desk record` started (2026-10-16); before that the chart
   shows realised vol only. Yahoo has no free historical option IV.

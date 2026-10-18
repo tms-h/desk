@@ -32,6 +32,9 @@ from .research_fund import AnrScreen, DesScreen, EeScreen, FaScreen, HivgScreen
 RESEARCH_SCREENS = {"OMON": OmonScreen, "SKEW": SkewScreen, "HIVG": HivgScreen, "DES": DesScreen,
                     "FA": FaScreen, "EE": EeScreen, "ANR": AnrScreen}
 OPTION_FUNCS = ("OMON", "SKEW", "HIVG")
+from . import rv as RV  # noqa: E402  phase 4 screens (FWD, ETF, ADR, ...)
+
+RESEARCH_SCREENS.update(RV.SCREENS)
 from .widgets import (
     ChartHeader,
     Completions,
@@ -70,11 +73,12 @@ FUNCS = {
     "ANR": "analyst ratings and price targets",
     "ALRT": "alerts: ALRT NVDA > 220, ALRT NVDA/AMD < 0.4, ALRT NVDA IV30 > 45; ALRT lists, ALRT DEL n",
     "LP": "launchpad: tile 2-4 views (LP SAVE name, LP name, LP ADD NVDA HIVG, LP CLOSE)",
+    **RV.FUNCS,
     "ADD": "add the loaded security to the watchlist (saved)",
     "RM": "remove the loaded security from the watchlist (saved)",
     "HELP": "all keys and commands",
 }
-SEC_FUNCS = ("GP", "N", "DES", "OMON", "SKEW", "HIVG", "FA", "EE", "ANR")
+SEC_FUNCS = ("GP", "N", "DES", "OMON", "SKEW", "HIVG", "FA", "EE", "ANR") + RV.SEC_FUNCS
 from . import layout as _LY  # noqa: E402
 
 _LY.register_funcs(list(FUNCS) + list(RESEARCH_SCREENS))
@@ -389,6 +393,7 @@ def help_body() -> Text:
     row("LP", "launchpad: 2-4 views tiled, ctrl+arrows move, LP SAVE name / LP name")
     row("DES FA", "fundamentals; FA: [ ] statement, p annual/quarterly")
     row("EE ANR", "estimates; analyst ratings and targets (tab swaps)")
+    row(" ".join(RV.FUNCS), "relative value: forwards, events, NAV, ADR, futures basis")
     row("esc", "clear command, back to the watchlist")
     row("ctrl+q", "quit")
     head("Lists (watchlist, portfolio, news)")
@@ -1044,6 +1049,13 @@ class DeskApp(App):
             eco.styles.height = len(D.ECO) + 1
             self.push_screen(FuncScreen("ECO · economic calendar", eco, width=72))
         elif func in RESEARCH_SCREENS:
+            if func in RV.SCREENS:
+                if RV.SCREENS[func].OPTIONS and self.sec.kind != "equity" and self.sec.yahoo not in ("^GSPC", "^NDX"):
+                    status.flash(f"{self.sec.ticker} has no listed options here (stocks, ETFs, SPX, NDX)")
+                    return True
+                self.open_research(func, self.sec)
+                status.flash(f"{self.sec.ticker} {func}")
+                return True
             if func not in OPTION_FUNCS and self.sec.kind != "equity":
                 status.flash(f"{self.sec.ticker} has no company fundamentals")
                 return True
