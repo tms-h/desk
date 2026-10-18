@@ -1305,30 +1305,6 @@ pub fn wei_body(app: &App) -> Vec<Ln> {
     t
 }
 
-pub fn des_body(s: &Security, demo_mode: bool) -> Vec<Ln> {
-    let mut t = vec![
-        Ln::new().s(format!(" {}", s.name), fgb(T::TEXT)),
-        Ln::new().s(format!(" {} · {}", s.exchange, s.sector), fg(T::MUTED)),
-        Ln::new(),
-    ];
-    let desc = if !s.summary.is_empty() {
-        s.summary.clone()
-    } else {
-        demo::description(&s.ticker).map(String::from).unwrap_or(format!("{}: no description loaded.", s.name))
-    };
-    let _ = demo_mode;
-    for l in wrap(&desc, 60, 12) {
-        t.push(Ln::new().s(format!(" {l}"), fg(T::TEXT)));
-    }
-    t.push(Ln::new());
-    if s.kind == Kind::Equity {
-        for (k, v) in [("Mkt cap", fmt_big(s.mkt_cap)), ("P/E", format!("{:.1}", s.pe)), ("Avg vol", fmt_big(s.avg_volume))] {
-            t.push(Ln::new().s(format!(" {k:<10}"), fg(T::DIM)).s(v, fg(T::TEXT)));
-        }
-    }
-    t
-}
-
 pub fn story_body(it: &NewsItem, ticker: &str, demo_mode: bool) -> Vec<Ln> {
     let mut t = vec![];
     for l in wrap(&it.head, 60, 4) {
