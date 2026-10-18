@@ -1,5 +1,5 @@
 
-  FWD   NVDA NVIDIA Corporation            SPOT 214.13 Fri close   FWD 214.05   S impl 213.81 −15bp   vs carry −14.9bp
+  FWD   NVDA NVIDIA Corporation            SPOT 214.13 Fri close   FWD 214.05   S impl 213.81 −15bp   vs carry −14.8bp
  ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
  │    19 Oct  21 Oct  23 Oct  26 Oct  28 Oct  30 Oct  6 Nov   13 Nov  20 Nov  27 Nov  18 Dec  15 Jan  19 Feb  ›       │
  │                                                                                                                    │
@@ -25,7 +25,7 @@
  │   exp        F−S  vs carry  q impl                                                                                 │
  │   23 Oct      +6       0.0       ·             ┃                                                                   │
  │   26 Oct     +14      +5.1       ·             ┃━━━━                                                               │
- │ ▸ 28 Oct      −4     −14.9       · ━━━━━━━━━━━━┃                                                                   │
+ │ ▸ 28 Oct      −4     −14.8       · ━━━━━━━━━━━━┃                                                                   │
  │   30 Oct     +13      −0.1       ·             ┃                                                                   │
  │                                                                                                                    │
  │   div 0.13%  r 4.07%                                                                                               │

@@ -227,6 +227,9 @@ class LensScreen(ResearchScreen):
     SWAP = ""  # tab goes here
 
     def paint(self) -> None:
+        if getattr(self, "host", None) is not None:  # a Launchpad tile: the panel draws head and hints
+            self.host.repaint()
+            return
         w = self.size.width or self.app.size.width
         head = Text(no_wrap=True)
         head.append(f" {self.FUNC} ", st(P.BG, P.ACCENT, True))
@@ -256,6 +259,8 @@ class LensScreen(ResearchScreen):
         self.paint_chips_only()
 
     def _status(self) -> None:  # keep the head chips (ages, stale flags) ticking too
+        if getattr(self, "host", None) is not None:
+            return
         try:
             self.paint_chips_only()
         except Exception:
@@ -263,6 +268,8 @@ class LensScreen(ResearchScreen):
         super()._status()
 
     def paint_chips_only(self) -> None:
+        if getattr(self, "host", None) is not None:
+            return
         w = self.size.width or self.app.size.width
         head = Text(no_wrap=True)
         head.append(f" {self.FUNC} ", st(P.BG, P.ACCENT, True))
@@ -274,7 +281,11 @@ class LensScreen(ResearchScreen):
 
     def action_swap(self) -> None:
         if self.SWAP:
-            self.app.open_research(self.SWAP, self.sec, switch=True)
+            goto = getattr(self, "goto", None)
+            if goto:
+                goto(self.SWAP)  # in place when tiled in the Launchpad
+            else:
+                self.app.open_research(self.SWAP, self.sec, switch=True)
 
     # -------- background fetch into CACHE
 

@@ -7,7 +7,7 @@ MAX_PANELS = 4
 # An options / ETF market maker's screen: chain, smile, ETF premium to NAV, Fed odds.
 DEFAULT_LAYOUT = ["NVDA OMON", "NVDA SKEW", "SPY ETF", "WIRP"]
 # Functions that are about the market, not one security (no ticker in the spec).
-MARKET_WIDE = {"WIRP", "GC", "EQS", "MOST", "WEI", "ECO", "TOP"}
+MARKET_WIDE = {"WIRP", "GC", "EQS", "MOST", "WEI", "ECO", "TOP", "ETF", "ADR", "FVD"}
 
 
 def parse_panel(spec: str) -> tuple[str | None, str]:

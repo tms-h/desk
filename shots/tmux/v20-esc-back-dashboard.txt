@@ -32,4 +32,4 @@
  │  NVDA  ❯ type a command:  NVDA GP 6M  ·  SPX N  ·  TOP  ·  ? help                                                  │
  ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
   WATCH   ↑↓ j k ticker  ↑ at top indices  1-5 range  [ ] view  tab panel  a-z command  / cmd w/ j k  ? help
-  ● NYSE CLOSED  opens Mon 21:30 AWST   NY 12:48:34   HK 00:48   PER 00:48   yfinance ~15m delayed · 0m ago BTC ● LIVE
+  ● NYSE CLOSED  opens Mon 21:30 AWST   NY 12:58:25   HK 00:58   PER 00:58   yfinance ~15m delayed · 0m ago BTC ● LIVE

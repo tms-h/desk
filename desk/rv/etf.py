@@ -267,7 +267,7 @@ class EtfScreen(C.LensScreen):
         """Keep the last good NAV row for funds this fetch came back without one."""
         old, _, _ = self.got(self.key, 1e9)
         for s, d in (old or {}).items():
-            if d.get("nav") and not (new.get(s) or {}).get("nav"):
+            if d.get("nav") and d.get("price") and not ((new.get(s) or {}).get("nav") and (new.get(s) or {}).get("price")):
                 new[s] = {**d, "stale": True}
         return new
 

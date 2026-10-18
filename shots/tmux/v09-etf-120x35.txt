@@ -1,5 +1,5 @@
 
-  ETF   NVDA NVIDIA Corporation         widest disc BKLN −15bp   prem TLT +8bp   NAV last published   quotes Fri close
+  ETF   premium / discount to NAV       widest disc BKLN −15bp   prem TLT +8bp   NAV last published   quotes Fri close
  ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
  │   ETF                       PRICE      NAV                   DISC PREM                       bp      1D      AUM   │
  │                                                                                                                    │

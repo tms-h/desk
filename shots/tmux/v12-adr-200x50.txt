@@ -1,5 +1,5 @@
 
-  ADR   NVDA NVIDIA Corporation                                                                                            richest BP +2.6σ   cheapest RIO −1.2σ   ADR Fri close   daily closes, async
+  ADR   ADR vs home listing                                                                                                richest BP +2.6σ   cheapest RIO −1.2σ   ADR Fri close   daily closes, async
  ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
  │   ADR   HOME           ×     ADR $ PARITY $  PREM bp 60d avg  CHEAP                RICH           1y low · avg · high      home                                                                    │
  │ ▸ TSM   2330.TW        5    412.61   373.13    +1058   +1299           ━━━┃             −0.8σ  ────●──┼──────────────────  closed 14h                                                              │

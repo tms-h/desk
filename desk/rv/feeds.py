@@ -33,7 +33,7 @@ def etf_one(symbol: str) -> dict:
     return {
         "symbol": symbol, "name": i.get("shortName") or i.get("longName") or symbol,
         "type": i.get("quoteType"), "nav": _num(i.get("navPrice")),
-        "price": _num(i.get("regularMarketPrice")) or _num(i.get("previousClose")),
+        "price": _num(i.get("regularMarketPrice")),  # never fall back to the previous close: a fake premium
         "prev": _num(i.get("regularMarketPreviousClose")) or _num(i.get("previousClose")),
         "bid": _num(i.get("bid")), "ask": _num(i.get("ask")),
         "aum": _num(i.get("totalAssets")), "ccy": i.get("currency") or "",
@@ -49,10 +49,10 @@ def etf_snapshot(symbols: list[str]) -> dict[str, dict]:
     with ThreadPoolExecutor(4) as ex:
         rows = {r["symbol"]: r for r in ex.map(_safe(etf_one), symbols) if r}
     for s in symbols:
-        if not (rows.get(s) or {}).get("nav"):
+        if not (rows.get(s) or {}).get("nav") or not (rows.get(s) or {}).get("price"):
             time.sleep(0.5)
             r = _safe(etf_one)(s)
-            if r and (r.get("nav") or s not in rows):
+            if r and ((r.get("nav") and r.get("price")) or s not in rows):
                 rows[s] = r
     return rows
 

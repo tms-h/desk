@@ -1,7 +1,7 @@
 
-  ADR   NVDA NVIDIA Corporation                    richest BP +2.6σ   cheapest RIO −1.2σ
+  ADR   ADR vs home listing        richest BP +2.6σ   cheapest RIO −1.2σ   ADR Fri close
  ╭──────────────────────────────────────────────────────────────────────────────────────╮
- │   ADR   HOME  ×     ADR $ PARITY $  PREM bp60d avg  CHEAP                RICH        │
+ │   ADR     ×     ADR $ PARITY $  PREM bp  CHEAP                RICH        home       │
  │   TSM     5    412.61   373.13    +1058           ━━━┃             −0.8σ  14h old    │
  │   BABA    8    109.11   110.91     −163         ━━━━━┃             −1.1σ  12h old    │
  │ ▸ JD      2     27.01    27.04      −11             ━┃             −0.2σ  12h old    │

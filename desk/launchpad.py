@@ -85,6 +85,8 @@ class Panel(Vertical):
         sec = self.lp.app.sec
         if ticker:
             got = self.lp.security(ticker)
+            if got is None and func in LY.MARKET_WIDE:  # market-wide screens don't need the ticker
+                got = sec
             if got is None:
                 self.func, self.sec = func, None
                 self.query_one(".lp-body", Vertical).mount(Placeholder(f"{ticker} · unknown symbol"))

@@ -1,5 +1,5 @@
 
-  ETF   NVDA NVIDIA Corporation                                                                        widest disc BKLN −15bp   prem TLT +8bp   NAV last published   quotes Fri close   no NAV history
+  ETF   premium / discount to NAV                                                                      widest disc BKLN −15bp   prem TLT +8bp   NAV last published   quotes Fri close   no NAV history
  ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
  │   ETF                                 PRICE      NAV                              DISC PREM                                  bp      1D      AUM     XLE   top holdings vs the fund                │
  │                                                                                                                                                                                                    │
@@ -47,4 +47,4 @@
  ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
    NVDA  ❯ command:  NVDA OMON  ·  SKEW  ·  GP  ·  esc back
   ETF   ↑↓ j k fund  a-z command  esc back
-                                                                                                                                                             yfinance ~15m delayed · 0m ago BTC ● LIVE
+                                                                             yfinance ~15m delayed · 0m ago BTC ● LIVE
