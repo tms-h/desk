@@ -218,7 +218,8 @@ def _matcher(terms: list[str]):
 def _short_src(name: str) -> str:
     if name in _SHORT_SRC:
         return _SHORT_SRC[name]
-    words = [w for w in re.sub(r"^The\s+|\.com$", "", name).split() if w[:1].isalnum()]
+    name = re.sub(r"^(The\s+|www\.)", "", name).split(".")[0] if " " not in name else re.sub(r"^The\s+", "", name)
+    words = [w for w in name.split() if w[:1].isalnum()]
     if len(words) >= 2:
         return "".join(w[0] for w in words[:4]).upper()
     return (words[0] if words else "WEB")[:4].upper()
@@ -261,8 +262,15 @@ def fetch_news(symbol: str | None, code: str = "", name: str = "") -> list[tuple
     if symbol:
         terms = match_terms(code or display_code(symbol), name)
         hit = _matcher(terms)
-        q = " OR ".join(f'"{t}"' for t in terms[:3] if t != "crypto")
-        feeds = [("YF", YAHOO_RSS.format(s=symbol.replace("^", "%5E"))), ("GN", GOOGLE_RSS.format(q=quote_plus(q)))]
+        # Search by name, not the bare code (Google reads "CBA" as the NBA's bargaining agreement).
+        words = [t for t in terms[1:] if t != "crypto"][:3] or terms[:1]
+        q = "(" + " OR ".join(f'"{t}"' for t in words) + ")"
+        if not any(c in symbol for c in "^=-"):  # equities: steer away from sponsorships and sport
+            q += " (shares OR stock OR earnings OR analyst)"
+        gn = GOOGLE_RSS.format(q=quote_plus(q))
+        if symbol.endswith(".AX"):
+            gn = gn.replace("hl=en-US&gl=US&ceid=US:en", "hl=en-AU&gl=AU&ceid=AU:en")
+        feeds = [("YF", YAHOO_RSS.format(s=symbol.replace("^", "%5E"))), ("GN", gn)]
         keep = lambda it: hit(it[2]) or hit(it[4])  # noqa: E731
     else:
         feeds = MARKET_FEEDS
