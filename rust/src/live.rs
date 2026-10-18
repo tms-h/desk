@@ -213,7 +213,7 @@ async fn fund_task(y: Arc<Yahoo>, ui: mpsc::Sender<Msg>, key: String, func: Func
             }).unwrap_or_default());
             send(Ok(Blob::Anr(a)));
         }
-        Func::Omon | Func::Skew => {}
+        Func::Omon | Func::Skew | Func::Fwd => {}
     }
 }
 

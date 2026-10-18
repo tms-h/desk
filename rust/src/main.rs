@@ -18,6 +18,7 @@ mod store;
 mod ui_fund;
 mod ui_lp;
 mod ui_opt;
+mod ui_rv;
 mod theme;
 mod ui;
 

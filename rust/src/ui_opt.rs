@@ -128,6 +128,7 @@ pub fn draw(buf: &mut Buffer, area: Rect, app: &mut App) -> Rect {
     match r.func {
         Func::Omon => draw_omon(buf, inner, app, r),
         Func::Skew => draw_skew(buf, inner, app, r),
+        f if f.is_rv() => crate::ui_rv::draw(buf, inner, app, r),
         _ => scroll = Some(draw_data(buf, inner, app, r)),
     }
     let cmd = Rect::new(1, h - 3, w.saturating_sub(2), 1);
@@ -171,6 +172,9 @@ fn chip(label: &str, value: &str, colour: Color) -> Ln {
 }
 
 pub(crate) fn chips(app: &App, r: &Research, room: usize) -> Ln {
+    if r.func.is_rv() {
+        return fill_chips(crate::ui_rv::chips(app, r), room);
+    }
     if !r.func.is_options() {
         return fill_chips(crate::ui_fund::chips(app, r), room);
     }
@@ -286,6 +290,7 @@ pub fn hints(func: Func) -> Vec<(&'static str, &'static str)> {
     match func {
         Func::Omon => vec![("↑↓ j k", "strike"), ("[ ]", "expiry"), ("home", "ATM"), ("tab", "SKEW"), ("a-z", "command"), ("esc", "back")],
         Func::Skew => vec![("[ ]", "expiry"), ("c", "compare"), ("m", "strike/%"), ("tab", "OMON"), ("a-z", "command"), ("esc", "back")],
+        f if f.is_rv() => crate::ui_rv::hints(f),
         _ => crate::ui_fund::hints(func),
     }
 }

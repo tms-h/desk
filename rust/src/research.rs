@@ -22,9 +22,10 @@ pub enum Func {
     Fa,
     Ee,
     Anr,
+    Fwd,
 }
 impl Func {
-    pub const ALL: [Func; 7] = [Func::Omon, Func::Skew, Func::Hivg, Func::Des, Func::Fa, Func::Ee, Func::Anr];
+    pub const ALL: [Func; 8] = [Func::Omon, Func::Skew, Func::Hivg, Func::Des, Func::Fa, Func::Ee, Func::Anr, Func::Fwd];
     pub fn label(self) -> &'static str {
         match self {
             Func::Omon => "OMON",
@@ -34,13 +35,18 @@ impl Func {
             Func::Fa => "FA",
             Func::Ee => "EE",
             Func::Anr => "ANR",
+            Func::Fwd => "FWD",
         }
     }
     pub fn parse(s: &str) -> Option<Func> {
         Func::ALL.into_iter().find(|f| f.label() == s)
     }
     pub fn is_options(self) -> bool {
-        matches!(self, Func::Omon | Func::Skew)
+        matches!(self, Func::Omon | Func::Skew | Func::Fwd)
+    }
+    /// Phase 4 relative-value screens (drawn by ui_rv).
+    pub fn is_rv(self) -> bool {
+        matches!(self, Func::Fwd)
     }
     /// What tab switches to.
     pub fn swap(self) -> Func {
@@ -52,6 +58,7 @@ impl Func {
             Func::Fa => Func::Des,
             Func::Ee => Func::Anr,
             Func::Anr => Func::Ee,
+            Func::Fwd => Func::Omon,
         }
     }
 }
@@ -108,6 +115,9 @@ pub struct Research {
     pub compare: Option<usize>,
     pub flash: Flash,
     next_refresh: Instant,
+    /// FWD strike-table scroll; None = centred on spot (fwd_auto, as last drawn).
+    pub fwd_top: Option<usize>,
+    pub fwd_auto: std::cell::Cell<usize>,
 }
 
 pub fn today_et(now: DateTime<Utc>) -> NaiveDate {
@@ -219,6 +229,8 @@ impl App {
                     compare: None,
                     flash: HashMap::new(),
                     next_refresh: Instant::now() + REFRESH,
+                    fwd_top: None,
+                    fwd_auto: std::cell::Cell::new(0),
                 });
             }
         }
@@ -460,6 +472,7 @@ impl App {
         if r.func == Func::Omon {
             r.cursor_k = None; // new expiry: back to ATM
         }
+        r.fwd_top = None;
         let i = r.exp_i;
         self.want_chain(i);
     }
@@ -500,6 +513,8 @@ impl App {
         let omon = func == Func::Omon;
         let skew = func == Func::Skew;
         let data = !func.is_options();
+        let fwd = func == Func::Fwd;
+        let fwd_move = |r: &mut Research, d: i64| r.fwd_top = Some((r.fwd_top.unwrap_or(r.fwd_auto.get()) as i64 + d).max(0) as usize);
         match k.code {
             KeyCode::Esc => {
                 self.research = None;
@@ -522,6 +537,11 @@ impl App {
             KeyCode::PageUp if omon => self.move_strike(-10),
             KeyCode::PageDown if omon => self.move_strike(10),
             KeyCode::Home if omon => r.cursor_k = None,
+            KeyCode::Up | KeyCode::Char('k') if fwd && !ctrl => fwd_move(r, -1),
+            KeyCode::Down | KeyCode::Char('j') if fwd && !ctrl => fwd_move(r, 1),
+            KeyCode::PageUp if fwd => fwd_move(r, -10),
+            KeyCode::PageDown if fwd => fwd_move(r, 10),
+            KeyCode::Home if fwd => r.fwd_top = None,
             KeyCode::Char('m') if skew && !ctrl => r.moneyness = !r.moneyness,
             KeyCode::Char('c') if skew && !ctrl => self.toggle_compare(),
             KeyCode::Up | KeyCode::Char('k') if func == Func::Fa && !ctrl => r.fa_sel = r.fa_sel.saturating_sub(1),

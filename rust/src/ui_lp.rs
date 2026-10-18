@@ -36,6 +36,7 @@ pub fn draw(buf: &mut Buffer, area: Rect, app: &mut App) -> Rect {
                 Some(v) => match v.func {
                     Func::Omon => ui_opt::draw_omon(buf, body, app, v),
                     Func::Skew => ui_opt::draw_skew(buf, body, app, v),
+                    f if f.is_rv() => crate::ui_rv::draw(buf, body, app, v),
                     _ => clamps.push((k, ui_opt::draw_data(buf, body, app, v))),
                 },
             }

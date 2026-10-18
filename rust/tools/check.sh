@@ -86,6 +86,15 @@ tmux resize-window -t $S -x 200 -y 50; sleep 0.3
 for k in C-Left C-Up C-Right C-Down j k '[' ']'; do tmux send-keys -t $S "$k"; sleep 0.05; done
 type "NVDA GP"; tmux send-keys -t $S Enter; sleep 0.4; cap lp-left-for-gp
 type "LP"; tmux send-keys -t $S Enter; sleep 0.4; tmux send-keys -t $S Escape; sleep 0.3; cap lp-esc
+# phase 4 screens
+tmux resize-window -t $S -x 120 -y 35; sleep 0.2
+type "NVDA FWD"; tmux send-keys -t $S Enter; sleep 0.4; cap fwd
+for k in j j j j j j PageDown ']' ']' '[' Home; do tmux send-keys -t $S "$k"; sleep 0.05; done; sleep 0.2; cap fwd-keys
+tmux resize-window -t $S -x 80 -y 24; sleep 0.3; cap fwd-80x24
+tmux resize-window -t $S -x 300 -y 80; sleep 0.3; cap fwd-300x80
+tmux resize-window -t $S -x 120 -y 35; sleep 0.2
+tmux send-keys -t $S Tab; sleep 0.3; cap fwd-tab-omon
+tmux send-keys -t $S Escape; sleep 0.2
 for i in $(seq 1 30); do tmux send-keys -t $S j; sleep 0.05; tmux send-keys -t $S k; sleep 0.05; done
 tmux send-keys -t $S C-q; sleep 0.3
 tmux kill-session -t $S 2>/dev/null
