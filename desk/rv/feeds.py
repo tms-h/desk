@@ -42,9 +42,19 @@ def etf_one(symbol: str) -> dict:
 
 
 def etf_snapshot(symbols: list[str]) -> dict[str, dict]:
-    with ThreadPoolExecutor(8) as ex:
-        rows = list(ex.map(_safe(etf_one), symbols))
-    return {r["symbol"]: r for r in rows if r}
+    """Yahoo sometimes answers .info with a quote-only dict (no navPrice) when it is busy: those
+    symbols get one slower retry."""
+    import time
+
+    with ThreadPoolExecutor(4) as ex:
+        rows = {r["symbol"]: r for r in ex.map(_safe(etf_one), symbols) if r}
+    for s in symbols:
+        if not (rows.get(s) or {}).get("nav"):
+            time.sleep(0.5)
+            r = _safe(etf_one)(s)
+            if r and (r.get("nav") or s not in rows):
+                rows[s] = r
+    return rows
 
 
 def _safe(fn):

@@ -1,0 +1,50 @@
+
+  ETF   NVDA NVIDIA Corporation                                                                        widest disc BKLN −15bp   prem TLT +8bp   NAV last published   quotes Fri close   no NAV history
+ ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+ │   ETF                                 PRICE      NAV                              DISC PREM                                  bp      1D      AUM     XLE   top holdings vs the fund                │
+ │                                                                                                                                                                                                    │
+ │  US EQUITY  ±5bp                                                                                                                                     XOM      24.0% ━━━━━━━━━━━━   +2.5%           │
+ │   SPY     S&P 500 ETF T              763.25   763.37                        ━━━━━━━━━━┃                                   −1.6   −1.11%     809B     CVX      18.1% ━━━━━━━━━      +2.6%           │
+ │   QQQ     QQQ Trust, Series 1        709.80   709.97                   ━━━━━━━━━━━━━━━┃                                   −2.4   −2.50%     499B     COP       6.7% ━━━            +3.4%           │
+ │   IWM     Russell 2000 Index Fund    270.44   270.43                                  ┃━━━                                +0.4   −1.69%      78B     VLO       4.7% ━━             +0.1%           │
+ │   DIA     Dow Jones Ind              519.10   519.24                 ━━━━━━━━━━━━━━━━━┃                                   −2.7   −0.38%      44B     MPC       4.7% ━━             +0.2%           │
+ │                                                                                                                                                      PSX       4.6% ━━             +1.4%           │
+ │  SECTOR  ±5bp                                                                                                                                        WMB       4.3% ━━             +3.0%           │
+ │   XLF     Financial Select S          55.52    55.51                                  ┃━━━━━━━━━━━                        +1.7   +0.45%      51B     SLB       3.9% ━━             +2.3%           │
+ │   XLK     Technology Select          183.47   183.45                                  ┃━━━━━━━                            +1.1   −3.02%     127B     EOG       3.9% ━━             +3.5%           │
+ │ ▸ XLE     Energy Select Sect          68.24    68.24                                 ━┃                                   −0.2   +2.52%      39B     KMI       3.2% ━━             +4.2%           │
+ │   SMH     Semiconductor ETF          539.79   539.75                                  ┃━━━━━                              +0.7   −3.41%      75B                                                   │
+ │   XLU     Utilities Select S          42.21    42.22               ━━━━━━━━━━━━━━━━━━━┃                                   −3.0   +1.34%      21B     basket 1D +2.38%  fund +2.52%  gap +15bp      │
+ │                                                                                                                                                      covers 78% of the fund                        │
+ │  CREDIT & RATES  ±15bp                                                                                                                                                                             │
+ │   HYG     iBoxx $ High Yield Corp     76.86    76.84                                  ┃━━━━━                              +2.1   −0.35%      17B                                                   │
+ │   JNK     Bloomberg Hig               92.28    92.31                          ━━━━━━━━┃                                   −3.5   −0.40%       7B                                                   │
+ │   LQD     iBoxx $ Investment Grad    103.40   103.36                                  ┃━━━━━━━━                           +3.6   −0.10%      28B                                                   │
+ │   TLT     20+ Year Treasury Bond      80.05    79.98                                  ┃━━━━━━━━━━━━━━━━━━                 +8.1   +0.10%      46B                                                   │
+ │   EMB     J.P. Morgan USD Emergin     91.52    91.51                                  ┃━━━                                +1.2   −0.33%      13B                                                   │
+ │   BKLN    Senior Loan ETF             20.44    20.47  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┃                                  −14.7   −0.15%       6B                                                   │
+ │                                                                                                                                                                                                    │
+ │  INTL & COMMOD  ±63bp                                                                                                                                                                              │
+ │   EEM     MSCI Emerging Index Fun     62.85    62.73                                  ┃━━━━━━━━━━                        +19.3⧗  −1.74%      31B                                                   │
+ │   EWJ     MSCI Japan Index Fund       94.88    94.29                                  ┃━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  +62.9⧗  −0.58%      24B                                                   │
+ │   FXI     China Large-Cap ETF         33.84    33.82                                  ┃━━━                                +5.8⧗  −1.23%       4B                                                   │
+ │   GLD     Gold Shares                382.01   383.99        ━━━━━━━━━━━━━━━━━━━━━━━━━━┃                                  −51.6⧗  −0.18%     142B                                                   │
+ │                                                                                                                                                                                                    │
+ │  ASX  ±8bp                                                                                                                                                                                         │
+ │   STW     200 ETF UNITS [STW]         78.66    78.68                        ━━━━━━━━━━┃                                   −2.4   +0.91%       7B                                                   │
+ │   IOZ     ISHAUS200 ETF UNITS [IO     35.21    35.23               ━━━━━━━━━━━━━━━━━━━┃                                   −4.9   +0.89%      10B                                                   │
+ │   VAS     V300AEQ ETF UNITS [VAS]    108.86   108.85                                  ┃━━━━                               +1.1   +1.00%      27B                                                   │
+ │   VGS     VINTL ETF UNITS [VGS]      164.56   164.43                                  ┃━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   +8.1⧗  +1.04%      52B                                                   │
+ │                                                                                                                                                                                                    │
+ │                                                                                                                                                                                                    │
+ │                                                                                                                                                                                                    │
+ │                                                                                                                                                                                                    │
+ │                                                                                                                                                                                                    │
+ │                                                                                                                                                                                                    │
+ │                                                                                                                                                                                                    │
+ │                                                                                                                                                                                                    │
+ │                                                                                                                                                                                                    │
+ ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+   NVDA  ❯ command:  NVDA OMON  ·  SKEW  ·  GP  ·  esc back
+  ETF   ↑↓ j k fund  a-z command  esc back
+                                                                                                                                                             yfinance ~15m delayed · 0m ago BTC ● LIVE

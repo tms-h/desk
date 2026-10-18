@@ -142,16 +142,18 @@ class AdrBody(Widget, can_focus=True):
         return C.lines(table, w)
 
     def _table(self, rows: list[dict], w: int, h: int) -> list[Text]:
-        wide = w >= 150
+        wide, narrow = w >= 150, w < 110
         num = 9
+        home_w = 0 if narrow else 13
+        avg_w = 0 if narrow else 8
         spark_w = 26 if wide else 0
-        fixed = 2 + 6 + 13 + 4 + 2 * num + 9 + 8 + spark_w + 14
+        fixed = 2 + 6 + home_w + 4 + 2 * num + 9 + avg_w + 6 + spark_w + 12
         z_half = max(4, min(12, (w - fixed) // 2))
         hdr = Text(no_wrap=True)
-        hdr.append("  " + "ADR".ljust(6) + "HOME".ljust(13) + "×".rjust(3) + " ", st(P.DIM))
+        hdr.append("  " + "ADR".ljust(6) + ("HOME".ljust(home_w) if home_w else "") + "×".rjust(3) + " ", st(P.DIM))
         hdr.append("ADR $".rjust(num) + "PARITY $".rjust(num), st(P.DIM))
-        hdr.append("PREM bp".rjust(9) + "60d avg".rjust(8) + "  ", st(P.DIM))
-        hdr.append("CHEAP".ljust(z_half) + " " + "RICH".rjust(z_half), st(P.DIM))
+        hdr.append("PREM bp".rjust(9) + ("60d avg".rjust(avg_w) if avg_w else "") + "  ", st(P.DIM))
+        hdr.append("CHEAP".ljust(z_half) + " " + "RICH".rjust(z_half) + " " * 6, st(P.DIM))
         if spark_w:
             hdr.append("  " + "1y low · avg · high".center(spark_w), st(P.DIM))
         hdr.append("  home", st(P.DIM))
@@ -164,7 +166,8 @@ class AdrBody(Widget, can_focus=True):
             t = Text(no_wrap=True)
             t.append("▸ " if sel else "  ", st(P.ACCENT, bg))
             t.append(r["adr"].ljust(6), st(P.ACCENT if sel else P.TEXT, bg, True))
-            t.append(r["home"].ljust(13), st(P.MUTED, bg))
+            if home_w:
+                t.append(r["home"].ljust(home_w), st(P.MUTED, bg))
             t.append(f"{r['ratio']:g}".rjust(3) + " ", st(P.DIM, bg))
             if "prem" not in r:
                 t.append("no data".rjust(num), st(P.DIM, bg))
@@ -175,7 +178,7 @@ class AdrBody(Widget, can_focus=True):
             z = r.get("z")
             col = P.TEXT if z is None or abs(z) < 1 else C.RICH if z > 0 else C.CHEAP
             t.append(C.signed(r["prem"]).rjust(9), st(col, bg, True))
-            t.append(C.signed(r.get("mean")).rjust(8) + "  ", st(P.DIM, bg))
+            t.append(C.signed(r.get("mean")).rjust(avg_w)[:avg_w] + "  ", st(P.DIM, bg))
             if z is None:
                 t.append(" " * (2 * z_half + 1), st(None, bg))
             else:
@@ -192,7 +195,8 @@ class AdrBody(Widget, can_focus=True):
             else:
                 gap = (us_t - C.last_close(r["home"], now)).total_seconds() / 3600
                 stale = r.get("home_date") and r.get("adr_date") and r["home_date"] < r["adr_date"]
-                t.append(f"closed {gap:.0f}h" if gap >= 1 else "closed", st(P.ACCENT if stale else P.DIM))
+                lab = f"{gap:.0f}h old" if narrow else f"closed {gap:.0f}h"
+                t.append(lab if gap >= 1 else "closed", st(P.ACCENT if stale else P.DIM))
             out.append(t)
         return out[: max(1, h)]
 

@@ -1,0 +1,35 @@
+
+  ETF   NVDA NVIDIA Corporation         widest disc BKLN −15bp   prem TLT +8bp   NAV last published   quotes Fri close
+ ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+ │   ETF                       PRICE      NAV                   DISC PREM                       bp      1D      AUM   │
+ │  US EQUITY  ±5bp                                                                                                   │
+ │   SPY     S&P 500 ETF T    763.25   763.37                ━━━━━━━┃                        −1.6   −1.11%     809B   │
+ │   QQQ     QQQ Trust, Se    709.80   709.97             ━━━━━━━━━━┃                        −2.4   −2.50%     499B   │
+ │   IWM     Russell 2000     270.44   270.43                       ┃━━                      +0.4   −1.69%      78B   │
+ │   DIA     Dow Jones Ind    519.10   519.24            ━━━━━━━━━━━┃                        −2.7   −0.38%      44B   │
+ │                                                                                                                    │
+ │  SECTOR  ±5bp                                                                                                      │
+ │   XLF     Financial Sel     55.52    55.51                       ┃━━━━━━━                 +1.7   +0.45%      51B   │
+ │   XLK     Technology Se    183.47   183.45                       ┃━━━━━                   +1.1   −3.02%     127B   │
+ │ ▸ XLE     Energy Select     68.24    68.24                      ━┃                        −0.2   +2.52%      39B   │
+ │   SMH     Semiconductor    539.79   539.75                       ┃━━━                     +0.7   −3.41%      75B   │
+ │   XLU     Utilities Sel     42.21    42.22           ━━━━━━━━━━━━┃                        −3.0   +1.34%      21B   │
+ │                                                                                                                    │
+ │  CREDIT & RATES  ±15bp                                                                                             │
+ │   HYG     iBoxx $ High      76.86    76.84                       ┃━━━                     +2.1   −0.35%      17B   │
+ │   JNK     Bloomberg Hig     92.28    92.31                  ━━━━━┃                        −3.5   −0.40%       7B   │
+ │   LQD     iBoxx $ Inves    103.40   103.36                       ┃━━━━━                   +3.6   −0.10%      28B   │
+ │   TLT     20+ Year Trea     80.05    79.98                       ┃━━━━━━━━━━━━            +8.1   +0.10%      46B   │
+ │ ────────────────────────────────────────────────────────────────────────────────────────────────────────────────── │
+ │  XLE   top holdings vs the fund                                                                                    │
+ │                                                                                                                    │
+ │  XOM      24.0% ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  +2.5%                                       │
+ │                                                                                                                    │
+ │  basket 1D +2.38%  fund +2.52%  gap +15bp                                                                          │
+ │  covers 78% of the fund                                                                                            │
+ │                                                                                                                    │
+ │                                                                                                                    │
+ ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+   NVDA  ❯ command:  NVDA OMON  ·  SKEW  ·  GP  ·  esc back
+  ETF   ↑↓ j k fund  a-z command  esc back
+                                                                             yfinance ~15m delayed · 0m ago BTC ● LIVE

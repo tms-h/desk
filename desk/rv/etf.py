@@ -259,9 +259,17 @@ class EtfScreen(C.LensScreen):
             import time
             CACHE[self.key] = (time.monotonic(), _demo_snapshot(syms), "")
         else:
-            self.want(self.key, lambda: F.etf_snapshot(syms), 600, self._loaded)
+            self.want(self.key, lambda: self._merged(F.etf_snapshot(syms)), 600, self._loaded)
         self.want_holdings()
-        self.set_interval(120, lambda: None if self.app.demo else self.want(self.key, lambda: F.etf_snapshot(syms), 600))
+        self.set_interval(120, lambda: None if self.app.demo else self.want(self.key, lambda: self._merged(F.etf_snapshot(syms)), 600))
+
+    def _merged(self, new: dict) -> dict:
+        """Keep the last good NAV row for funds this fetch came back without one."""
+        old, _, _ = self.got(self.key, 1e9)
+        for s, d in (old or {}).items():
+            if d.get("nav") and not (new.get(s) or {}).get("nav"):
+                new[s] = {**d, "stale": True}
+        return new
 
     def _loaded(self) -> None:
         snap, _, _ = self.got(self.key, 600)

@@ -225,7 +225,10 @@ class FwdBody(Widget, can_focus=True):
             return out
         bar_w = max(4, w - 36)
         scale = max([abs(pr.carry_bp) for _, pr in pts] + [5.0])
-        for i, pr in pts[: max(1, h - 4)]:
+        room = max(1, h - 5)
+        at = next((j for j, (i, _) in enumerate(pts) if i == scr.exp_i), 0)
+        start = max(0, min(at - room // 2, len(pts) - room))
+        for i, pr in pts[start: start + room]:
             sel = i == scr.exp_i
             t = Text(no_wrap=True)
             lab = scr.expiries[i].strftime("%d %b").lstrip("0")
