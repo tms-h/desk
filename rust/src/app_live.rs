@@ -241,6 +241,14 @@ impl App {
         if n {
             self.want_news(MARKET, true);
         }
+        if now >= self.eco_next_fetch {
+            self.eco_next_fetch = now + crate::eco::FRESH;
+            self.send(Req::Eco(false));
+        }
+        if now >= self.eco_next_build {
+            self.eco_next_build = now + std::time::Duration::from_secs(60); // move the "now" line along
+            self.eco_rebuild();
+        }
         if let Some(qs) = due {
             let l = self.live.as_mut().unwrap();
             l.search_due = None;
@@ -251,6 +259,31 @@ impl App {
         }
         self.notes();
         true
+    }
+
+    pub fn eco_rebuild(&mut self) {
+        if self.demo {
+            return;
+        }
+        let now = chrono::Local::now();
+        self.eco_rows = self.eco_items.as_ref().map(|it| crate::eco::rows(it, now, &chrono::Local, 0, 3)).unwrap_or_default();
+        if self.eco_items.is_none() && self.eco_status != "loading" {
+            self.eco_status = "no data".into();
+        }
+    }
+
+    /// " · this week" and friends, for the ECO panel and modal titles.
+    pub fn eco_label(&self) -> &'static str {
+        if self.demo {
+            return " · sample data";
+        }
+        match self.eco_status.as_str() {
+            "" => " · this week",
+            "stale" => " · stale",
+            "no data" => " · no data",
+            "loading" => " · loading",
+            _ => "",
+        }
     }
 
     pub fn search_cache(&self, q: &str) -> Option<&Vec<Hit>> {
@@ -509,6 +542,11 @@ impl App {
             Resp::Chain(sym, date, res) => self.on_chain(sym, date, res),
             Resp::Fund(key, res) => self.on_fund(key, res),
             Resp::Iv30(sym, v) => self.on_iv30(sym, v),
+            Resp::Eco(items, status) => {
+                self.eco_items = items;
+                self.eco_status = status;
+                self.eco_rebuild();
+            }
         }
         self.notes();
     }

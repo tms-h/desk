@@ -62,6 +62,8 @@ pub enum Req {
     Fund(String, Func, String, bool),
     /// ALRT IV30: rule symbol, Yahoo options symbol
     Iv30(String, String),
+    /// The ForexFactory week (true = skip the disk cache)
+    Eco(bool),
 }
 
 /// One options response: every listed expiry plus the chain for the requested one.
@@ -83,6 +85,7 @@ pub enum Resp {
     /// May arrive several times per key as parts load (fundamentals first, then chart, peers…).
     Fund(String, Result<fund::Blob, String>),
     Iv30(String, Option<f64>),
+    Eco(Option<Vec<Value>>, String),
 }
 
 /// Start the data runtime on its own thread. Returns the request sender.
@@ -124,6 +127,10 @@ pub fn spawn(ui: mpsc::Sender<Msg>) -> tokio::sync::mpsc::UnboundedSender<Req> {
 async fn handle(y: &Yahoo, req: Req) -> Vec<Resp> {
     match req {
         Req::Iv30(key, sym) => vec![Resp::Iv30(key, crate::fund::iv30_now(y, &sym).await)],
+        Req::Eco(force) => {
+            let (items, status) = crate::eco::fetch(y, force).await;
+            vec![Resp::Eco(items, status)]
+        }
         Req::Quotes(syms) => {
             let q = y.quotes(&syms).await;
             let mut out = vec![Resp::Quotes(q)];

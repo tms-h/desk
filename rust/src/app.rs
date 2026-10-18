@@ -180,6 +180,13 @@ pub struct App {
     pub iv30_inflight: std::collections::HashSet<String>,
     pub alert_ivh: HashMap<String, Vec<(chrono::NaiveDate, f64)>>,
     pub alrt: Option<crate::alerts::AlrtView>,
+    /// ECO: the week's raw ForexFactory items, fetch status ("" fresh, stale, no data, loading) and
+    /// the rows built from them (rebuilt every minute so the "now" line moves along).
+    pub eco_items: Option<Vec<serde_json::Value>>,
+    pub eco_status: String,
+    pub eco_rows: Vec<crate::eco::Row>,
+    pub eco_next_fetch: Instant,
+    pub eco_next_build: Instant,
 }
 
 impl App {
@@ -249,6 +256,11 @@ impl App {
             iv30_inflight: Default::default(),
             alert_ivh: HashMap::new(),
             alrt: None,
+            eco_items: None,
+            eco_status: if demo { String::new() } else { "loading".into() },
+            eco_rows: if demo { crate::eco::demo_rows() } else { vec![] },
+            eco_next_fetch: Instant::now(),
+            eco_next_build: Instant::now(),
         }
     }
 
@@ -845,7 +857,10 @@ impl App {
                 self.fix_focus();
             }
             "WEI" => self.modal_func("WEI · world equity indices", crate::ui::wei_body(self), 66),
-            "ECO" => self.modal_func("ECO · economic calendar", crate::ui::eco_body(70), 72),
+            "ECO" => {
+                let title = format!("ECO · economic calendar{}", self.eco_label());
+                self.modal_func(&title, crate::ui::eco_body(self, 78), 78)
+            }
             "HELP" => self.help(),
             "OMON" | "SKEW" | "HIVG" | "DES" | "FA" | "EE" | "ANR" | "FWD" | "OVDV" | "OSA" | "EM" | "ETF" | "ADR" | "FVD" => {
                 if let Some(f) = crate::research::Func::parse(&func) {

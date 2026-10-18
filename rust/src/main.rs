@@ -7,6 +7,7 @@ mod app_live;
 mod app_lp;
 mod chart;
 mod demo;
+mod eco;
 mod expr;
 mod fund;
 mod live;

@@ -140,6 +140,10 @@ tmux resize-window -t $S -x 80 -y 24; sleep 0.3; cap alrt-80x24
 tmux resize-window -t $S -x 120 -y 35; sleep 0.2
 tmux send-keys -t $S BSpace; sleep 0.3; cap alrt-deleted
 tmux send-keys -t $S Escape; sleep 0.2
+type "ECO"; tmux send-keys -t $S Enter; sleep 0.4; cap eco-modal
+tmux send-keys -t $S Escape; sleep 0.2
+tmux resize-window -t $S -x 200 -y 50; sleep 0.3; cap eco-panel-200x50
+tmux resize-window -t $S -x 120 -y 35; sleep 0.2
 for i in $(seq 1 30); do tmux send-keys -t $S j; sleep 0.05; tmux send-keys -t $S k; sleep 0.05; done
 tmux send-keys -t $S C-q; sleep 0.3
 tmux kill-session -t $S 2>/dev/null

@@ -333,9 +333,9 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         draw_portfolio(buf, inner, app);
     }
     if let Some(r) = a.eco {
-        let t = if app.demo { "ECO · today" } else { "ECO · sample data" };
-        let inner = panel(buf, r, &plain_title(t), "", false);
-        draw_eco(buf, inner, demo::ECO, usize::MAX);
+        let t = if app.demo { "ECO · today".to_string() } else { format!("ECO{}", app.eco_label()) };
+        let inner = panel(buf, r, &plain_title(&t), "", false);
+        draw_eco(buf, inner, &app.eco_rows, 2, &app.eco_status);
     }
     if let Some(r) = a.chart {
         let t = tab_title(app, View::GP, &format!("{} GP", app.sec().ticker));
@@ -646,11 +646,13 @@ fn draw_portfolio(buf: &mut Buffer, r: Rect, app: &mut App) {
     }
 }
 
-fn draw_eco(buf: &mut Buffer, r: Rect, rows: &[EcoRow], max_rows: usize) {
+/// Calendar rows (eco::rows): dot colour = impact (hollow = holiday), actual bold when known. The
+/// dashboard panel keeps medium and high impact; the ECO modal shows everything.
+fn draw_eco(buf: &mut Buffer, r: Rect, rows: &[crate::eco::Row], min_impact: u8, status: &str) {
     let w = r.width as usize;
     let wide = w >= 44;
     let val_w = if wide { 7 } else { 6 };
-    let pre = if wide { 14 } else { 9 };
+    let pre = if wide { 14 } else { 9 }; // " 08:30 AU ● " vs " 08:30 ● "
     let ev_w = w.saturating_sub(pre + val_w * 2);
     let hdr = format!(
         " TIME  {}  {}{}{}",
@@ -660,12 +662,19 @@ fn draw_eco(buf: &mut Buffer, r: Rect, rows: &[EcoRow], max_rows: usize) {
         rjust("FCST", val_w)
     );
     put(buf, r.x, r.y, &hdr, r.width, fg(T::DIM));
+    let data = crate::eco::shown(rows, min_impact);
+    if !data.iter().any(|e| e.is_event()) {
+        if r.height > 1 {
+            put(buf, r.x, r.y + 1, if status == "loading" { " loading…" } else { " no data" }, r.width, fg(T::DIM));
+        }
+        return;
+    }
     let mut y = r.y + 1;
-    for e in rows.iter().take(max_rows) {
+    for e in data {
         if y >= r.bottom() {
             break;
         }
-        if e.phase == "now" || e.phase == "tomorrow" {
+        if !e.is_event() {
             let lab = format!(" {} ", e.phase);
             let col = if e.phase == "now" { T::lerp(T::ACCENT, T::PANEL, 0.45) } else { T::DIM };
             let s = format!(" ───{lab}{}", "─".repeat(w.saturating_sub(wlen(&lab) + 5)));
@@ -682,13 +691,15 @@ fn draw_eco(buf: &mut Buffer, r: Rect, rows: &[EcoRow], max_rows: usize) {
         let dot = match e.imp {
             3 => T::ACCENT,
             2 => T::MUTED,
+            0 => T::DIM,
             _ => T::GRID,
         };
-        ln.push(if wide { " ● " } else { "● " }, fg(dot));
-        ln.push(ljust(&fit(e.event, ev_w.saturating_sub(1)), ev_w), fg(if past { T::MUTED } else { T::TEXT }));
-        let act = if e.act.is_empty() { "—" } else { e.act };
+        let g = if e.imp == 0 { "○" } else { "●" }; // hollow: holiday, markets shut
+        ln.push(if wide { format!(" {g} ") } else { format!("{g} ") }, fg(dot));
+        ln.push(ljust(&fit(&e.event, ev_w.saturating_sub(1)), ev_w), fg(if past { T::MUTED } else { T::TEXT }));
+        let act = if e.act.is_empty() { "—" } else { e.act.as_str() };
         ln.push(rjust(act, val_w), if e.act.is_empty() { fg(T::GRID) } else { fgb(T::TEXT) });
-        let fc = if e.fcst.is_empty() { "—" } else { e.fcst };
+        let fc = if e.fcst.is_empty() { "—" } else { e.fcst.as_str() };
         ln.push(rjust(fc, val_w), fg(if e.fcst.is_empty() { T::GRID } else { T::MUTED }));
         draw_ln(buf, r.x, y, r.width, &ln);
         y += 1;
@@ -1364,11 +1375,13 @@ pub fn story_body(it: &NewsItem, ticker: &str, demo_mode: bool) -> Vec<Ln> {
 }
 
 /// The ECO calendar as modal lines (rendered once into a scratch buffer).
-pub fn eco_body(w: u16) -> Vec<Ln> {
-    let h = demo::ECO.len() as u16 + 1;
+/// The ECO modal: every event of the week from now (and today's last few), as static lines.
+pub fn eco_body(app: &App, w: u16) -> Vec<Ln> {
+    let n = crate::eco::shown(&app.eco_rows, 0).len().max(1);
+    let h = n as u16 + 1;
     let r = Rect::new(0, 0, w.saturating_sub(4), h);
     let mut b = Buffer::empty(r);
-    draw_eco(&mut b, r, demo::ECO, usize::MAX);
+    draw_eco(&mut b, r, &app.eco_rows, 0, &app.eco_status);
     (0..h)
         .map(|y| {
             let mut ln = Ln::new();
