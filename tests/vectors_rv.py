@@ -112,7 +112,28 @@ def ovdv() -> list[dict]:
     return out
 
 
-SCREENS = {"fwd": fwd, "etf": etf, "adr": adr, "em": em, "fvd": fvd, "ovdv": ovdv}
+def osa() -> list[dict]:
+    s_, r, q = 185.0, 0.04, 0.0
+    legs = [M.Leg(1, "C", 185.0, 25 / 365, 0.42), M.Leg(1, "P", 185.0, 25 / 365, 0.42),
+            M.Leg(-2, "C", 200.0, 53 / 365, 0.38), M.Leg(100, "S", mult=1.0)]
+    lj = [asdict(g) for g in legs]
+    out = [case("leg_value", {"leg": asdict(g), "s": s_, "r": r, "q": q, "dvol": dv, "dt": dt},
+                M.leg_value(g, s_, r, q, dv, dt)) for g in legs for dv, dt in ((0.0, 0.0), (0.05, 7 / 365), (-0.02, 1.0))]
+    out.append(case("net_greeks", {"legs": lj, "s": s_, "r": r, "q": q}, M.net_greeks(legs, s_, r, q)))
+    sm, vm = [-0.1, -0.02, 0.0, 0.04, 0.1], [-0.05, 0.0, 0.1]
+    for dt in (0.0, 7 / 365, 25 / 365):
+        out.append(case("scenario_grid", {"legs": lj, "s": s_, "r": r, "q": q, "spot_moves": sm, "vol_moves": vm, "dt": dt},
+                        M.scenario_grid(legs, s_, r, q, sm, vm, dt)))
+    exps = ["2026-10-23", "2026-11-13", "2026-11-20", "2026-12-18"]
+    for text in ("+1 185 STRADDLE 13NOV", "+1 215C 20NOV, -1 230C 20NOV, +100 S", "-2 180P", "+1 185 STRANGLE 13NOV 10",
+                 "+1 185C 13NOV junk", ""):
+        legs_, bad = M.parse_position(text, exps, "2026-11-13")
+        out.append(case("parse_position", {"text": text, "expiries": exps, "default_expiry": "2026-11-13"},
+                        {"legs": legs_, "bad": bad}))
+    return out
+
+
+SCREENS = {"fwd": fwd, "etf": etf, "adr": adr, "em": em, "fvd": fvd, "ovdv": ovdv, "osa": osa}
 
 
 def _close(a, b) -> bool:

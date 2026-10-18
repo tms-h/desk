@@ -43,7 +43,7 @@ Pure maths in `desk/rv/maths.py` (formulas in docstrings), golden vectors in `te
 - [x] `ADR`: 19 ADR/home pairs (Asia, India, Europe, UK, ASX): parity = home × ratio × FX, premium bp, z vs 60 days, 1y range, premium history chart, hours since the home close
 - [x] `FVD`: ES/NQ/RTY/YM vs cash on the same minute bar, fair value S·e^{(r−q)t} (bill to continuous, q from the ETF yield), rich/cheap in pts and bp, implied financing vs the bill with a 5-session chart
 - [x] `OVDV`: vol surface heatmap from OTM-only IVs, 10Δp…ATM…10Δc or K/S (m) × expiry, ATM/RR25/FLY25 per expiry, earnings expiry marked ᴱ when EM has run
-- [ ] `OSA`: scenario P&L grid (spot x vol) and net greeks for a hand-entered position
+- [x] `OSA`: scenario P&L grid (spot x vol), P&L curve now vs horizon, and net greeks for a typed position (`e` edit, `t` horizon); BS with each leg's own IV
 
 ## Known issues
 - HIVG implied history only grows from the day `desk record` started (2026-10-16); before that the chart

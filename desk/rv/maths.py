@@ -364,3 +364,63 @@ def net_greeks(legs: list[Leg], s: float, r: float, q: float) -> dict:
             out[key] += g.qty * g.mult * gr[key]
     out["dollar_delta"] = out["delta"] * s
     return out
+
+
+_MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
+
+
+def parse_position(text: str, expiries: list[str], default_expiry: str) -> tuple[list[dict], list[str]]:
+    """Hand-typed position -> ([{qty, kind, k, expiry}], [tokens not understood]).
+
+    Legs are separated by commas or start with a signed quantity:
+        "+1 215C 20NOV, -1 230C 20NOV"   "-2 200P"   "+100 S"   "1 215 STRADDLE"
+    kind: C, P or S (stock; also STK). A strike without C/P plus STRADDLE gives a call and a put.
+    Expiry: 20NOV / NOV20 / 2026-11-20, matched to the listed ISO expiries by day and month;
+    missing -> default_expiry. Quantities are contracts (options) or shares (stock)."""
+    import re
+
+    legs, bad = [], []
+    toks = re.findall(r"[^\s,]+", text.upper())
+    i = 0
+    while i < len(toks):
+        if not re.fullmatch(r"[+-]?\d+(\.\d+)?", toks[i]):
+            bad.append(toks[i])
+            i += 1
+            continue
+        qty = float(toks[i])
+        i += 1
+        kind, k, exp, straddle = None, 0.0, default_expiry, False
+        while i < len(toks) and not re.fullmatch(r"[+-]\d+(\.\d+)?", toks[i]):
+            t = toks[i]
+            m = re.fullmatch(r"(\d+(?:\.\d+)?)([CP]?)", t)
+            if t in ("S", "STK", "STOCK", "SH"):
+                kind = "S"
+            elif t in ("STRADDLE", "STRAD"):
+                straddle = True
+            elif m and kind is None and not (k and m.group(2) == ""):
+                k = float(m.group(1))
+                kind = m.group(2) or None
+            elif re.fullmatch(r"\d{4}-\d{2}-\d{2}", t) and t in expiries:
+                exp = t
+            else:
+                dm = re.fullmatch(r"(\d{1,2})([A-Z]{3})|([A-Z]{3})(\d{1,2})", t)
+                if dm:
+                    day = int(dm.group(1) or dm.group(4))
+                    mon = _MONTHS.index(dm.group(2) or dm.group(3)) + 1 if (dm.group(2) or dm.group(3)) in _MONTHS else 0
+                    hit = [e for e in expiries if int(e[8:10]) == day and int(e[5:7]) == mon]
+                    if hit:
+                        exp = hit[0]
+                    else:
+                        bad.append(t)
+                else:
+                    bad.append(t)
+            i += 1
+        if kind == "S":
+            legs.append({"qty": qty, "kind": "S", "k": 0.0, "expiry": ""})
+        elif straddle and k:
+            legs += [{"qty": qty, "kind": "C", "k": k, "expiry": exp}, {"qty": qty, "kind": "P", "k": k, "expiry": exp}]
+        elif kind in ("C", "P") and k:
+            legs.append({"qty": qty, "kind": kind, "k": k, "expiry": exp})
+        else:
+            bad.append(f"{qty:+g}?")
+    return legs, bad
