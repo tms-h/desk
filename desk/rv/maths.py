@@ -279,6 +279,13 @@ def implied_financing(fut: float, spot: float, q: float, t: float) -> float | No
     return math.log(fut / spot) / t + q
 
 
+def bill_to_cont(discount_yield: float, days: int = 91) -> float:
+    """T-bill quoted on a discount basis (^IRX: 4.07 means 4.07%) to a continuous ACT/365 rate:
+    price = 1 - d * days/360, r = -ln(price) / (days/365)."""
+    price = 1 - discount_yield * days / 360
+    return -math.log(price) / (days / 365)
+
+
 # ================================================================ OVDV: vol surface
 
 

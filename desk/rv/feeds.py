@@ -148,3 +148,56 @@ def earnings_dates(symbol: str, limit: int = 12) -> list[dict]:
         except Exception:
             pass
     return out
+
+
+# ---------------------------------------------------------------- futures fair value (FVD)
+
+
+def minute_pairs(pairs: list[tuple[str, str]], period: str = "5d") -> dict[str, list[tuple[str, float, float]]]:
+    """For each (future, index): [(ISO minute, future close, index close)] on minutes where both
+    printed. Matching on the minute keeps the basis synchronous (ES trades to 17:00 ET, the cash
+    index stops at 16:00)."""
+    import yfinance as yf
+
+    syms = sorted({s for p in pairs for s in p})
+    df = yf.download(syms, period=period, interval="1m", group_by="ticker", progress=False,
+                     auto_adjust=False, threads=True)
+    out = {}
+    for fut, idx in pairs:
+        try:
+            a, b = df[fut]["Close"].dropna(), df[idx]["Close"].dropna()
+        except KeyError:
+            out[fut] = []
+            continue
+        j = a.to_frame("f").join(b.to_frame("s"), how="inner")
+        out[fut] = [(t.isoformat(), float(r.f), float(r.s)) for t, r in j.iterrows()]
+    return out
+
+
+def future_meta(symbols: list[str]) -> dict[str, dict]:
+    """Expiry (ISO date) and contract code per continuous future, plus last price."""
+    import yfinance as yf
+
+    def one(s):
+        i = yf.Ticker(s).info or {}
+        exp = (i.get("expireIsoDate") or "")[:10]
+        return s, {"expiry": exp, "contract": i.get("underlyingSymbol") or s, "last": _num(i.get("regularMarketPrice")),
+                   "time": _ts(i.get("regularMarketTime"))}
+
+    with ThreadPoolExecutor(6) as ex:
+        return {r[0]: r[1] for r in ex.map(_safe(one), symbols) if r}
+
+
+def yields(symbols: list[str]) -> dict[str, float]:
+    """Trailing distribution yield (decimal) of the ETF proxies (SPY for SPX...)."""
+    import yfinance as yf
+
+    def one(s):
+        i = yf.Ticker(s).info or {}
+        y = _num(i.get("yield"))
+        if y is None:
+            y = _num(i.get("trailingAnnualDividendYield"))
+        return s, y
+
+    with ThreadPoolExecutor(6) as ex:
+        return {r[0]: r[1] for r in ex.map(_safe(one), symbols) if r and r[1] is not None}

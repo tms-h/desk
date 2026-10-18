@@ -252,6 +252,9 @@ class LensScreen(ResearchScreen):
     def subtitle(self) -> str:
         return ""
 
+    def paint_head(self) -> None:  # the base screen repaints the head every second through this
+        self.paint_chips_only()
+
     def _status(self) -> None:  # keep the head chips (ages, stale flags) ticking too
         try:
             self.paint_chips_only()

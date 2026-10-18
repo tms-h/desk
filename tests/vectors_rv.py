@@ -91,7 +91,16 @@ def em() -> list[dict]:
     return out
 
 
-SCREENS = {"fwd": fwd, "etf": etf, "adr": adr, "em": em}
+def fvd() -> list[dict]:
+    out = [case("bill_to_cont", {"discount_yield": d, "days": 91}, M.bill_to_cont(d, 91)) for d in (0.0407, 0.0, 0.05)]
+    for s_, r, q, t in ((7658.74, 0.0415, 0.0099, 63 / 365), (2721.87, 0.0415, 0.0098, 0.5)):
+        out.append(case("fair_future", {"spot": s_, "r": r, "q": q, "t": t}, M.fair_future(s_, r, q, t)))
+    for f, s_, q, t in ((7703.0, 7658.74, 0.0099, 63 / 365), (100.0, 100.0, 0.01, 0.25), (100.0, 100.0, 0.0, 0.0)):
+        out.append(case("implied_financing", {"fut": f, "spot": s_, "q": q, "t": t}, M.implied_financing(f, s_, q, t)))
+    return out
+
+
+SCREENS = {"fwd": fwd, "etf": etf, "adr": adr, "em": em, "fvd": fvd}
 
 
 def _close(a, b) -> bool:

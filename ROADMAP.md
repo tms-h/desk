@@ -41,7 +41,7 @@ Pure maths in `desk/rv/maths.py` (formulas in docstrings), golden vectors in `te
 - [x] `EM`: earnings implied move (ATM straddle on the first post-print expiry), event-only move from the variance split against the pre-print expiry, last 8 close-to-close reactions vs ±event move, realised/implied ratio, watchlist earnings calendar (⏎ opens a name)
 - [x] `ETF`: premium/discount to NAV by group (equity, sector, credit, intl, ASX), funds with an async NAV strike flagged ⧗, top-holdings basket vs fund, iNAV proxy while the US trades. Yahoo has no NAV history
 - [x] `ADR`: 19 ADR/home pairs (Asia, India, Europe, UK, ASX): parity = home × ratio × FX, premium bp, z vs 60 days, 1y range, premium history chart, hours since the home close
-- [ ] `FVD`: index futures fair value, basis, implied financing vs T-bill
+- [x] `FVD`: ES/NQ/RTY/YM vs cash on the same minute bar, fair value S·e^{(r−q)t} (bill to continuous, q from the ETF yield), rich/cheap in pts and bp, implied financing vs the bill with a 5-session chart
 - [ ] `OVDV`: vol surface heatmap (delta or moneyness x expiry)
 - [ ] `OSA`: scenario P&L grid (spot x vol) and net greeks for a hand-entered position
 
