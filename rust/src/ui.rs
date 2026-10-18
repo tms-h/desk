@@ -306,8 +306,10 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         put(buf, 0, 0, "desk: window too small", area.width, fg(T::DIM));
         return;
     }
-    if app.lp.is_some() || app.research.is_some() {
-        let cmd = if app.lp.is_some() { crate::ui_lp::draw(buf, area, app) } else { crate::ui_opt::draw(buf, area, app) };
+    if app.alrt.is_some() || app.lp.is_some() || app.research.is_some() {
+        let cmd = if app.alrt.is_some() {
+            crate::ui_alrt::draw(buf, area, app)
+        } else if app.lp.is_some() { crate::ui_lp::draw(buf, area, app) } else { crate::ui_opt::draw(buf, area, app) };
         if !app.completions.is_empty() && app.focus == Focus::Cmd {
             draw_completions(buf, area, cmd, app);
         }
@@ -791,7 +793,7 @@ fn draw_chart_panel(buf: &mut Buffer, r: Rect, app: &App) {
         &synth
     };
     let refl = (tf == Tf::D1 && s.has_quote).then(|| s.prev_close());
-    chart::render_chart(buf, cr, prices, &s.volumes[tf.idx()], times, tf, refl);
+    chart::render_chart(buf, cr, prices, &s.volumes[tf.idx()], times, tf, refl, "prev");
 }
 
 fn range_bar(s: &Security, lo: f64, hi: f64, w: usize) -> Ln {
@@ -999,6 +1001,11 @@ fn hints_for(app: &App) -> (&'static str, Vec<(&'static str, &'static str)>) {
     let tail = [("?", "help"), ("^P", "search")];
     let view: Vec<(&str, &str)> = if app.shape.views.is_empty() { vec![] } else { vec![("[ ]", "view")] };
     let mut h: Vec<(&str, &str)>;
+    if app.alrt.is_some() && app.focus != Focus::Cmd {
+        let mut h = vec![("↑↓ j k", "select"), ("del", "delete"), ("ALRT …", "add"), ("a-z", "command"), ("esc", "back")];
+        h.extend(tail);
+        return ("ALRT", h);
+    }
     if app.lp.is_some() && app.focus != Focus::Cmd {
         let mut h = crate::ui_lp::hints(app);
         h.extend(tail);

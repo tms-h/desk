@@ -1,5 +1,6 @@
 //! desk-rs: a Bloomberg-style terminal. One UI thread renders; input and data arrive over a channel.
 mod app;
+mod alerts;
 mod analytics;
 mod app_expr;
 mod app_live;
@@ -16,6 +17,7 @@ mod research;
 mod rvdata;
 mod rvmath;
 mod store;
+mod ui_alrt;
 mod ui_fund;
 mod ui_lp;
 mod ui_opt;

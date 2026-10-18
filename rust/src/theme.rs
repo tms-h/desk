@@ -1,7 +1,7 @@
 //! One palette for the whole app: near-black, one amber accent, green/red only for moves.
 use ratatui::style::{Color, Modifier, Style};
 
-const fn rgb(hex: u32) -> Color {
+pub const fn rgb(hex: u32) -> Color {
     Color::Rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
 }
 

@@ -391,6 +391,9 @@ impl App {
                     Err(e) => l.quote_err = e,
                 }
                 self.expr_quotes();
+                if !self.alerts.is_empty() {
+                    self.check_alerts();
+                }
             }
             Resp::Sparks(sp) => {
                 for s in self.all.iter_mut() {
@@ -505,6 +508,7 @@ impl App {
             }
             Resp::Chain(sym, date, res) => self.on_chain(sym, date, res),
             Resp::Fund(key, res) => self.on_fund(key, res),
+            Resp::Iv30(sym, v) => self.on_iv30(sym, v),
         }
         self.notes();
     }

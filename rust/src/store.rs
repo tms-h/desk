@@ -6,7 +6,9 @@
 use std::collections::BTreeMap;
 
 fn read() -> Option<toml::Value> {
-    std::fs::read_to_string(crate::live::config_path()).ok()?.parse().ok()
+    // a whole document is a Table: toml 1.x parses `Value` as a single value and fails on files
+    let t: toml::Table = std::fs::read_to_string(crate::live::config_path()).ok()?.parse().ok()?;
+    Some(toml::Value::Table(t))
 }
 
 /// Remove every `[header]` / `[[header]]` table (up to the next table header) from TOML text.
@@ -78,6 +80,66 @@ pub fn save_layouts(layouts: &BTreeMap<String, Vec<String>>) -> std::io::Result<
     write_table("layouts", &layouts_text(layouts))
 }
 
+// ---------------------------------------------------------------- alerts (desk/store.py)
+
+/// One ALRT rule as saved: the parsed alert plus when it last fired ("YYYY-MM-DD HH:MM", or empty).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Rule {
+    pub a: crate::expr::Alert,
+    pub fired: String,
+}
+
+pub fn load_alerts() -> Vec<Rule> {
+    let Some(v) = read() else { return vec![] };
+    let Some(list) = v.get("alert").and_then(|a| a.as_array()) else { return vec![] };
+    list.iter()
+        .filter_map(|a| {
+            let field = a.get("field").and_then(|x| x.as_str()).unwrap_or("PX").to_uppercase();
+            let op = a.get("op")?.as_str()?.to_string();
+            if !["PX", "IV30"].contains(&field.as_str()) || ![">", "<", ">=", "<="].contains(&op.as_str()) {
+                return None;
+            }
+            let lv = a.get("level")?;
+            let level = lv.as_float().or(lv.as_integer().map(|i| i as f64))?;
+            let expr = a.get("expr")?.as_str()?.to_string();
+            let fired = a.get("fired").and_then(|x| x.as_str()).unwrap_or("").to_string();
+            Some(Rule { a: crate::expr::Alert { expr, field, op, level }, fired })
+        })
+        .collect()
+}
+
+/// Python's repr(float): always a decimal point or an exponent.
+fn float_repr(v: f64) -> String {
+    let s = format!("{v:?}");
+    match s.split_once('e') {
+        Some((m, e)) if !e.starts_with('-') => format!("{m}e+{e:0>2}"),
+        Some((m, e)) => format!("{m}e-{:0>2}", &e[1..]),
+        None => s,
+    }
+}
+
+pub fn alerts_text(rules: &[Rule]) -> String {
+    let blocks: Vec<String> = rules
+        .iter()
+        .map(|r| {
+            let mut b = format!("[[alert]]\nexpr = {}", q(&r.a.expr));
+            if r.a.field != "PX" {
+                b += &format!("\nfield = {}", q(&r.a.field));
+            }
+            b += &format!("\nop = {}\nlevel = {}", q(&r.a.op), float_repr(r.a.level));
+            if !r.fired.is_empty() {
+                b += &format!("\nfired = {}", q(&r.fired));
+            }
+            b
+        })
+        .collect();
+    blocks.join("\n\n")
+}
+
+pub fn save_alerts(rules: &[Rule]) -> std::io::Result<String> {
+    write_table("alert", &alerts_text(rules))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -91,5 +153,19 @@ mod tests {
         l.insert("mm".to_string(), vec!["NVDA OMON".to_string(), "WIRP".to_string()]);
         l.insert("my desk".to_string(), vec!["SPY ETF".to_string()]);
         assert_eq!(layouts_text(&l), "[layouts]\nmm = [\"NVDA OMON\", \"WIRP\"]\n\"my desk\" = [\"SPY ETF\"]");
+        let r = |e: &str, f: &str, op: &str, level: f64, fired: &str| Rule {
+            a: crate::expr::Alert { expr: e.into(), field: f.into(), op: op.into(), level },
+            fired: fired.into(),
+        };
+        let rules = vec![r("NVDA", "PX", ">", 150.0, ""), r("NVDA", "IV30", ">", 0.45, "2026-10-19 09:41")];
+        assert_eq!(
+            alerts_text(&rules),
+            "[[alert]]\nexpr = \"NVDA\"\nop = \">\"\nlevel = 150.0\n\n[[alert]]\nexpr = \"NVDA\"\nfield = \"IV30\"\nop = \">\"\nlevel = 0.45\nfired = \"2026-10-19 09:41\""
+        );
+        let doc: toml::Table = format!("# desk config\nwatchlist = [\"NVDA\"]\n\n{}\n", alerts_text(&rules)).parse().unwrap();
+        assert_eq!(doc["alert"].as_array().unwrap().len(), 2);
+        assert_eq!(float_repr(1e-5), "1e-05");
+        assert_eq!(float_repr(2.5e20), "2.5e+20");
     }
 }
+

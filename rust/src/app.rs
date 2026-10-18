@@ -14,6 +14,7 @@ pub const FUNCS: &[(&str, &str)] = &[
     ("TOP", "top market news"),
     ("WEI", "world equity indices"),
     ("ECO", "economic calendar"),
+    ("ALRT", "alerts: ALRT NVDA > 220, ALRT NVDA/AMD < 0.4, ALRT NVDA IV30 > 45; ALRT lists, ALRT DEL n"),
     ("PORT", "portfolio"),
     ("OMON", "options monitor: chain with IV and greeks"),
     ("SKEW", "IV smile and term structure"),
@@ -171,6 +172,14 @@ pub struct App {
     pub lp: Option<crate::app_lp::Launchpad>,
     /// Demo mode keeps saved layouts in memory (never touches config.toml).
     pub lp_demo_layouts: std::collections::BTreeMap<String, Vec<String>>,
+    /// ALRT rules (config.toml), their last values and armed state, IV30 readings.
+    pub alerts: Vec<crate::store::Rule>,
+    pub alert_val: HashMap<String, Option<f64>>,
+    pub armed: HashMap<String, Option<bool>>,
+    pub iv30: HashMap<String, (Instant, Option<f64>)>,
+    pub iv30_inflight: std::collections::HashSet<String>,
+    pub alert_ivh: HashMap<String, Vec<(chrono::NaiveDate, f64)>>,
+    pub alrt: Option<crate::alerts::AlrtView>,
 }
 
 impl App {
@@ -233,6 +242,13 @@ impl App {
             opt: Default::default(),
             lp: None,
             lp_demo_layouts: Default::default(),
+            alerts: crate::store::load_alerts(),
+            alert_val: HashMap::new(),
+            armed: HashMap::new(),
+            iv30: HashMap::new(),
+            iv30_inflight: Default::default(),
+            alert_ivh: HashMap::new(),
+            alrt: None,
         }
     }
 
@@ -333,6 +349,9 @@ impl App {
             self.flash.insert(s.ticker.clone(), (now, d));
         }
         self.expr_demo_tick();
+        if !self.alerts.is_empty() {
+            self.check_alerts();
+        }
     }
 
     // ---------------------------------------------------------------- keys
@@ -353,6 +372,9 @@ impl App {
         }
         if self.focus == Focus::Cmd {
             self.cmd_key(k);
+            return;
+        }
+        if self.alrt.is_some() && self.alrt_key(k) {
             return;
         }
         if self.lp.is_some() && self.lp_key(k) {
@@ -532,7 +554,7 @@ impl App {
     fn cmd_key(&mut self, k: KeyEvent) {
         let ctrl = k.modifiers.contains(KeyModifiers::CONTROL);
         match k.code {
-            KeyCode::Esc if self.research.is_some() || self.lp.is_some() => {
+            KeyCode::Esc if self.research.is_some() || self.lp.is_some() || self.alrt.is_some() => {
                 self.cmd.clear();
                 self.completions.clear();
                 self.focus_list();
@@ -701,6 +723,18 @@ impl App {
             self.focus_list();
             return true;
         }
+        if toks[0] == "ALRT" {
+            // the alert list opens over whatever screen is up
+            let m = self.alert_command(raw);
+            if !m.is_empty() {
+                self.flash_msg(m);
+            }
+            self.cmd.clear();
+            self.completions.clear();
+            self.focus_list();
+            return true;
+        }
+        self.alrt = None; // any other command leaves the alert list
         if self.lp.is_some() && self.lp_command(raw) {
             self.cmd.clear();
             self.completions.clear();

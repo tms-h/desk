@@ -95,6 +95,7 @@ pub fn render_chart(
     times: &[NaiveDateTime],
     tf: Tf,
     ref_line: Option<f64>,
+    ref_label: &str,
 ) {
     let (width, height) = (area.width as i32, area.height as i32);
     if width < 12 || height < 4 || prices.len() < 2 {
@@ -169,7 +170,12 @@ pub fn render_chart(
                     cell(buf, x, y, "·", fg(T::GRID));
                 }
             } else if cell_bottom + 8 <= bot {
-                cell(buf, x, y, " ", s_fill);
+                if Some(r) == ref_row && c % 2 == 0 {
+                    // the reference stays visible through the fill (an alert's level often sits under it)
+                    cell(buf, x, y, "╌", fg_bg(T::lerp(T::DIM, fill, 0.35), fill));
+                } else {
+                    cell(buf, x, y, " ", s_fill);
+                }
             } else if k_top < 8 {
                 cell(buf, x, y, EIGHTHS[k_top as usize], s_line);
             } else if bot > cell_bottom {
@@ -191,7 +197,7 @@ pub fn render_chart(
             put(buf, ax + 2, y, &lab, aw.saturating_sub(2), fg(T::MUTED));
         } else if Some(r) == ref_row {
             put(buf, ax, y, "┤ ", aw, fg(T::GRID));
-            put(buf, ax + 2, y, &format!("{:>8}", "prev"), aw.saturating_sub(2), fg(T::DIM));
+            put(buf, ax + 2, y, &format!("{ref_label:>8}"), aw.saturating_sub(2), fg(T::DIM));
         } else {
             cell(buf, ax, y, "│", fg(T::GRID));
         }

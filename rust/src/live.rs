@@ -60,6 +60,8 @@ pub enum Req {
     Term(String, Vec<NaiveDate>, Option<f64>),
     /// Research data: key, function, Yahoo symbol, quarterly (FA)
     Fund(String, Func, String, bool),
+    /// ALRT IV30: rule symbol, Yahoo options symbol
+    Iv30(String, String),
 }
 
 /// One options response: every listed expiry plus the chain for the requested one.
@@ -80,6 +82,7 @@ pub enum Resp {
     Chain(String, Option<NaiveDate>, Result<OptData, String>),
     /// May arrive several times per key as parts load (fundamentals first, then chart, peers…).
     Fund(String, Result<fund::Blob, String>),
+    Iv30(String, Option<f64>),
 }
 
 /// Start the data runtime on its own thread. Returns the request sender.
@@ -120,6 +123,7 @@ pub fn spawn(ui: mpsc::Sender<Msg>) -> tokio::sync::mpsc::UnboundedSender<Req> {
 
 async fn handle(y: &Yahoo, req: Req) -> Vec<Resp> {
     match req {
+        Req::Iv30(key, sym) => vec![Resp::Iv30(key, crate::fund::iv30_now(y, &sym).await)],
         Req::Quotes(syms) => {
             let q = y.quotes(&syms).await;
             let mut out = vec![Resp::Quotes(q)];
@@ -901,8 +905,9 @@ pub fn load_config() -> Config {
     };
     let path = config_path();
     let Ok(text) = std::fs::read_to_string(&path) else { return defaults("defaults".into()) };
-    let v: toml::Value = match text.parse() {
-        Ok(v) => v,
+    // a whole document parses as a Table (toml 1.x reads `Value` as one value and fails on files)
+    let v: toml::Value = match text.parse::<toml::Table>() {
+        Ok(t) => toml::Value::Table(t),
         Err(e) => return defaults(format!("defaults (config error: {})", e.to_string().lines().next().unwrap_or(""))),
     };
     let mut watch: Vec<String> =
