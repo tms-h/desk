@@ -105,6 +105,7 @@ def _st(color: str | None = None, bg: str | None = None, bold: bool = False) -> 
 
 
 FILL_LEVELS = 6
+LINE_W = 3  # minimum line thickness, eighths of a cell
 
 
 def render_chart(
@@ -116,7 +117,7 @@ def render_chart(
     tf: str,
     ref_line: float | None,
 ) -> Text:
-    """Solid area chart: an eighth-block ridge in the line colour over a fading fill.
+    """Area chart: a thin, connected eighth-block line over a dim fill that fades by row.
 
     Cells are merged into runs of identical style, so a frame is a few spans per row
     rather than one per cell (this is what keeps big terminals responsive)."""
@@ -129,8 +130,7 @@ def render_chart(
     line_col = P.UP if up else P.DOWN
     fill_top = P.UP_FILL if up else P.DOWN_FILL
     bg = P.PANEL
-    ridge2 = _lerp_hex(line_col, bg, 0.55)
-    fills = [_lerp_hex(fill_top, bg, min(1.0, 0.1 + k / FILL_LEVELS)) for k in range(FILL_LEVELS)]
+    fills = [_lerp_hex(fill_top, bg, 0.1 + 0.6 * k / (FILL_LEVELS - 1)) for k in range(FILL_LEVELS)]
 
     lo, hi = min(prices), max(prices)
     if ref_line is not None:
@@ -146,6 +146,12 @@ def render_chart(
         return max(1, min(sub_h, int(round((v - lo) / span * sub_h))))
 
     heights = [to_sub(v) for v in ys]
+    # The line in column c runs from its own top down to the lower of its neighbours' tops,
+    # so steep moves join up instead of leaving gaps; at least LINE_W eighths thick.
+    bottoms = []
+    for c, hgt in enumerate(heights):
+        nb = min(heights[max(0, c - 1)], heights[min(pw - 1, c + 1)])
+        bottoms.append(max(0, min(hgt - LINE_W, nb)))
 
     ticks = _nice_ticks(lo, hi, max(2, ph // 4))
     tick_rows: dict[int, float] = {}
@@ -156,34 +162,32 @@ def render_chart(
     ref_row = ph - 1 - min(ph - 1, int((ref_line - lo) / span * ph)) if ref_line is not None else None
 
     s_grid, s_dim, s_muted = _st(P.GRID), _st(P.DIM), _st(P.MUTED)
-    s_ridge, s_ridge2 = _st(line_col), _st(ridge2)
+    s_line, s_line_full = _st(line_col), _st(None, line_col)
     s_blank = _st()
     out = Text(no_wrap=True, overflow="crop")
     for r in range(ph):
         cell_bottom = (ph - 1 - r) * 8  # eighths below this cell
+        fill = fills[min(FILL_LEVELS - 1, r * FILL_LEVELS // ph)]  # fade by row: same colour across a row
+        s_fill = _st(None, fill)
         row = _Row()
         for c in range(pw):
-            hgt = heights[c]  # top of the line, in eighths from the bottom
-            band_lo = hgt - 8  # the line is a band exactly one cell tall
-            if cell_bottom >= hgt:  # above the line
+            top, bot = heights[c], bottoms[c]  # the line spans [bot, top] in eighths from the bottom
+            k_top = top - cell_bottom  # how much of this cell is at or under the line top (0..8+)
+            if k_top <= 0:  # above the line
                 if r == ref_row:
                     row.add("╌" if c % 2 == 0 else " ", s_dim)
                 elif r in tick_rows and c % 4 == 0:
                     row.add("·", s_grid)
                 else:
                     row.add(" ", s_blank)
-            elif cell_bottom + 8 > hgt:  # band top: lower part bright, blank above
-                row.add(_EIGHTHS[hgt - cell_bottom], s_ridge)
-            elif cell_bottom < band_lo:  # band bottom: fill below, bright above
-                if cell_bottom + 8 > band_lo:
-                    j = band_lo - cell_bottom
-                    row.add(_EIGHTHS[j], _st(fills[0], line_col))
-                else:  # fully under the line: fading fill
-                    depth = (band_lo - cell_bottom - 8) // 8
-                    lvl = min(FILL_LEVELS - 1, depth * FILL_LEVELS // max(1, ph // 2))
-                    row.add(" ", _st(None, fills[lvl]))
-            else:  # cell exactly spans the band
-                row.add("█", s_ridge)
+            elif cell_bottom + 8 <= bot:  # under the line: dim fill
+                row.add(" ", s_fill)
+            elif k_top < 8:  # line top is inside this cell: bright lower part, blank above
+                row.add(_EIGHTHS[k_top], s_line)
+            elif bot > cell_bottom:  # line bottom is inside: fill below, bright above
+                row.add(_EIGHTHS[bot - cell_bottom], _st(fill, line_col))
+            else:  # cell entirely on the line
+                row.add(" ", s_line_full)
         line = row.flush()
         if r == last_row:
             line.append("◀", _st(line_col))
