@@ -65,7 +65,13 @@ def fit(s: str, w: int) -> str:
 
 
 def fmt_px(s: D.Security, v: float | None = None) -> str:
+    if v is None and not s.has_quote:
+        return "—"
     return s.fmt.format(s.last if v is None else v)
+
+
+def chg(s: D.Security) -> str:
+    return pct(s.chg_pct) if s.has_quote else "—"
 
 
 SHORT = {"AUDUSD": "AUD"}  # compact codes for the narrow strip
@@ -136,7 +142,7 @@ class TopStrip(Widget, can_focus=True):
                 tile_w = tw if i < n - 1 else w - tw * (n - 1)
                 inner = tile_w - 4
                 bg, sel = self._tile_style(i)
-                code, p = ix.ticker, pct(ix.chg_pct)
+                code, p = ix.ticker, chg(ix)
                 mark = "▍" if sel and foc else " "
                 l1.append(mark, Style(color=P.ACCENT, bgcolor=bg))
                 l1.append(code, Style(color=P.ACCENT if sel else P.MUTED, bold=sel, bgcolor=bg))
@@ -153,7 +159,7 @@ class TopStrip(Widget, can_focus=True):
             return crop(out, w)
         # narrow: a 2-row grid of equal tiles; rotate so the selected one is shown
         def need(ix) -> int:
-            val = f"{ix.last:,.0f}" if ix.last >= 1_000 else fmt_px(ix)
+            val = f"{ix.last:,.0f}" if ix.last >= 1_000 and ix.has_quote else fmt_px(ix)
             return len(SHORT.get(ix.ticker, ix.ticker)) + len(val) + len(pct(ix.chg_pct)) + 6
 
         per_row = max(1, min(-(-n // 2), w // max(need(ix) for ix in self.idx)))
@@ -167,8 +173,8 @@ class TopStrip(Widget, can_focus=True):
             row = order[ri * per_row : (ri + 1) * per_row]
             for k, i in enumerate(row):
                 ix = self.idx[i]
-                val = f"{ix.last:,.0f}" if ix.last >= 1_000 else fmt_px(ix)
-                p = pct(ix.chg_pct)
+                val = f"{ix.last:,.0f}" if ix.last >= 1_000 and ix.has_quote else fmt_px(ix)
+                p = chg(ix)
                 bg, sel = self._tile_style(i)
                 cell = tw - 2  # room before the separator
                 line.append("▍" if sel and foc else " ", Style(color=P.ACCENT, bgcolor=bg))
@@ -289,11 +295,11 @@ class Watchlist(CursorList):
             last_style = Style(color=P.TEXT, bgcolor=bg)
             if fl and now - fl[0] < 0.7:
                 last_style = Style(color=P.UP if fl[1] > 0 else P.DOWN, bgcolor=bg, bold=True)
-            row.append(f"{s.last:,.2f}".rjust(last_w), last_style)
-            row.append(pct(s.chg_pct).rjust(chg_w), move_style(s.chg_pct) + base)
+            row.append(fmt_px(s).rjust(last_w), last_style)
+            row.append(chg(s).rjust(chg_w), move_style(s.chg_pct) + base)
             if show_vol:
                 row.append(D.fmt_big(s.volume).rjust(vol_w), Style(color=P.MUTED, bgcolor=bg))
-            if sp_w:
+            if sp_w and len(s.spark) > 1:
                 row.append("   ")
                 trend = s.spark[-1] - s.spark[0]
                 col = _lerp_hex(P.UP if trend >= 0 else P.DOWN, P.PANEL, 0.25)
@@ -395,7 +401,7 @@ class Portfolio(CursorList):
         rows = []
         for t, qty, avg in D.PORTFOLIO:
             s = self.lookup[t]
-            cost, val = qty * avg, qty * s.last
+            cost, val = qty * avg, qty * (s.last if s.has_quote else avg)
             tot_cost += cost
             tot_val += val
             rows.append((s, qty, avg, val - cost, (val / cost - 1) * 100))
@@ -407,7 +413,7 @@ class Portfolio(CursorList):
             line = Text(style=Style(bgcolor=bg))
             line.append("▍" if sel and self.has_focus else " ", Style(color=P.ACCENT, bgcolor=bg))
             vals = {"TICKER": (s.ticker, Style(color=P.ACCENT if sel else P.TEXT, bold=True)),
-                    "QTY": (f"{qty:,}", Style(color=P.MUTED)),
+                    "QTY": (f"{qty:,g}", Style(color=P.MUTED)),
                     "AVG": (f"{avg:,.2f}", Style(color=P.MUTED)),
                     "LAST": (f"{s.last:,.2f}", Style(color=P.TEXT)),
                     "P&L": (f"{pnl:+,.0f}", move_style(pnl)),
@@ -516,10 +522,10 @@ class ChartHeader(Widget):
         l1.append_text(tabs)
         out.append_text(l1)
         out.append("\n")
-        ser = s.series[self.tf]
+        ser = s.series.get(self.tf) or [s.prev_close, s.last]
         ref = s.prev_close if self.tf == "1D" else ser[0]
         ch = s.last - ref
-        chp = ch / ref * 100
+        chp = ch / ref * 100 if ref else 0.0
         l2 = Text()
         l2.append(fmt_px(s), Style(color=P.TEXT, bold=True))
         chs = fmt_px(s, abs(ch))
@@ -541,14 +547,20 @@ class PriceChart(Widget):
         self.sec: D.Security | None = None
         self.tf = "1D"
         self.now = datetime.now()
+        self.note = ""
 
     def render(self) -> Text:
         s = self.sec
         if s is None or self.size.height < 4:
             return Text()
-        prices = s.series[self.tf]
-        times = D.axis_times(self.tf, len(prices), self.now)
-        ref = s.prev_close if self.tf == "1D" else None
+        prices = s.series.get(self.tf)
+        if not prices or len(prices) < 2:
+            msg = self.note or "loading chart…"
+            t = Text(no_wrap=True)
+            t.append("\n" * (self.size.height // 2) + msg.center(self.size.width), Style(color=P.DIM))
+            return t
+        times = s.times.get(self.tf) or D.axis_times(self.tf, len(prices), self.now)
+        ref = s.prev_close if self.tf == "1D" and s.has_quote else None
         return crop(render_chart(self.size.width, self.size.height, prices, s.volumes[self.tf], times,
                                  self.tf, ref), self.size.width)
 
@@ -720,6 +732,8 @@ class TopStories(Widget):
     def render(self) -> Text:
         w = self.size.width
         out = Text(no_wrap=True, overflow="crop")
+        if not D.TOP_STORIES:
+            out.append(" loading market headlines…", Style(color=P.DIM))
         for i, (src, age, head) in enumerate(D.TOP_STORIES[: self.size.height]):
             meta = f"{src} {D.fmt_age(age)}"
             num = f" {i + 1:>2} " if len(D.TOP_STORIES) > 9 else f" {i + 1} "

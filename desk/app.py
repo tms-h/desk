@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 
 from rich.style import Style
 from rich.text import Text
-from textual import events, on
+from textual import events, on, work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
@@ -19,6 +19,7 @@ from textual.widget import Widget
 from textual.widgets import Input, Static
 
 from . import data as D
+from . import live as L
 from . import palette as P
 from .widgets import (
     ChartHeader,
@@ -125,7 +126,7 @@ class StatusLine(Static):
         if time.monotonic() < self.message_until:
             left.append("   ")
             left.append(self.message, Style(color=P.ACCENT))
-        right = Text("SIMULATED · 15m delayed " if w >= 90 else "SIM ", Style(color=P.DIM))
+        right = self.app.data_label(w)
         for n_clocks in (5, 3, 1, 0):
             clocks = Text()
             for i, (lab, tz) in enumerate(CLOCKS[:n_clocks] if n_clocks != 3 else
@@ -345,7 +346,9 @@ def des_body(s: D.Security) -> Text:
     t = Text()
     t.append(f" {s.name}\n", Style(color=P.TEXT, bold=True))
     t.append(f" {s.exchange} · {s.sector}\n\n", Style(color=P.MUTED))
-    desc = D.DESCRIPTIONS.get(s.ticker, f"{s.name}: placeholder description in this mock-up.")
+    desc = s.summary or D.DESCRIPTIONS.get(s.ticker, f"{s.name}: no description loaded.")
+    if len(desc) > 600:
+        desc = desc[:600].rsplit(" ", 1)[0] + " …"
     t.append(f" {desc}\n\n", Style(color=P.TEXT))
     if s.kind == "equity":
         for k, v in (("Mkt cap", D.fmt_big(s.mkt_cap)), ("P/E", f"{s.pe:.1f}"), ("Avg vol", D.fmt_big(s.avg_volume))):
@@ -377,11 +380,28 @@ class DeskApp(App):
         Binding("ctrl+q", "quit", show=False, priority=True),
     ]
 
-    def __init__(self, tick: bool = True) -> None:
+    def __init__(self, tick: bool = True, demo: bool = True) -> None:
         super().__init__()
-        self.secs, self.idx = D.load()
-        self.lookup = {s.ticker: s for s in self.secs + self.idx}
+        self.demo = demo
+        self.extra: list[D.Security] = []  # portfolio names not on the watchlist
+        if demo:
+            self.secs, self.idx = D.load()
+        else:
+            self._build_live()
+            tick = False
+        self.lookup = {s.ticker: s for s in self.secs + self.idx + self.extra}
         self.sec = self.secs[0]
+        # live-mode state
+        self.quotes_at: float = 0.0
+        self.quote_err = ""
+        self.btc_live = False
+        self._hist_at: dict[tuple[str, str], float] = {}
+        self._hist_inflight: set[tuple[str, str]] = set()
+        self._hist_note: dict[tuple[str, str], str] = {}
+        self._news: dict[str, tuple[float, list]] = {}
+        self._news_inflight: set[str] = set()
+        self._news_err: dict[str, str] = {}
+        self._btc_paint = 0.0
         self.tf = "1D"
         self.tick = tick
         self.rng = random.Random(1)
@@ -432,6 +452,13 @@ class DeskApp(App):
         self.action_focus_list()
         if self.tick:
             self.set_interval(2.0, self._tick)
+        if not self.demo:
+            self.refresh_quotes()
+            self.set_interval(60, self.refresh_quotes)
+            self.set_interval(300, lambda: self._want_news(None, force=True))
+            self._want_news(None)
+            self.btc_stream()
+            self.query_one("#eco-panel").border_title = "ECO · sample data"
         # Resize events go to the Screen, not the App, so poll the size and re-run the
         # breakpoint layout once it settles (debounced: a compositor resize is a burst).
         self._laid_out_for = self.size
@@ -523,7 +550,7 @@ class DeskApp(App):
 
         # right: top stories only with room to spare
         right_h = main_h - centre_h if stack else main_h
-        top_rows = min(len(D.TOP_STORIES), 12 if right_h >= 50 else 7)
+        top_rows = 12 if right_h >= 50 else 7
         show("#top-panel", right_h >= 30)
         self.query_one("#top-panel").styles.height = top_rows + 2
 
@@ -608,7 +635,16 @@ class DeskApp(App):
             if hasattr(w, "tf"):
                 w.tf = self.tf
             w.refresh()
-        self.query_one(NewsFeed).set_items(D.news_for(s))
+        if self.demo:
+            self.query_one(NewsFeed).set_items(D.news_for(s))
+        else:
+            self._want_history(s, self.tf)
+            self._want_info(s)
+            key = self._news_key(s)
+            cached = self._news.get(key)
+            self.query_one(NewsFeed).set_items(cached[1] if cached else [])
+            self._want_news(key)
+            self._notes()
         self.query_one(Watchlist).sync(s)
         for wid in (TopStrip, WatchStrip, Portfolio):
             self.query_one(wid).refresh()
@@ -838,7 +874,13 @@ class DeskApp(App):
             self.query_one(NewsFeed).focus()
         elif func == "TOP":
             self.news_mode = "top"
-            self.query_one(NewsFeed).set_items([(s, a, h, None) for s, a, h in D.TOP_STORIES])
+            if self.demo:
+                self.query_one(NewsFeed).set_items([(s, a, h, None) for s, a, h in D.TOP_STORIES])
+            else:
+                cached = self._news.get("__market__")
+                self.query_one(NewsFeed).set_items(cached[1] if cached else [])
+                self._want_news(None)
+                self._notes()
             self._titles()
             self.set_view("N" if "N" in self.views else "GP")
             self.query_one(NewsFeed).focus()
@@ -861,6 +903,220 @@ class DeskApp(App):
             return False
         status.flash(f"{self.sec.ticker} {func} {' '.join(args)}".strip())
         return True
+
+    # -------- live data (all network work runs in worker threads)
+
+    def _build_live(self) -> None:
+        cfg = L.load_config()
+        self.cfg = cfg
+        fmts = {ix.code: ix.fmt for ix in D.INDICES}
+
+        def eq(sym: str) -> D.Security:
+            code = L.display_code(sym)
+            return D.Security(code, code, "", 0.0, 0.0, 0, 0, 0, 0, "", 0.01, yahoo=sym, has_quote=False)
+
+        self.secs = [eq(sym) for sym in cfg.watchlist]
+        self.idx = [D.Security(code, name, "INDEX", 0.0, 0.0, 0, 0, 0, 0, label, 0.01, kind="index",
+                               fmt=fmts.get(code, "{:,.2f}"), yahoo=sym, has_quote=False)
+                    for code, (sym, name, label) in L.INDEX_SYMBOLS.items()]
+        have = {s.ticker for s in self.secs}
+        self.extra = [eq(t) for t, _, _ in cfg.portfolio if L.display_code(t) not in have]
+        D.PORTFOLIO[:] = [(L.display_code(t), q, a) for t, q, a in cfg.portfolio]
+        D.TOP_STORIES[:] = []
+
+    def data_label(self, w: int) -> Text:
+        t = Text()
+        if self.demo:
+            t.append("SIMULATED · 15m delayed " if w >= 90 else "SIM ", Style(color=P.DIM))
+            return t
+        if not self.quotes_at:
+            t.append("loading quotes… " if not self.quote_err else "quotes: no data ", Style(color=P.DIM))
+        else:
+            age = (time.monotonic() - self.quotes_at) / 60
+            stale = age > 5
+            label = f"yfinance ~15m delayed · {int(age)}m ago " if w >= 110 else "delayed "
+            t.append(label, Style(color=P.ACCENT if stale else P.DIM))
+        t.append("BTC ", Style(color=P.DIM))
+        t.append("● LIVE " if self.btc_live else "○ stale ", Style(color=P.UP if self.btc_live else P.DIM))
+        return t
+
+    @work(thread=True, group="quotes", exclusive=True)
+    def refresh_quotes(self) -> None:
+        syms = [s.yahoo for s in self.secs + self.idx + self.extra if s.yahoo]
+        try:
+            q, err = L.fetch_quotes(syms), ""
+        except Exception as e:  # network down, Yahoo hiccup...
+            q, err = {}, str(e)[:60]
+        self.call_from_thread(self._apply_quotes, q, err)
+
+    def _apply_quotes(self, quotes: dict, err: str) -> None:
+        if quotes:
+            self.quotes_at, self.quote_err = time.monotonic(), ""
+        else:
+            self.quote_err = err or "no data"
+        for s in self.secs + self.idx + self.extra:
+            qt = quotes.get(s.yahoo)
+            if not qt:
+                continue
+            if not (s.ticker == "BTC" and self.btc_live):
+                s.last = qt.last
+                s.chg_pct = (qt.last / qt.prev - 1) * 100 if qt.prev else 0.0
+            s.volume, s.spark, s.lo52, s.hi52 = qt.volume, qt.spark, qt.lo52, qt.hi52
+            s.has_quote = True
+        self._notes()
+        self._refresh_all()
+
+    def _refresh_all(self) -> None:
+        for wid in ("#strip", "#wstrip", "#watch", "#port", "#chart-head", "#chart", "#stats", "#status"):
+            self.query_one(wid).refresh()
+
+    def _want_history(self, s: D.Security, tf: str) -> None:
+        key = (s.ticker, tf)
+        fresh = 120 if tf in ("1D", "5D") else 1800
+        if key in self._hist_inflight or time.monotonic() - self._hist_at.get(key, -1e9) < fresh:
+            return
+        self._hist_inflight.add(key)
+        self._fetch_history(s, tf)
+
+    @work(thread=True, group="history")
+    def _fetch_history(self, s: D.Security, tf: str) -> None:
+        try:
+            res, err = L.fetch_history(s.yahoo, tf), ""
+        except Exception as e:
+            res, err = None, str(e)[:60]
+        self.call_from_thread(self._apply_history, s, tf, res, err)
+
+    def _apply_history(self, s: D.Security, tf: str, res, err: str) -> None:
+        key = (s.ticker, tf)
+        self._hist_inflight.discard(key)
+        self._hist_at[key] = time.monotonic()
+        if res and len(res[0]) >= 2:
+            prices, vols, times = res
+            if s.has_quote:
+                prices[-1] = s.last if tf == "1D" or s.ticker == "BTC" else prices[-1]
+            s.series[tf], s.volumes[tf], s.times[tf] = prices, vols, times
+            self._hist_note.pop(key, None)
+        else:
+            self._hist_note[key] = "no data" + (f" ({err})" if err else "")
+        if s is self.sec and tf == self.tf:
+            self._notes()
+            for wid in ("#chart-head", "#chart", "#stats"):
+                self.query_one(wid).refresh()
+
+    def _want_info(self, s: D.Security) -> None:
+        if s.kind == "equity" and not s.info_loaded:
+            s.info_loaded = True
+            self._fetch_info(s)
+
+    @work(thread=True, group="info")
+    def _fetch_info(self, s: D.Security) -> None:
+        try:
+            info = L.fetch_info(s.yahoo)
+        except Exception:
+            info = None
+        self.call_from_thread(self._apply_info, s, info)
+
+    def _apply_info(self, s: D.Security, info: dict | None) -> None:
+        if not info:
+            s.info_loaded = False  # retry next time it is selected
+            return
+        s.name, s.sector, s.exchange = info["name"], info["sector"], info["exchange"]
+        s.mkt_cap, s.pe, s.avg_volume, s.summary = info["mkt_cap"], info["pe"], info["avg_volume"], info["summary"]
+        if s is self.sec:
+            for wid in ("#chart-head", "#stats"):
+                self.query_one(wid).refresh()
+
+    def _news_key(self, s: D.Security) -> str:
+        return s.yahoo if s.kind == "equity" or s.ticker in ("BTC", "WTI", "XAU", "AUDUSD", "NKY", "HSI", "AS51") \
+            else "__market__"
+
+    def _want_news(self, key: str | None, force: bool = False) -> None:
+        key = key or "__market__"
+        cached = self._news.get(key)
+        if key in self._news_inflight or (cached and not force and time.monotonic() - cached[0] < 300):
+            return
+        self._news_inflight.add(key)
+        self._fetch_news(key)
+
+    @work(thread=True, group="news")
+    def _fetch_news(self, key: str) -> None:
+        try:
+            items, err = L.fetch_news(None if key == "__market__" else key), ""
+        except Exception as e:
+            items, err = [], str(e)[:50]
+        self.call_from_thread(self._apply_news, key, items, err)
+
+    def _apply_news(self, key: str, items: list, err: str) -> None:
+        self._news_inflight.discard(key)
+        if items:
+            self._news[key] = (time.monotonic(), items)
+            self._news_err.pop(key, None)
+        else:
+            self._news_err[key] = err or "no headlines"
+        if key == "__market__" and items:
+            D.TOP_STORIES[:] = [(src, age, head) for src, age, head, _ in items[:12]]
+            self.query_one(TopStories).refresh()
+        showing = "__market__" if self.news_mode == "top" else self._news_key(self.sec)
+        if key == showing and items:
+            self.query_one(NewsFeed).set_items(items)
+        self._notes()
+
+    def _notes(self) -> None:
+        """Dim status notes in panel borders: loading / no data / stale."""
+        if self.demo:
+            return
+        key = (self.sec.ticker, self.tf)
+        note = self._hist_note.get(key, "")
+        if not note and key in self._hist_inflight:
+            note = "loading…"
+        if self.quotes_at and time.monotonic() - self.quotes_at > 300:
+            note = (note + " · " if note else "") + "stale"
+        self.query_one(PriceChart).note = note
+        self.query_one("#chart-panel").border_subtitle = note
+        nkey = "__market__" if self.news_mode == "top" else self._news_key(self.sec)
+        nnote = ""
+        if nkey in self._news_inflight and nkey not in self._news:
+            nnote = "loading…"
+        elif nkey in self._news_err and nkey not in self._news:
+            nnote = "no feed"
+        self.query_one("#news-panel").border_subtitle = nnote
+        self.query_one("#watch-panel").border_subtitle = "" if self.quotes_at else (
+            "no data" if self.quote_err else "loading…")
+
+    @work(group="ws", exclusive=True)
+    async def btc_stream(self) -> None:
+        """Live BTC from Binance's public websocket; reconnects forever, never blocks the UI."""
+        import asyncio
+        import json
+
+        import websockets
+
+        btc = self.lookup.get("BTC")
+        if btc is None:
+            return
+        while True:
+            for url in L.BINANCE_WS:
+                try:
+                    async with websockets.connect(url, open_timeout=8, ping_interval=20) as ws:
+                        async for msg in ws:
+                            d = json.loads(msg)
+                            c, o = float(d["c"]), float(d["o"])
+                            btc.last, btc.chg_pct, btc.has_quote = c, (c / o - 1) * 100, True
+                            self.btc_live = True
+                            for tf in ("1D",):
+                                if btc.series.get(tf):
+                                    btc.series[tf][-1] = c
+                            now = time.monotonic()
+                            if now - self._btc_paint > 1.0:  # repaint at most once a second
+                                self._btc_paint = now
+                                self.query_one("#strip").refresh()
+                                if self.sec is btc:
+                                    for wid in ("#chart-head", "#chart", "#stats"):
+                                        self.query_one(wid).refresh()
+                except Exception:
+                    pass
+                self.btc_live = False
+                await asyncio.sleep(3)
 
     # -------- fake ticks
 
@@ -886,4 +1142,9 @@ class DeskApp(App):
 
 
 def main() -> None:
-    DeskApp().run()
+    import argparse
+
+    ap = argparse.ArgumentParser(prog="desk", description="Bloomberg-lite terminal")
+    ap.add_argument("--demo", action="store_true", help="fake data, no network")
+    args = ap.parse_args()
+    DeskApp(demo=args.demo).run()

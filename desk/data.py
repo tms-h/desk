@@ -62,6 +62,14 @@ class Security:
     spark: list[float] = field(default_factory=list)
     kind: str = "equity"  # equity | index
     fmt: str = "{:,.2f}"
+    # live-mode extras
+    yahoo: str = ""
+    has_quote: bool = True
+    lo52: float | None = None
+    hi52: float | None = None
+    times: dict[str, list] = field(default_factory=dict)
+    summary: str = ""
+    info_loaded: bool = False
 
     @property
     def prev_close(self) -> float:
@@ -69,19 +77,24 @@ class Security:
 
     @property
     def day_open(self) -> float:
-        return self.series["1D"][0]
+        s = self.series.get("1D")
+        return s[0] if s else self.prev_close
 
     @property
     def day_high(self) -> float:
-        return max(self.series["1D"])
+        s = self.series.get("1D")
+        return max(max(s), self.last) if s else max(self.last, self.prev_close)
 
     @property
     def day_low(self) -> float:
-        return min(self.series["1D"])
+        s = self.series.get("1D")
+        return min(min(s), self.last) if s else min(self.last, self.prev_close)
 
     @property
     def wk52(self) -> tuple[float, float]:
-        allp = [p for tf in TIMEFRAMES for p in self.series[tf]]
+        if self.lo52 is not None and self.hi52 is not None:
+            return min(self.lo52, self.last), max(self.hi52, self.last)
+        allp = [p for tf in TIMEFRAMES for p in self.series.get(tf, [])] or [self.last]
         return min(allp), max(allp)
 
 

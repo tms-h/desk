@@ -12,9 +12,10 @@ SIZES = [(80, 24), (100, 30), (120, 35), (160, 45), (200, 50), (260, 70), (240, 
 
 
 async def shoot(w: int, h: int, name: str, keys=(), typed: str = "", after=()) -> Path:
-    app = DeskApp(tick=False)
+    live = "--live" in sys.argv
+    app = DeskApp(tick=False, demo=not live)
     async with app.run_test(size=(w, h)) as pilot:
-        await pilot.pause(0.3)
+        await pilot.pause(12 if live else 0.3)
         for k in keys:
             await pilot.press(k)
             await pilot.pause(0.05)
@@ -42,8 +43,9 @@ async def main() -> None:
     only = [a for a in sys.argv[1:] if a[0].isdigit()]
     sizes = [s for s in SIZES if not only or f"{s[0]}x{s[1]}" in only]
     pngs = []
+    prefix = "live" if "--live" in sys.argv else "desk"
     for w, h in sizes:
-        pngs.append(await shoot(w, h, f"desk-{w}x{h}"))
+        pngs.append(await shoot(w, h, f"{prefix}-{w}x{h}"))
     if "--extra" in sys.argv:
         await shoot(200, 50, "x-spx-news", ["up"], typed="")
         await shoot(200, 50, "x-palette", ["ctrl+p"], typed="nvd")
@@ -52,7 +54,7 @@ async def main() -> None:
         await shoot(120, 35, "x-120-top", [], typed="top", after=["enter"])
         await shoot(100, 30, "x-100-news", ["right_square_bracket"])
         await shoot(80, 24, "x-80-port", ["right_square_bracket", "right_square_bracket"])
-    if not only and len(pngs) == len(SIZES):
+    if not only and len(pngs) == len(SIZES) and prefix == "desk":
         sheet = OUT / "contact-sheet.png"
         args = ["montage"]
         for p in pngs:
