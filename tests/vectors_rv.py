@@ -1,18 +1,19 @@
-"""Write tests/vectors_<screen>.json: inputs and expected outputs of every pure function in
-desk/rv/maths.py, so another implementation (the Rust port) can golden-test against them.
+"""Golden vectors for desk/rv/maths.py (FWD, ETF, ADR, ... maths): tests/vectors_<screen>.json hold
+inputs and expected outputs per function call; other ports (Rust) check against them.
 
-Run: .venv/bin/python tests/make_vectors.py      (test_vectors.py checks Python still agrees)
+    python -m tests.vectors_rv          # check the JSON still matches
+    python -m tests.vectors_rv --write  # regenerate tests/vectors_*.json
 """
 
 from __future__ import annotations
 
 import json
+import math
 import sys
 from dataclasses import asdict
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from desk.rv import maths as M  # noqa: E402
+from desk.rv import maths as M
 
 OUT = Path(__file__).parent
 TOL = 1e-9  # relative tolerance the port should meet
@@ -79,11 +80,31 @@ def adr() -> list[dict]:
 SCREENS = {"fwd": fwd, "etf": etf, "adr": adr}
 
 
+def _close(a, b) -> bool:
+    if isinstance(a, dict):
+        return isinstance(b, dict) and a.keys() == b.keys() and all(_close(a[k], b[k]) for k in a)
+    if isinstance(a, list):
+        return isinstance(b, list) and len(a) == len(b) and all(_close(x, y) for x, y in zip(a, b))
+    if isinstance(a, float) or isinstance(b, float):
+        return a is not None and b is not None and math.isclose(a, b, rel_tol=TOL, abs_tol=1e-12)
+    return a == b
+
+
 def main() -> None:
+    write = "--write" in sys.argv
+    bad = 0
     for name, fn in SCREENS.items():
         path = OUT / f"vectors_{name}.json"
-        path.write_text(json.dumps({"module": "desk/rv/maths.py", "rel_tol": TOL, "cases": fn()}, indent=1) + "\n")
-        print(path)
+        fresh = json.loads(json.dumps({"module": "desk/rv/maths.py", "rel_tol": TOL, "cases": fn()}))
+        if write:
+            path.write_text(json.dumps(fresh, indent=1) + "\n")
+            print("wrote", path)
+        elif not _close(json.loads(path.read_text()), fresh):
+            bad += 1
+            print("MISMATCH", path)
+    if not write:
+        print("rv vectors ok" if not bad else f"{bad} file(s) differ")
+        sys.exit(1 if bad else 0)
 
 
 if __name__ == "__main__":
