@@ -25,7 +25,7 @@ const SEC_FUNCS: &[&str] = &["GP", "N", "DES", "OMON", "SKEW"];
 /// Bloomberg yellow keys and country codes after a ticker: `NVDA US Equity GP`.
 const MARKET_KEYS: &[&str] = &["EQUITY", "INDEX", "CURNCY", "COMDTY", "GOVT", "CORP", "US", "AU", "HK", "JP", "LN"];
 
-fn is_func(t: &str) -> bool {
+pub fn is_func(t: &str) -> bool {
     FUNCS.iter().any(|(k, _)| *k == t)
 }
 
@@ -152,6 +152,7 @@ pub struct App {
     pub chart_note: String,
     pub news_note: String,
     pub watch_note: String,
+    pub live: Option<crate::app_live::Live>,
 }
 
 impl App {
@@ -160,10 +161,28 @@ impl App {
         let n = secs.len();
         let mut all = secs;
         all.extend(idx);
-        let mut app = App {
-            demo: true,
-            watch: (0..n).collect(),
-            idx: (n..all.len()).collect(),
+        let (watch, idx) = ((0..n).collect(), (n..all.len()).collect());
+        let mut app = App::base(w, h, all, watch, idx, true, demo::portfolio(), demo::top_stories());
+        app.load_security(0);
+        app.focus_list();
+        app
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn base(
+        w: u16,
+        h: u16,
+        all: Vec<Security>,
+        watch: Vec<usize>,
+        idx: Vec<usize>,
+        demo: bool,
+        portfolio: Vec<Position>,
+        top_stories: Vec<NewsItem>,
+    ) -> App {
+        App {
+            demo,
+            watch,
+            idx,
             all,
             sel: 0,
             tf: Tf::D1,
@@ -175,8 +194,8 @@ impl App {
             news: vec![],
             news_top_mode: false,
             news_empty: String::new(),
-            top_stories: demo::top_stories(),
-            portfolio: demo::portfolio(),
+            top_stories,
+            portfolio,
             cmd: String::new(),
             completions: vec![],
             comp_cursor: 0,
@@ -191,10 +210,8 @@ impl App {
             chart_note: String::new(),
             news_note: String::new(),
             watch_note: String::new(),
-        };
-        app.load_security(0);
-        app.focus_list();
-        app
+            live: None,
+        }
     }
 
     pub fn sec(&self) -> &Security {
@@ -264,6 +281,9 @@ impl App {
         if let Some(p) = self.portfolio.iter().position(|p| p.ticker == t) {
             self.pl.cursor = p;
         }
+        if self.live.is_some() {
+            self.live_load(i);
+        }
     }
 
     // ---------------------------------------------------------------- ticks
@@ -317,8 +337,7 @@ impl App {
             KeyCode::BackTab => return self.cycle_focus(-1),
             KeyCode::Char(c) if !ctrl => {
                 if let Some(d) = c.to_digit(10).filter(|d| (1..=5).contains(d)) {
-                    self.tf = Tf::ALL[d as usize - 1];
-                    return;
+                    return self.set_tf(Tf::ALL[d as usize - 1]);
                 }
                 match c {
                     '?' => return self.help(),
@@ -524,6 +543,21 @@ impl App {
         let raw = std::mem::take(&mut self.cmd);
         let alt = self.completions.get(self.comp_cursor).map(|c| c.0.clone());
         self.completions.clear();
+        let toks: Vec<String> = raw.to_uppercase().split_whitespace().map(String::from).collect();
+        if toks.len() == 1
+            && let Some(a) = &alt
+            && self.find(&toks[0]).is_none()
+            && !is_func(&toks[0])
+            && let Some(hits) = self.search_cache(&toks[0])
+            && !hits.iter().any(|h| h.symbol == toks[0])
+        {
+            // "FIGMA" is a name, not a symbol: take the search pick
+            self.run_command(&a.clone(), false);
+            if self.focus == Focus::Cmd {
+                self.focus_list();
+            }
+            return;
+        }
         if !self.run_command(&raw, alt.is_some())
             && let Some(a) = alt
         {
@@ -534,7 +568,19 @@ impl App {
         }
     }
 
+    pub fn set_tf(&mut self, tf: Tf) {
+        self.tf = tf;
+        if self.live.is_some() {
+            self.want_history(self.sel, tf);
+            self.notes();
+        }
+    }
+
     pub fn update_completions(&mut self) {
+        let toks: Vec<String> = self.cmd.split_whitespace().map(String::from).collect();
+        if toks.len() == 1 && !self.cmd.ends_with(' ') && toks[0].len() >= 2 {
+            self.want_search(&toks[0]);
+        }
         self.completions = self.completions_for(&self.cmd);
         self.comp_cursor = 0;
     }
@@ -568,6 +614,19 @@ impl App {
             for tf in Tf::ALL {
                 if let Some(h) = prefix(tf.label(), q, 0) {
                     out.push((1.0, tf.label().into(), format!("chart range {}", tf.label()), h));
+                }
+            }
+            if q.len() >= 2
+                && let Some(hits) = self.search_cache(q)
+            {
+                let have: Vec<String> = out.iter().map(|o| o.1.clone()).collect();
+                for (n, hit) in hits.iter().enumerate() {
+                    let code = self.code_for(&hit.symbol);
+                    if have.contains(&code) || have.contains(&hit.symbol) {
+                        continue;
+                    }
+                    let h = prefix(&hit.symbol, q, 0).unwrap_or_default();
+                    out.push((0.5 - n as f64 * 0.01, hit.symbol.clone(), format!("{} · {}", hit.name, hit.exchange), h));
                 }
             }
         } else {
@@ -610,7 +669,11 @@ impl App {
         if toks[0] == "WATCH" && matches!(toks.get(1), Some(&"ADD") | Some(&"RM")) {
             toks.remove(0);
         }
-        if let Some(i) = self.find(toks[0]).filter(|_| !is_func(toks[0]) || toks.len() > 1 && !is_func(toks[1])) {
+        let mut found = self.find(toks[0]).filter(|_| !is_func(toks[0]) || toks.len() > 1 && !is_func(toks[1]));
+        if found.is_none() && self.looks_like_symbol(toks[0]) {
+            found = Some(self.ensure_security(toks[0]));
+        }
+        if let Some(i) = found {
             self.load_security(i);
             toks.remove(0);
             while toks.first().is_some_and(|t| MARKET_KEYS.contains(t)) {
@@ -644,8 +707,12 @@ impl App {
             }
             "TOP" => {
                 self.news_top_mode = true;
-                self.news = self.top_stories.clone();
                 self.nl = ListState::new();
+                if self.live.is_some() {
+                    self.show_top_news();
+                } else {
+                    self.news = self.top_stories.clone();
+                }
                 let v = if self.shape.views.contains(&View::N) { View::N } else { View::GP };
                 self.set_view(v);
                 self.focus = Focus::News;
@@ -667,8 +734,12 @@ impl App {
                 self.flash_msg(format!("{func} is coming to desk-rs (milestone 3); the Python desk has it"));
                 return true;
             }
-            "ADD" | "RM" => {
-                self.flash_msg(format!("{func}: watchlist edits need live mode"));
+            "ADD" => {
+                self.watch_add(self.sel);
+                return true;
+            }
+            "RM" => {
+                self.watch_rm(self.sel);
                 return true;
             }
             _ => {
@@ -758,10 +829,30 @@ impl App {
         self.palette_search();
     }
 
-    fn palette_search(&mut self) {
+    pub fn palette_search(&mut self) {
         let entries = self.palette_entries();
+        let q = match &self.modal {
+            Some(Modal::Palette(p)) => p.input.trim().to_string(),
+            _ => return,
+        };
+        let mut remote: Vec<(String, String)> = vec![];
+        let mut searching = false;
+        if !q.is_empty() && self.live.is_some() {
+            match self.search_cache(&q) {
+                Some(hits) => {
+                    for h in hits {
+                        let kind = if h.kind == "Equity" || h.kind.is_empty() { String::new() } else { format!(" · {}", h.kind) };
+                        remote.push((format!("{} GP", h.symbol), format!("{} · {}{kind}", h.name, h.exchange)));
+                    }
+                }
+                None => {
+                    searching = self.search_pending(&q);
+                    self.want_search(&q);
+                }
+            }
+        }
+        let codes: Vec<String> = remote.iter().map(|(c, _)| self.code_for(c.trim_end_matches(" GP"))).collect();
         let Some(Modal::Palette(p)) = self.modal.as_mut() else { return };
-        let q = p.input.trim().to_string();
         p.rows = if q.is_empty() {
             entries.into_iter().take(40).map(|(c, d)| (c, d, vec![], vec![])).collect()
         } else {
@@ -774,7 +865,19 @@ impl App {
                 }
             }
             scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap());
-            scored.into_iter().take(60).map(|(_, c, d, ch, dh)| (c, d, ch, dh)).collect()
+            let mut rows: Vec<(String, String, Vec<usize>, Vec<usize>)> =
+                scored.into_iter().take(60).map(|(_, c, d, ch, dh)| (c, d, ch, dh)).collect();
+            let have: Vec<String> = rows.iter().map(|r| r.0.split(' ').next().unwrap_or("").to_string()).collect();
+            for ((c, d), code) in remote.into_iter().zip(codes) {
+                let sym = c.trim_end_matches(" GP").to_string();
+                if !have.contains(&code) && !have.contains(&sym) {
+                    rows.push((c, d, vec![], vec![]));
+                }
+            }
+            if searching {
+                rows.push((String::new(), "searching all symbols…".into(), vec![], vec![]));
+            }
+            rows
         };
         p.cursor = 0;
     }

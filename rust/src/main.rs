@@ -1,7 +1,9 @@
 //! desk-rs: a Bloomberg-style terminal. One UI thread renders; input and data arrive over a channel.
 mod app;
+mod app_live;
 mod chart;
 mod demo;
+mod live;
 mod model;
 mod theme;
 mod ui;
@@ -13,6 +15,7 @@ use std::time::{Duration, Instant};
 
 pub enum Msg {
     Input(Event),
+    Data(live::Resp),
 }
 
 struct Perf {
@@ -26,6 +29,25 @@ impl Perf {
     }
 }
 
+/// Panics go to a log file, never over the screen; a main-thread panic restores the terminal first.
+fn install_panic_hook() {
+    let dir = std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".local/state/desk");
+    let _ = std::fs::create_dir_all(&dir);
+    let log = dir.join("desk-rs.log");
+    let main_id = std::thread::current().id();
+    std::panic::set_hook(Box::new(move |info| {
+        let thread = std::thread::current();
+        let line = format!("{} panic in {:?}: {info}\n", chrono::Local::now().format("%F %T"), thread.name());
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&log) {
+            let _ = f.write_all(line.as_bytes());
+        }
+        if thread.id() == main_id {
+            ratatui::restore();
+            eprintln!("{line}");
+        }
+    }));
+}
+
 fn main() -> anyhow::Result<()> {
     let t0 = Instant::now();
     let args: Vec<String> = std::env::args().collect();
@@ -35,14 +57,26 @@ fn main() -> anyhow::Result<()> {
         println!("desk-rs [--demo] [--perf FILE]\n  --demo   fake data, no network\n  --perf   log first-frame and per-key frame times (µs)");
         return Ok(());
     }
-    let _ = demo_mode; // live mode arrives with milestone 2; demo data for now
+    // rustls (websocket TLS) needs one crypto provider chosen up front
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    install_panic_hook();
+    if let Some(i) = args.iter().position(|a| a == "--probe") {
+        // smoke test of the data layer without the TUI: quotes, history, search, options chain
+        let sym = args.get(i + 1).cloned().unwrap_or("NVDA".into());
+        return live::probe(&sym);
+    }
     let mut perf = Perf { file: perf_path.and_then(|p| std::fs::File::create(p).ok()) };
 
+    let (tx, rx) = mpsc::channel::<Msg>();
     let mut terminal = ratatui::init();
     let size = terminal.size()?;
-    let mut app = app::App::new_demo(size.width, size.height);
+    let mut app = if demo_mode {
+        app::App::new_demo(size.width, size.height)
+    } else {
+        let req = live::spawn(tx.clone());
+        app::App::new_live(size.width, size.height, req)
+    };
 
-    let (tx, rx) = mpsc::channel::<Msg>();
     {
         let tx = tx.clone();
         std::thread::spawn(move || {
@@ -89,6 +123,10 @@ fn main() -> anyhow::Result<()> {
                         dirty = true;
                     }
                     Msg::Input(_) => {}
+                    Msg::Data(r) => {
+                        app.on_data(r);
+                        dirty = true;
+                    }
                 }
             }
             if app.quit {
@@ -105,6 +143,7 @@ fn main() -> anyhow::Result<()> {
             if now >= next_clock {
                 next_clock = now + Duration::from_millis(250);
                 dirty = true; // clock, flash fade, status message expiry
+                app.live_tick(now);
             }
             if dirty {
                 let size = terminal.size()?;

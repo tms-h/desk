@@ -3,7 +3,7 @@ use crate::app::{App, Focus, Modal, Mode, View, FUNCS};
 use crate::chart::{self, put};
 use crate::demo;
 use crate::model::*;
-use crate::theme::{self as T, bg, fg, fg_bg, fgb, mv, mvb, on};
+use crate::theme::{self as T, fg, fg_bg, fgb, mv, mvb, on};
 use chrono::{DateTime, Datelike, Duration, Local, TimeZone, Utc, Weekday};
 use chrono_tz::Tz;
 use ratatui::buffer::Buffer;
@@ -378,6 +378,10 @@ fn tab_title(app: &App, active: View, label: &str) -> Ln {
     t
 }
 
+fn chg_style(s: &Security) -> Style {
+    if s.has_quote { mv(s.chg_pct) } else { fg(T::DIM) }
+}
+
 // ---------------------------------------------------------------- market strip
 
 const SHORT: &[(&str, &str)] = &[("AUDUSD", "AUD")];
@@ -409,7 +413,7 @@ fn draw_strip(buf: &mut Buffer, r: Rect, app: &App) {
             l1.push(mark, on(fg(T::ACCENT), b));
             l1.push(&s.ticker, on(if sel { fgb(T::ACCENT) } else { fg(T::MUTED) }, b));
             l1.push(" ".repeat(inner.saturating_sub(s.ticker.len() + wlen(&p)).max(1)), on(Style::new(), b));
-            l1.push(format!("{p} "), on(mv(s.chg_pct), b));
+            l1.push(format!("{p} "), on(chg_style(s), b));
             l2.push(mark, on(fg(T::ACCENT), b));
             l2.push(ljust(&s.px(), inner + 1), on(fgb(T::TEXT), b));
             let sep = if i < n - 1 { " │" } else { "  " };
@@ -452,7 +456,7 @@ fn draw_strip(buf: &mut Buffer, r: Rect, app: &App) {
             line.push(&v, on(fgb(T::TEXT), b));
             let pad = cell as i64 - 2 - code.len() as i64 - wlen(&v) as i64 - wlen(&p) as i64 - 1;
             line.push(" ".repeat(pad.max(1) as usize), on(Style::new(), b));
-            line.push(format!("{p} "), on(mv(s.chg_pct), b));
+            line.push(format!("{p} "), on(chg_style(s), b));
             line.push(if k < row.len() - 1 { "│ " } else { "" }, fg(T::BORDER));
         }
         draw_ln(buf, r.x, r.y + ri as u16, r.width, &line);
@@ -476,7 +480,7 @@ fn draw_wstrip(buf: &mut Buffer, r: Rect, app: &App) {
             let b = sel.then_some(T::SELECT_BG);
             Ln::new()
                 .s(format!(" {} ", s.ticker), on(fgb(if sel { T::ACCENT } else { T::TEXT }), b))
-                .s(format!("{} ", pct(s.chg_pct)), on(mv(s.chg_pct), b))
+                .s(format!("{} ", s.chg()), on(chg_style(s), b))
         })
         .collect();
     let mut start = 0;
@@ -542,9 +546,9 @@ fn draw_watchlist(buf: &mut Buffer, r: Rect, app: &mut App) {
             last_st = fgb(if *d > 0 { T::UP } else { T::DOWN });
         }
         ln.push(rjust(&s.px(), last_w), last_st);
-        ln.push(rjust(&s.chg(), chg_w), mv(s.chg_pct));
+        ln.push(rjust(&s.chg(), chg_w), chg_style(s));
         if show_vol {
-            ln.push(rjust(&fmt_big(s.volume), vol_w), fg(T::MUTED));
+            ln.push(rjust(&if s.has_quote { fmt_big(s.volume) } else { "—".into() }, vol_w), fg(T::MUTED));
         }
         let x = draw_ln(buf, r.x, y, r.width, &ln);
         if sp_w > 0 && s.spark.len() > 1 {
@@ -601,6 +605,7 @@ fn draw_portfolio(buf: &mut Buffer, r: Rect, app: &mut App) {
         for (n, cw, l) in &cols {
             let (v, st) = match *n {
                 "TICKER" => (s.ticker.clone(), fgb(if sel { T::ACCENT } else { T::TEXT })),
+                "LAST" | "P&L" | "%" if !s.has_quote => ("—".into(), fg(T::DIM)),
                 "QTY" => (num(qty, 0, true), fg(T::MUTED)),
                 "AVG" => (num(avg, 2, true), fg(T::MUTED)),
                 "LAST" => (num(s.last, 2, true), fg(T::TEXT)),
@@ -723,16 +728,20 @@ fn draw_chart_panel(buf: &mut Buffer, r: Rect, app: &App) {
     let refv = if tf == Tf::D1 { s.prev_close() } else { ser[0] };
     let ch = s.last - refv;
     let chp = if refv != 0.0 { ch / refv * 100.0 } else { 0.0 };
-    let l2 = Ln::new()
+    if !s.has_quote {
+        put(buf, r.x, r.y + 1, "—", r.width, fgb(T::TEXT));
+    }
+    let l2 = if !s.has_quote { Ln::new() } else { Ln::new()
         .s(s.px(), fgb(T::TEXT))
         .s(format!("  {}{}  {}", if ch >= 0.0 { "+" } else { "-" }, s.px_of(ch.abs()), pct(chp)), mvb(ch))
-        .s(format!("  {}", tf.label()), fg(T::DIM));
-    let x = draw_ln(buf, r.x, r.y + 1, r.width, &l2);
+        .s(format!("  {}", tf.label()), fg(T::DIM)) };
+    let x = if s.has_quote { draw_ln(buf, r.x, r.y + 1, r.width, &l2) } else { r.x + 1 };
     let (hi, lo) = (max(ser), min(ser));
-    for stats in [
+    let stat_opts = if !s.has_quote { vec![] } else { vec![
         format!("O {}   H {}   L {}", s.px_of(ser[0]), s.px_of(hi), s.px_of(lo)),
         format!("H {}  L {}", s.px_of(hi), s.px_of(lo)),
-    ] {
+    ] };
+    for stats in stat_opts {
         let sw = wlen(&stats) as u16;
         if (x - r.x) as usize + sw as usize + 2 <= w {
             put(buf, r.right() - sw, r.y + 1, &stats, sw, fg(T::MUTED));
@@ -776,6 +785,9 @@ fn range_bar(s: &Security, lo: f64, hi: f64, w: usize) -> Ln {
 }
 
 pub fn keystats_lines(s: &Security, w: usize) -> Vec<Ln> {
+    if !s.has_quote {
+        return vec![Ln::new().s(" waiting for a quote…", fg(T::DIM))];
+    }
     let (lo52, hi52) = s.wk52();
     let cells: Vec<(&str, String)> = if s.kind == Kind::Index {
         vec![
@@ -792,7 +804,7 @@ pub fn keystats_lines(s: &Security, w: usize) -> Vec<Ln> {
             ("Vol", fmt_big(s.volume)),
             ("Avg", fmt_big(s.avg_volume)),
             ("Mkt cap", fmt_big(s.mkt_cap)),
-            ("P/E", format!("{:.1}", s.pe)),
+            ("P/E", if s.pe > 0.0 { format!("{:.1}", s.pe) } else { "—".into() }),
         ]
     };
     let n = cells.len();
@@ -903,7 +915,9 @@ fn draw_news(buf: &mut Buffer, r: Rect, app: &mut App) {
 fn draw_top(buf: &mut Buffer, r: Rect, app: &App) {
     let w = r.width as usize;
     if app.top_stories.is_empty() {
-        put(buf, r.x, r.y, " loading market headlines…", r.width, fg(T::DIM));
+        let failed = app.live.as_ref().is_some_and(|l| l.news_err.contains_key(crate::app_live::MARKET));
+        let msg = if failed { " no market headlines (feeds unreachable)" } else { " loading market headlines…" };
+        put(buf, r.x, r.y, msg, r.width, fg(T::DIM));
     }
     let many = app.top_stories.len() > 9;
     for (i, it) in app.top_stories.iter().take(r.height as usize).enumerate() {
@@ -1095,8 +1109,24 @@ fn draw_status(buf: &mut Buffer, r: Rect, app: &App) {
     draw_ln(buf, r.x, r.y, r.width, &out);
 }
 
-fn app_data_label(_app: &App, _w: usize) -> Ln {
-    Ln::new()
+fn app_data_label(app: &App, w: usize) -> Ln {
+    let mut t = Ln::new();
+    let Some(l) = &app.live else { return t };
+    match l.quotes_at {
+        None => t.push(if l.quote_err.is_empty() { "loading quotes… " } else { "quotes: no data " }, fg(T::DIM)),
+        Some(at) => {
+            let age = at.elapsed().as_secs() / 60;
+            let label = if w >= 110 { format!("{} ~15m delayed · {age}m ago ", crate::live::UA_NOTE) } else { "delayed ".into() };
+            t.push(label, fg(if age > 5 { T::ACCENT } else { T::DIM }));
+        }
+    }
+    t.push("BTC ", fg(T::DIM));
+    if l.btc_live {
+        t.push("● LIVE ", fg(T::UP));
+    } else {
+        t.push("○ stale ", fg(T::DIM));
+    }
+    t
 }
 
 fn draw_completions(buf: &mut Buffer, area: Rect, cmd: Rect, app: &App) {

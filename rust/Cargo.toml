@@ -8,6 +8,17 @@ anyhow = "1.0.104"
 chrono = "0.4.45"
 chrono-tz = "0.10.4"
 crossterm = "0.29.0"
+feed-rs = "3.0.0"
+futures-util = "0.3.34"
 iana-time-zone = "0.1.65"
 ratatui = "0.30.2"
+regex = "1.13.1"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tokio = { version = "1.53.3", features = ["rt-multi-thread", "macros", "time", "sync"] }
+tokio-tungstenite = { version = "0.30.0", features = ["rustls-tls-webpki-roots"] }
+toml = "1.1.8"
 unicode-width = "0.2.2"
+wreq = { version = "6.0.0-rc.31", features = ["cookies", "gzip", "json"] }
+wreq-util = "3.0.0-rc.14"
