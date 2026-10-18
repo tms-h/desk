@@ -123,6 +123,8 @@ pub enum Blob {
     Ee(Ee),
     Anr(Anr),
     Em(crate::rvdata::Em),
+    EtfSnap(std::collections::HashMap<String, crate::rvdata::EtfRow>),
+    EtfHold(crate::rvdata::Holdings),
 }
 
 /// (Yahoo timeseries type, label) per statement, as desk/fund.py STATEMENTS.

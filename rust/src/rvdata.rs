@@ -232,3 +232,178 @@ mod tests {
         assert!((r[0].1 - 0.08).abs() < 1e-12);
     }
 }
+
+// ---------------------------------------------------------------- sessions (rv/common.py)
+
+/// Exchange sessions by Yahoo suffix: (zone, open, close). Holidays are not modelled.
+fn session(symbol: &str) -> (chrono_tz::Tz, (u32, u32), (u32, u32)) {
+    use chrono_tz::{America, Asia, Australia, Europe};
+    let suf = symbol.rsplit_once('.').map(|(_, s)| s).unwrap_or("");
+    match suf {
+        "AX" => (Australia::Sydney, (10, 0), (16, 0)),
+        "TW" => (Asia::Taipei, (9, 0), (13, 30)),
+        "HK" => (Asia::Hong_Kong, (9, 30), (16, 0)),
+        "T" => (Asia::Tokyo, (9, 0), (15, 30)),
+        "AS" => (Europe::Amsterdam, (9, 0), (17, 30)),
+        "DE" => (Europe::Berlin, (9, 0), (17, 30)),
+        "CO" => (Europe::Copenhagen, (9, 0), (17, 0)),
+        "L" => (Europe::London, (8, 0), (16, 30)),
+        "NS" => (Asia::Kolkata, (9, 15), (15, 30)),
+        _ => (America::New_York, (9, 30), (16, 0)),
+    }
+}
+
+pub fn is_open(symbol: &str, now: DateTime<Utc>) -> bool {
+    use chrono::Timelike;
+    let (tz, o, c) = session(symbol);
+    let t = now.with_timezone(&tz);
+    let hm = (t.hour(), t.minute());
+    t.weekday().num_days_from_monday() < 5 && o <= hm && hm < c
+}
+
+/// The most recent session close at or before now (weekends skipped, holidays not).
+pub fn last_close(symbol: &str, now: DateTime<Utc>) -> DateTime<Utc> {
+    use chrono::TimeZone;
+    let (tz, _, c) = session(symbol);
+    let t = now.with_timezone(&tz);
+    let mut d = t.date_naive();
+    let at = |d: NaiveDate| tz.with_ymd_and_hms(d.year(), d.month(), d.day(), c.0, c.1, 0).earliest().map(|x| x.with_timezone(&Utc));
+    if at(d).is_none_or(|x| x > now) {
+        d -= Duration::days(1);
+    }
+    while d.weekday().num_days_from_monday() >= 5 {
+        d -= Duration::days(1);
+    }
+    at(d).unwrap_or(now)
+}
+
+// ---------------------------------------------------------------- ETF (rv/feeds.py)
+
+#[derive(Clone, Debug, Default)]
+pub struct EtfRow {
+    pub symbol: String,
+    pub name: String,
+    pub nav: Option<f64>,
+    /// Never the previous close: that would fake a premium.
+    pub price: Option<f64>,
+    pub prev: Option<f64>,
+    pub aum: Option<f64>,
+    pub ccy: String,
+    /// Kept from an earlier fetch that had a NAV.
+    pub stale: bool,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Holdings {
+    /// (symbol, name, weight) largest first.
+    pub holdings: Vec<(String, String, f64)>,
+    /// Last daily move per holding and for the fund itself.
+    pub moves: std::collections::HashMap<String, f64>,
+}
+
+fn rawf(v: &Value) -> Option<f64> {
+    let x = if v.is_object() { &v["raw"] } else { v };
+    x.as_f64().filter(|f| f.is_finite())
+}
+
+pub async fn etf_one(y: &Yahoo, sym: &str) -> Option<EtfRow> {
+    let r = summary(y, sym, "price,summaryDetail").await.ok()?;
+    let (p, sd) = (&r["price"], &r["summaryDetail"]);
+    let name = p["shortName"].as_str().or(p["longName"].as_str()).unwrap_or(sym).to_string();
+    Some(EtfRow {
+        symbol: sym.to_string(),
+        name,
+        nav: rawf(&sd["navPrice"]),
+        price: rawf(&p["regularMarketPrice"]),
+        prev: rawf(&p["regularMarketPreviousClose"]).or(rawf(&sd["previousClose"])),
+        aum: rawf(&sd["totalAssets"]),
+        ccy: p["currency"].as_str().unwrap_or("").to_string(),
+        stale: false,
+    })
+}
+
+/// NAV and price for every fund, four at a time; funds that came back without a NAV get one retry.
+pub async fn etf_snapshot(y: &Yahoo, syms: &[String]) -> std::collections::HashMap<String, EtfRow> {
+    use futures_util::StreamExt;
+    let mut rows: std::collections::HashMap<String, EtfRow> = futures_util::stream::iter(syms.iter().cloned())
+        .map(|s| async move { etf_one(y, &s).await })
+        .buffer_unordered(4)
+        .filter_map(|r| async move { r })
+        .map(|r| (r.symbol.clone(), r))
+        .collect()
+        .await;
+    for s in syms {
+        let ok = rows.get(s).is_some_and(|r| r.nav.is_some() && r.price.is_some());
+        if !ok {
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            if let Some(r) = etf_one(y, s).await
+                && ((r.nav.is_some() && r.price.is_some()) || !rows.contains_key(s))
+            {
+                rows.insert(s.clone(), r);
+            }
+        }
+    }
+    rows
+}
+
+/// Top holdings and each one's last daily move (and the fund's).
+pub async fn etf_holdings(y: &Yahoo, sym: &str) -> Result<Holdings, String> {
+    let r = summary(y, sym, "topHoldings").await?;
+    let hold: Vec<(String, String, f64)> = r["topHoldings"]["holdings"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|h| {
+            let s = h["symbol"].as_str().unwrap_or("").to_string();
+            let n = h["holdingName"].as_str().map(String::from).unwrap_or_else(|| s.clone());
+            (s, n, rawf(&h["holdingPercent"]).unwrap_or(0.0))
+        })
+        .collect();
+    let mut syms: Vec<String> = hold.iter().map(|h| h.0.clone()).filter(|s| !s.is_empty() && s.to_uppercase() == *s).collect();
+    let mut moves = std::collections::HashMap::new();
+    if !syms.is_empty() {
+        syms.push(sym.to_string());
+        for (s, c) in y.sparks(&syms).await {
+            if c.len() >= 2 {
+                moves.insert(s, c[c.len() - 1] / c[c.len() - 2] - 1.0);
+            }
+        }
+    }
+    Ok(Holdings { holdings: hold, moves })
+}
+
+fn seed(s: &str) -> u64 {
+    s.bytes().fold(0x5eedu64, |h, b| h.wrapping_mul(131).wrapping_add(b as u64))
+}
+
+pub fn demo_etf_snapshot(syms: &[String]) -> std::collections::HashMap<String, EtfRow> {
+    syms.iter()
+        .map(|s| {
+            let mut rnd = crate::demo::Rng::new(seed(s));
+            let px = 20.0 + rnd.uniform() * 600.0;
+            let bond = ["HYG", "JNK", "LQD", "EMB", "BKLN"].contains(&s.as_str());
+            let prem = rnd.gauss(0.0, if bond { 35.0 } else { 4.0 }) / 1e4;
+            let row = EtfRow {
+                symbol: s.clone(),
+                name: format!("{s} Demo Fund"),
+                nav: Some(px / (1.0 + prem)),
+                price: Some(px),
+                prev: Some(px * (1.0 + rnd.gauss(0.0, 0.01))),
+                aum: Some(rnd.uniform() * 5e11),
+                ccy: if s.ends_with(".AX") { "AUD" } else { "USD" }.into(),
+                stale: false,
+            };
+            (s.clone(), row)
+        })
+        .collect()
+}
+
+pub fn demo_holdings(s: &str) -> Holdings {
+    let mut rnd = crate::demo::Rng::new(seed(s) ^ 0x401d);
+    let hs: Vec<(String, String, f64)> = (0..10).map(|i| (format!("H{i}"), format!("Holding {i}"), 0.08 / (1.0 + i as f64 * 0.4))).collect();
+    let mut mv: std::collections::HashMap<String, f64> = hs.iter().map(|h| (h.0.clone(), rnd.gauss(0.0, 0.012))).collect();
+    let tw: f64 = hs.iter().map(|h| h.2).sum();
+    let f = hs.iter().map(|h| h.2 * mv[&h.0]).sum::<f64>() / tw + rnd.gauss(0.0, 0.0005);
+    mv.insert(s.to_string(), f);
+    Holdings { holdings: hs, moves: mv }
+}

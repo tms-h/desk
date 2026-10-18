@@ -26,10 +26,23 @@ pub enum Func {
     Ovdv,
     Osa,
     Em,
+    Etf,
 }
 impl Func {
-    pub const ALL: [Func; 11] =
-        [Func::Omon, Func::Skew, Func::Hivg, Func::Des, Func::Fa, Func::Ee, Func::Anr, Func::Fwd, Func::Ovdv, Func::Osa, Func::Em];
+    pub const ALL: [Func; 12] = [
+        Func::Omon,
+        Func::Skew,
+        Func::Hivg,
+        Func::Des,
+        Func::Fa,
+        Func::Ee,
+        Func::Anr,
+        Func::Fwd,
+        Func::Ovdv,
+        Func::Osa,
+        Func::Em,
+        Func::Etf,
+    ];
     pub fn label(self) -> &'static str {
         match self {
             Func::Omon => "OMON",
@@ -43,6 +56,7 @@ impl Func {
             Func::Ovdv => "OVDV",
             Func::Osa => "OSA",
             Func::Em => "EM",
+            Func::Etf => "ETF",
         }
     }
     pub fn parse(s: &str) -> Option<Func> {
@@ -53,7 +67,7 @@ impl Func {
     }
     /// Phase 4 relative-value screens (drawn by ui_rv).
     pub fn is_rv(self) -> bool {
-        matches!(self, Func::Fwd | Func::Ovdv | Func::Osa | Func::Em)
+        matches!(self, Func::Fwd | Func::Ovdv | Func::Osa | Func::Em | Func::Etf)
     }
     /// What tab switches to.
     pub fn swap(self) -> Func {
@@ -69,6 +83,7 @@ impl Func {
             Func::Ovdv => Func::Skew,
             Func::Osa => Func::Omon,
             Func::Em => Func::Ee,
+            Func::Etf => Func::Etf,
         }
     }
 }
@@ -140,6 +155,9 @@ pub struct Research {
     pub osa_h: usize,
     /// EM: cursor in the watchlist earnings calendar.
     pub em_cal: usize,
+    /// ETF: the selected fund (Yahoo symbol); the loaded security when it is not an index.
+    pub etf_sel: String,
+    pub is_index: bool,
 }
 
 pub fn today_et(now: DateTime<Utc>) -> NaiveDate {
@@ -161,7 +179,22 @@ pub fn last_close(now: DateTime<Utc>) -> String {
 }
 
 impl Research {
+    /// A fund outside ETF's groups, shown as LOADED (not for indices).
+    pub fn etf_extra(&self) -> Vec<String> {
+        let sym = self.ysym.to_uppercase();
+        if sym.is_empty() || self.is_index || crate::ui_rv::ETF_GROUPS.iter().any(|(_, g)| g.contains(&sym.as_str())) {
+            vec![]
+        } else {
+            vec![sym]
+        }
+    }
+    pub fn etf_all(&self) -> Vec<String> {
+        crate::ui_rv::ETF_GROUPS.iter().flat_map(|(_, g)| g.iter().map(|s| s.to_string())).chain(self.etf_extra()).collect()
+    }
     pub fn fund_key(&self) -> String {
+        if self.func == Func::Etf {
+            return format!("ETF:{}", self.etf_all().join(","));
+        }
         let v = if self.func == Func::Fa { if self.fa_quarterly { ":Q" } else { ":A" } } else { "" };
         format!("{}:{}{}", self.func.label(), self.ysym, v)
     }
@@ -260,6 +293,8 @@ impl App {
                     osa_edit: false,
                     osa_h: 0,
                     em_cal: 0,
+                    etf_sel: String::new(),
+                    is_index: s.kind == crate::model::Kind::Index,
                 });
             }
         }
@@ -295,6 +330,9 @@ impl App {
     }
 
     fn fund_load(&mut self) {
+        if self.research.as_ref().is_some_and(|r| r.func == Func::Etf) {
+            return self.etf_load();
+        }
         let Some(r) = self.research.as_ref() else { return };
         let key = r.fund_key();
         if self.opt.fund.get(&key).is_some_and(|s| s.blob.is_some() && s.at.elapsed() < FUND_TTL) {
@@ -320,6 +358,47 @@ impl App {
         let (func, sym, q) = (r.func, r.ysym.clone(), r.fa_quarterly);
         self.fund_want(key, func, sym, q);
         self.em_calendar_load();
+    }
+
+    /// ETF: the NAV snapshot (every 10 minutes) and the selected fund's holdings.
+    pub fn etf_load(&mut self) {
+        let Some(r) = self.research.as_mut() else { return };
+        let all = r.etf_all();
+        if r.etf_sel.is_empty() {
+            let me = r.ysym.to_uppercase();
+            r.etf_sel = if all.contains(&me) { me } else { "SPY".into() };
+        }
+        let key = r.fund_key();
+        let fresh = |s: &OptStore, k: &str, ttl: Duration| s.fund.get(k).is_some_and(|x| x.blob.is_some() && x.at.elapsed() < ttl);
+        if !fresh(&self.opt, &key, Duration::from_secs(600)) {
+            if self.demo {
+                let extra = self.research.as_ref().unwrap().etf_extra();
+                let syms: Vec<String> = all.iter().filter(|s| !extra.contains(s)).cloned().collect(); // no fake NAV for a loaded stock
+                let blob = crate::fund::Blob::EtfSnap(crate::rvdata::demo_etf_snapshot(&syms));
+                self.opt.fund.insert(key, FundSlot { at: Instant::now(), blob: Some(blob), err: String::new() });
+            } else {
+                self.fund_want(key, Func::Etf, all.join(","), false);
+            }
+        }
+        self.etf_want_holdings();
+    }
+
+    pub fn etf_want_holdings(&mut self) {
+        let Some(r) = self.research.as_ref() else { return };
+        let s = crate::ui_rv::etf_selected(self, r);
+        if s.is_empty() {
+            return;
+        }
+        let key = format!("ETFH:{s}");
+        if self.opt.fund.get(&key).is_some_and(|x| x.blob.is_some() && x.at.elapsed() < FUND_TTL) {
+            return;
+        }
+        if self.demo {
+            let blob = crate::fund::Blob::EtfHold(crate::rvdata::demo_holdings(&s));
+            self.opt.fund.insert(key, FundSlot { at: Instant::now(), blob: Some(blob), err: String::new() });
+        } else {
+            self.fund_want(key, Func::Etf, s, false);
+        }
     }
 
     /// Ask the data thread for one research blob unless it is in flight.
@@ -371,6 +450,18 @@ impl App {
                     && let Some(p) = e.post
                 {
                     self.opt.em_post.insert(key.trim_start_matches("EM:").to_string(), p);
+                }
+                let mut b = b;
+                if let crate::fund::Blob::EtfSnap(new) = &mut b
+                    && let Some(crate::fund::Blob::EtfSnap(old)) = self.opt.fund.get(&key).and_then(|s| s.blob.as_ref())
+                {
+                    // keep the last good NAV row for funds this fetch came back without one
+                    for (s, d) in old {
+                        let good = |r: &crate::rvdata::EtfRow| r.nav.is_some() && r.price.is_some();
+                        if good(d) && !new.get(s).is_some_and(good) {
+                            new.insert(s.clone(), crate::rvdata::EtfRow { stale: true, ..d.clone() });
+                        }
+                    }
                 }
                 self.opt.fund.insert(key, FundSlot { at: now, blob: Some(b), err: String::new() });
             }
@@ -539,7 +630,23 @@ impl App {
         self.each_view(|app| app.research_tick_one(now));
     }
 
+    fn etf_move(&mut self, d: i64) {
+        let Some(r) = self.research.as_ref() else { return };
+        let syms = crate::ui_rv::etf_symbols(self, r);
+        if syms.is_empty() {
+            return;
+        }
+        let cur = crate::ui_rv::etf_selected(self, r);
+        let i = syms.iter().position(|s| *s == cur).unwrap_or(0) as i64;
+        let j = (i + d).clamp(0, syms.len() as i64 - 1) as usize;
+        self.research.as_mut().unwrap().etf_sel = syms[j].clone();
+        self.etf_want_holdings();
+    }
+
     fn research_tick_one(&mut self, now: Instant) {
+        if self.research.as_ref().is_some_and(|r| r.func == Func::Etf) {
+            return self.etf_load(); // refetches only what is older than its TTL
+        }
         let Some(r) = self.research.as_mut() else { return };
         if now < r.next_refresh {
             return;
@@ -656,6 +763,8 @@ impl App {
             }
             KeyCode::Char('m') if func == Func::Ovdv && !ctrl => r.ovdv_delta = !r.ovdv_delta,
             KeyCode::Char('t') if func == Func::Osa && !ctrl => r.osa_h = (r.osa_h + 1) % 3,
+            KeyCode::Up | KeyCode::Char('k') if func == Func::Etf && !ctrl => self.etf_move(-1),
+            KeyCode::Down | KeyCode::Char('j') if func == Func::Etf && !ctrl => self.etf_move(1),
             KeyCode::Up | KeyCode::Char('k') if func == Func::Em && !ctrl => r.em_cal = r.em_cal.saturating_sub(1),
             KeyCode::Down | KeyCode::Char('j') if func == Func::Em && !ctrl => {
                 let n = crate::ui_rv::em_calendar(self).len();

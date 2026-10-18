@@ -242,8 +242,14 @@ fn draw_head(buf: &mut Buffer, rr: Rect, app: &App, r: &Research) {
         .s(format!(" {} ", r.func.label()), st(Some(T::BG), Some(T::ACCENT), true))
         .s(format!("  {} ", sec.ticker), st(Some(T::ACCENT), None, true))
         .s(sec.name.clone(), fg(T::MUTED));
+    if r.func == Func::Etf {
+        // a market screen: what it shows, not the loaded name
+        head = Ln::new().s(format!(" {} ", r.func.label()), st(Some(T::BG), Some(T::ACCENT), true)).s("  premium / discount to NAV", fg(T::MUTED));
+    }
     let c = chips(app, r, w.saturating_sub(head.width() + 6));
-    let gap = (w as i64 - 2 - head.width() as i64 - c.width() as i64).max(2) as usize;
+    // rv screens' heads run to the panel edge (desk/rv/common.py paint_chips_only)
+    let edge = if r.func.is_rv() { 0 } else { 2 };
+    let gap = (w as i64 - edge - head.width() as i64 - c.width() as i64).max(2) as usize;
     head.push(" ".repeat(gap), Style::new());
     head.append(c);
     draw_ln(buf, rr.x, rr.y, rr.width, &head);

@@ -240,6 +240,7 @@ pub fn hints(func: Func) -> Vec<(&'static str, &'static str)> {
         Func::Fwd => vec![("[ ]", "expiry"), ("↑↓ j k", "scroll"), ("home", "ATM"), ("tab", "OMON"), ("a-z", "command"), ("esc", "back")],
         Func::Ovdv => vec![("↑↓ j k", "expiry"), ("m", "delta/moneyness"), ("tab", "SKEW"), ("a-z", "command"), ("esc", "back")],
         Func::Osa => vec![("e", "edit position"), ("t", "horizon"), ("⏎", "apply"), ("a-z", "command"), ("esc", "back")],
+        Func::Etf => vec![("↑↓ j k", "fund"), ("a-z", "command"), ("esc", "back")],
         Func::Em => vec![("↑↓ j k", "calendar"), ("⏎", "open name"), ("tab", "EE"), ("a-z", "command"), ("esc", "back")],
         _ => vec![],
     }
@@ -251,6 +252,7 @@ pub fn chips(app: &App, r: &Research) -> Vec<Ln> {
         Func::Ovdv => ovdv_chips(app, r),
         Func::Osa => osa_chips(app, r),
         Func::Em => em_chips(app, r),
+        Func::Etf => etf_chips(app, r),
         _ => vec![],
     }
 }
@@ -266,6 +268,7 @@ pub fn draw(buf: &mut Buffer, a: Rect, app: &App, r: &Research) {
         Func::Ovdv => ovdv_body(app, r, w, h),
         Func::Osa => osa_body(app, r, w, h),
         Func::Em => em_body(app, r, w, h),
+        Func::Etf => etf_body(app, r, w, h),
         _ => vec![],
     };
     draw_lines(buf, a, &lines);
@@ -1317,6 +1320,293 @@ fn em_cal_lines(app: &App, r: &Research, w: usize, h: usize) -> Vec<Ln> {
     }
     if pending > 0 {
         out.push(Ln::new().s(format!("  +{pending} loading"), fg(T::DIM)));
+    }
+    out
+}
+
+// ---------------------------------------------------------------- ETF (rv/etf.py)
+
+use crate::rvdata::{EtfRow, Holdings};
+use std::collections::HashMap;
+
+pub const ETF_GROUPS: [(&str, &[&str]); 5] = [
+    ("US EQUITY", &["SPY", "QQQ", "IWM", "DIA"]),
+    ("SECTOR", &["XLF", "XLK", "XLE", "SMH", "XLU"]),
+    ("CREDIT & RATES", &["HYG", "JNK", "LQD", "TLT", "EMB", "BKLN"]),
+    ("INTL & COMMOD", &["EEM", "EWJ", "FXI", "GLD"]),
+    ("ASX", &["STW.AX", "IOZ.AX", "VAS.AX", "VGS.AX"]),
+];
+
+/// Funds whose NAV is struck away from the US close: the "premium" is mostly the move since the strike.
+fn etf_async(s: &str) -> Option<&'static str> {
+    match s {
+        "EWJ" => Some("Tokyo close"),
+        "FXI" => Some("HK close"),
+        "EEM" => Some("Asia/EM closes"),
+        "GLD" => Some("London fix"),
+        "VGS.AX" => Some("overseas closes"),
+        _ => None,
+    }
+}
+
+fn short_name(name: &str) -> &str {
+    for pre in ["State Street SPDR ", "State Street ", "SPDR ", "iShares ", "Invesco ", "VanEck ", "Vanguard "] {
+        if let Some(rest) = name.strip_prefix(pre) {
+            return rest;
+        }
+    }
+    name
+}
+
+fn etf_snap<'a>(app: &'a App, r: &Research) -> (Option<&'a HashMap<String, EtfRow>>, String) {
+    match r.fund(&app.opt) {
+        (Some(crate::fund::Blob::EtfSnap(m)), n) => (Some(m), n),
+        (_, n) => (None, n),
+    }
+}
+
+fn etf_hold<'a>(app: &'a App, s: &str) -> (Option<&'a Holdings>, bool) {
+    match app.opt.fund.get(&format!("ETFH:{s}")) {
+        Some(slot) => match &slot.blob {
+            Some(crate::fund::Blob::EtfHold(h)) => (Some(h), false),
+            _ => (None, !slot.err.is_empty()),
+        },
+        None => (None, false),
+    }
+}
+
+fn etf_groups(app: &App, r: &Research) -> Vec<(String, Vec<String>)> {
+    let snap = etf_snap(app, r).0;
+    let mut g: Vec<(String, Vec<String>)> = ETF_GROUPS.iter().map(|(t, l)| (t.to_string(), l.iter().map(|s| s.to_string()).collect())).collect();
+    let extra: Vec<String> = r.etf_extra().into_iter().filter(|s| snap.is_none_or(|m| m.get(s).is_some_and(|d| d.nav.is_some()))).collect();
+    if !extra.is_empty() {
+        g.push(("LOADED".into(), extra));
+    }
+    g
+}
+
+pub fn etf_symbols(app: &App, r: &Research) -> Vec<String> {
+    etf_groups(app, r).into_iter().flat_map(|(_, g)| g).collect()
+}
+
+pub fn etf_selected(app: &App, r: &Research) -> String {
+    let syms = etf_symbols(app, r);
+    if syms.contains(&r.etf_sel) { r.etf_sel.clone() } else { syms.first().cloned().unwrap_or_default() }
+}
+
+fn etf_trading(app: &App, s: &str) -> bool {
+    !app.demo && crate::rvdata::is_open(s, Utc::now())
+}
+
+/// (bp, rolled-by-basket). While the fund trades, the published NAV is a day old: roll it with the
+/// basket when the holdings are in, otherwise no premium.
+fn etf_premium(app: &App, d: Option<&EtfRow>) -> (Option<f64>, bool) {
+    let Some(d) = d else { return (None, false) };
+    let (Some(nav), Some(price)) = (d.nav.filter(|v| *v != 0.0), d.price.filter(|v| *v != 0.0)) else { return (None, false) };
+    if etf_trading(app, &d.symbol) {
+        if let (Some(h), _) = etf_hold(app, &d.symbol) {
+            let pr: Vec<(f64, f64)> = h.holdings.iter().filter_map(|(s, _, w)| h.moves.get(s).map(|m| (*w, *m))).collect();
+            if !pr.is_empty() {
+                let ws: Vec<f64> = pr.iter().map(|p| p.0).collect();
+                let rs: Vec<f64> = pr.iter().map(|p| p.1).collect();
+                return (Some(M::premium_bp(price, M::inav_proxy(nav, &ws, &rs))), true);
+            }
+        }
+        return (None, false);
+    }
+    (Some(M::premium_bp(price, nav)), false)
+}
+
+fn etf_chips(app: &App, r: &Research) -> Vec<Ln> {
+    let mut items = vec![];
+    if let (Some(snap), _) = etf_snap(app, r) {
+        let prems: Vec<(f64, String)> =
+            etf_symbols(app, r).into_iter().filter(|s| etf_async(s).is_none()).filter_map(|s| etf_premium(app, snap.get(&s)).0.map(|p| (p, s))).collect();
+        let lo = prems.iter().min_by(|a, b| a.partial_cmp(b).unwrap());
+        let hi = prems.iter().max_by(|a, b| a.partial_cmp(b).unwrap());
+        if let (Some(lo), Some(hi)) = (lo, hi) {
+            items.push(chip("widest disc", &format!("{} {}bp", lo.1.replace(".AX", ""), signed(Some(lo.0), 0)), CHEAP));
+            items.push(chip("prem", &format!("{} {}bp", hi.1.replace(".AX", ""), signed(Some(hi.0), 0)), RICH));
+        }
+    }
+    let us_open = !app.demo && crate::rvdata::is_open("SPY", Utc::now());
+    items.push(chip("NAV", if us_open { "rolled by basket ~" } else { "last published" }, T::MUTED));
+    let tag = quotes_tag(app);
+    if !tag.is_empty() {
+        items.push(chip("quotes", &tag, T::ACCENT));
+    }
+    items.push(chip("", "no NAV history", T::DIM));
+    items
+}
+
+fn etf_body(app: &App, r: &Research, w: usize, h: usize) -> Vec<Ln> {
+    let (snap, note) = etf_snap(app, r);
+    let Some(snap) = snap else {
+        return vec![Ln::new(), dim(if !note.is_empty() && note != "loading…" { "no data" } else { "loading NAVs…" })];
+    };
+    let right_w = if w >= 150 { 46 } else { 0 };
+    let lw = w - right_w - if right_w > 0 { 3 } else { 0 };
+    let (mut rows, sel_line) = etf_table(app, r, snap, lw);
+    let room_t = if right_w > 0 { h } else { (h as i64 - 9).max(10) as usize };
+    if rows.len() > room_t {
+        // keep the selected fund in view, header pinned
+        let top = (sel_line as i64 - (room_t / 2) as i64).min(rows.len() as i64 - room_t as i64 + 1).max(1) as usize;
+        let mut v = vec![rows[0].clone()];
+        v.extend(rows.into_iter().skip(top).take(room_t - 1));
+        rows = v;
+    }
+    if right_w > 0 {
+        return side_by_side(rows, etf_detail(app, r, snap, right_w, h), lw, 3);
+    }
+    let room = h as i64 - rows.len() as i64 - 1;
+    if room >= 6 {
+        rows.push(Ln::new().s("─".repeat(w), fg(GUIDE)));
+        rows.extend(etf_detail(app, r, snap, w, room as usize).into_iter().take(room as usize));
+    }
+    rows
+}
+
+fn aum_txt(a: Option<f64>) -> String {
+    match a.filter(|v| *v != 0.0) {
+        Some(a) if a >= 1e9 => format!("{}B", crate::model::num(a / 1e9, 0, true)),
+        Some(a) => format!("{}M", crate::model::num(a / 1e6, 0, true)),
+        None => "–".into(),
+    }
+}
+
+/// The fund table; also the line index of the selected fund.
+fn etf_table(app: &App, r: &Research, snap: &HashMap<String, EtfRow>, w: usize) -> (Vec<Ln>, usize) {
+    let name_w = if w >= 130 { 24 } else if w >= 100 { 14 } else { 0 };
+    let num = 9usize;
+    let bar_half = ((w as i64 - 8 - name_w as i64 - 3 * num as i64 - 8 - 8 - 6).div_euclid(2)).max(4) as usize;
+    let mut out = vec![
+        Ln::new()
+            .s(format!("  {}{}{}{}  ", lj("ETF", 8), lj("", name_w), rj("PRICE", num), rj("NAV", num)), fg(T::DIM))
+            .s(format!("{} {}", rj("DISC", bar_half), lj("PREM", bar_half)), fg(T::DIM))
+            .s(format!("{}{}{}", rj("bp", 8), rj("1D", 8), rj("AUM", num)), fg(T::DIM)),
+    ];
+    let sel = etf_selected(app, r);
+    let mut sel_line = 0;
+    for (title, syms) in etf_groups(app, r) {
+        let prems: Vec<f64> = syms.iter().filter_map(|s| etf_premium(app, snap.get(s)).0).collect();
+        let scale = prems.iter().map(|p| p.abs()).fold(5.0, f64::max);
+        out.push(Ln::new());
+        out.push(Ln::new().s(format!(" {title}"), st(Some(T::MUTED), None, true)).s(format!("  ±{scale:.0}bp"), fg(T::DIM)));
+        for s in &syms {
+            let d = snap.get(s);
+            let is_sel = *s == sel;
+            if is_sel {
+                sel_line = out.len();
+            }
+            let bg = is_sel.then_some(T::SELECT_BG);
+            let mut t = Ln::new()
+                .s(if is_sel { "▸ " } else { "  " }, st(Some(T::ACCENT), bg, false))
+                .s(lj(&s.replace(".AX", ""), 8), st(Some(if is_sel { T::ACCENT } else { T::TEXT }), bg, true));
+            if name_w > 0 {
+                let n: String = short_name(d.map_or("", |d| d.name.as_str())).chars().take(name_w - 1).collect();
+                t.push(lj(&n, name_w), st(Some(T::MUTED), bg, false));
+            }
+            let Some((d, price)) = d.and_then(|d| d.price.filter(|p| *p != 0.0).map(|p| (d, p))) else {
+                t.push(rj("no data", num), st(Some(T::DIM), bg, false));
+                out.push(t);
+                continue;
+            };
+            let (prem, proxy) = etf_premium(app, Some(d));
+            t.push(rj(&px(price), num), st(Some(T::TEXT), bg, false));
+            t.push(rj(&px_opt(d.nav), num) + "  ", st(Some(T::MUTED), bg, false));
+            match prem {
+                None => {
+                    t.push(" ".repeat(2 * bar_half + 1), st(None, bg, false));
+                    t.push(rj("no NAV", 8), st(Some(T::DIM), bg, false));
+                }
+                Some(p) => {
+                    t.append(dbar(p, scale, bar_half, RICH, CHEAP, true));
+                    let col = if p > 0.5 { RICH } else if p < -0.5 { CHEAP } else { T::MUTED };
+                    t.push(rj(&format!("{}{}", signed(Some(p), 1), if proxy { "~" } else { "" }), 7), st(Some(col), bg, true));
+                    t.push(if etf_async(s).is_some() { "⧗" } else { " " }, st(Some(T::DIM), bg, false));
+                }
+            }
+            let chg = d.prev.filter(|v| *v != 0.0).map(|p| price / p - 1.0);
+            let c = match chg {
+                None => T::MUTED,
+                Some(x) if x >= 0.0 => T::UP,
+                _ => T::DOWN,
+            };
+            t.push(rj(&chg.map(|x| format!("{:+.2}%", x * 100.0).replace('-', "−")).unwrap_or("–".into()), 8), st(Some(c), bg, false));
+            t.push(rj(&aum_txt(d.aum), num), st(Some(T::DIM), bg, false));
+            out.push(t);
+        }
+    }
+    (out, sel_line)
+}
+
+fn etf_detail(app: &App, r: &Research, snap: &HashMap<String, EtfRow>, w: usize, h: usize) -> Vec<Ln> {
+    let s = etf_selected(app, r);
+    let d = snap.get(&s);
+    let mut out = vec![Ln::new().s(format!(" {s} "), st(Some(T::BG), Some(T::ACCENT), true)).s("  top holdings vs the fund", fg(T::MUTED))];
+    if let Some(a) = etf_async(&s) {
+        out.push(Ln::new().s(format!(" ⧗ NAV struck at {a}: premium is mostly timing"), fg(T::DIM)));
+    }
+    let (hold, err) = etf_hold(app, &s);
+    let Some(hold) = hold else {
+        out.push(dim(if err { "no holdings data" } else { "loading holdings…" }));
+        return out;
+    };
+    let (hs, mv) = (&hold.holdings, &hold.moves);
+    if hs.is_empty() {
+        out.push(dim("no holdings on Yahoo"));
+        return out;
+    }
+    let wmax = hs.iter().map(|h| h.2).fold(0.0, f64::max);
+    let wmax = if wmax == 0.0 { 1.0 } else { wmax };
+    let bar_w = (w as i64 - 26).max(4) as usize;
+    let span = (bar_w as f64 * 0.6) as usize;
+    out.push(Ln::new());
+    for (sym, _, wt) in hs.iter().take((h as i64 - 8).max(1) as usize) {
+        let n = ((wt / wmax * bar_w as f64 * 0.6).round_ties_even() as usize).max(1);
+        let m = mv.get(sym);
+        out.push(
+            Ln::new()
+                .s(format!(" {:<8}", sym.chars().take(8).collect::<String>()), fg(T::TEXT))
+                .s(format!("{:5.1}% ", wt * 100.0), fg(T::MUTED))
+                .s("━".repeat(n) + &" ".repeat((span + 1).saturating_sub(n)), fg(lerp(T::ACCENT, T::PANEL, 0.4)))
+                .s(rj(&m.map(|m| format!("{:+.1}%", m * 100.0).replace('-', "−")).unwrap_or("·".into()), 7), fg(match m {
+                    None => T::DIM,
+                    Some(x) if *x >= 0.0 => T::UP,
+                    _ => T::DOWN,
+                })),
+        );
+    }
+    let priced: Vec<(f64, f64)> = hs.iter().filter_map(|(sym, _, wt)| mv.get(sym).map(|m| (*wt, *m))).collect();
+    let ccy = d.map_or("", |d| d.ccy.as_str());
+    if !(ccy == "USD" || ccy.is_empty()) || s.ends_with(".AX") || etf_async(&s).is_some() {
+        out.push(Ln::new());
+        out.push(dim("basket trades in another session/currency"));
+        return out;
+    }
+    let cover: f64 = priced.iter().map(|p| p.0).sum();
+    out.push(Ln::new());
+    if priced.is_empty() {
+        out.push(dim("holdings not priced (bonds/other venues)"));
+        return out;
+    }
+    let bret = priced.iter().map(|(w, r)| w * r).sum::<f64>() / cover;
+    let pct2 = |v: f64| format!("{:+.2}%", v * 100.0).replace('-', "−");
+    let mut t = Ln::new().s(" basket 1D ", fg(T::DIM)).s(pct2(bret), st(Some(T::TEXT), None, true));
+    if let Some(fret) = mv.get(&s) {
+        t.push("  fund ", fg(T::DIM));
+        t.push(pct2(*fret), st(Some(T::TEXT), None, true));
+        t.push("  gap ", fg(T::DIM));
+        t.push(format!("{:+.0}bp", (fret - bret) * 1e4).replace('-', "−"), fg(T::ACCENT));
+    }
+    out.push(t);
+    out.push(Ln::new().s(format!(" covers {:.0}% of the fund", cover * 100.0), fg(T::DIM)));
+    if let Some(nav) = d.and_then(|d| d.nav).filter(|v| *v != 0.0)
+        && etf_trading(app, &s)
+    {
+        let ws: Vec<f64> = priced.iter().map(|p| p.0).collect();
+        let rs: Vec<f64> = priced.iter().map(|p| p.1).collect();
+        out.push(Ln::new().s(" iNAV~ ", fg(T::DIM)).s(px(M::inav_proxy(nav, &ws, &rs)), st(Some(T::ACCENT), None, true)));
     }
     out
 }

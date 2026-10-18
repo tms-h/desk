@@ -219,6 +219,12 @@ async fn fund_task(y: Arc<Yahoo>, ui: mpsc::Sender<Msg>, key: String, func: Func
             let _permit = GATE.acquire().await;
             send(crate::rvdata::em(&y, &sym, None).await.map(Blob::Em));
         }
+        Func::Etf if key.starts_with("ETFH:") => send(crate::rvdata::etf_holdings(&y, &sym).await.map(Blob::EtfHold)),
+        Func::Etf => {
+            let syms: Vec<String> = sym.split(',').map(String::from).collect();
+            let snap = crate::rvdata::etf_snapshot(&y, &syms).await;
+            send(if snap.is_empty() { Err("no data".into()) } else { Ok(Blob::EtfSnap(snap)) });
+        }
         Func::Omon | Func::Skew | Func::Fwd | Func::Ovdv | Func::Osa => {}
     }
 }

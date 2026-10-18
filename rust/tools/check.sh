@@ -114,6 +114,13 @@ tmux send-keys -t $S e; tmux send-keys -t $S C-u; type "+1 bogus"; tmux send-key
 tmux resize-window -t $S -x 70 -y 20; sleep 0.3; cap osa-70x20
 tmux resize-window -t $S -x 120 -y 35; sleep 0.2
 tmux send-keys -t $S Escape; sleep 0.2
+type "ETF"; tmux send-keys -t $S Enter; sleep 0.4; cap etf
+for i in $(seq 1 30); do tmux send-keys -t $S j; sleep 0.03; done; sleep 0.2; cap etf-bottom
+tmux resize-window -t $S -x 200 -y 50; sleep 0.3; cap etf-200x50
+tmux resize-window -t $S -x 80 -y 24; sleep 0.3; cap etf-80x24
+tmux resize-window -t $S -x 120 -y 35; sleep 0.2
+type "QQQ ETF"; tmux send-keys -t $S Enter; sleep 0.4; cap etf-qqq
+tmux send-keys -t $S Escape; sleep 0.2
 for i in $(seq 1 30); do tmux send-keys -t $S j; sleep 0.05; tmux send-keys -t $S k; sleep 0.05; done
 tmux send-keys -t $S C-q; sleep 0.3
 tmux kill-session -t $S 2>/dev/null
