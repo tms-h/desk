@@ -245,7 +245,7 @@ class DeskApp(App):
         with Horizontal(id="cmdbar"):
             yield Static(id="loaded")
             suggestions = [f"{s.ticker} {f}" for s in self.secs for f in ("GP", "N", "DES")] + list(FUNCS)
-            yield Input(placeholder="NVDA GP 6M   ·   TSLA N   ·   WEI   ·   HELP", id="cmd",
+            yield Input(placeholder="NVDA GP 6M   ·   TSLA N   ·   WEI   ·   HELP", id="cmd", select_on_focus=False,
                         suggester=SuggestFromList(suggestions, case_sensitive=False))
             yield Static(self._hints(), id="hints")
         yield StatusLine(id="status")
@@ -263,7 +263,8 @@ class DeskApp(App):
             error=P.DOWN, success=P.UP, foreground=P.TEXT, background=P.BG, surface=P.PANEL,
             panel=P.RAISED, dark=True,
             variables={"border": P.ACCENT, "border-blurred": P.BORDER, "input-selection-background": P.ACCENT_BG,
-                       "footer-background": P.BG, "block-cursor-background": P.ACCENT},
+                       "footer-background": P.BG, "block-cursor-background": P.SELECT_BG, "block-cursor-foreground": P.ACCENT,
+                       "block-cursor-blurred-background": P.SELECT_BG},
         ))
         self.theme = "desk"
         self.query_one("#watch").focus()

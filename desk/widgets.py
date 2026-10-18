@@ -34,7 +34,8 @@ def spark(values: list[float], width: int) -> str:
     """One-row braille line: 2 points per cell, 4 levels, steps joined vertically."""
     if width <= 0:
         return ""
-    v = _resample(values, width * 2)
+    raw = _resample(values, width * 2)
+    v = [sum(raw[max(0, i - 2) : i + 1]) / len(raw[max(0, i - 2) : i + 1]) for i in range(len(raw))]
     lo, hi = min(v), max(v)
     rng = hi - lo or 1
     rows = [3 - min(3, int((x - lo) / rng * 3.999)) for x in v]
@@ -87,27 +88,36 @@ class TopStrip(Widget):
             out.append("\n")
             out.append_text(l2)
             return crop(out, w)
-        # narrow: two rows of single-line items
-        per_row = (n + 1) // 2
-        tw = w // per_row
-        for row in range(2):
+        # narrow: two rows of natural-width items, spare space spread evenly
+        items = []
+        for ix in D.INDICES:
+            val = f"{ix.last:,.0f}" if ix.last >= 1_000 else ix.fmt.format(ix.last)
+            items.append((ix, val, len(ix.code) + len(val) + len(pct(ix.chg_pct)) + 2))
+        rows: list[list] = [[], []]
+        r, used = 0, 0
+        for it in items:
+            need = it[2] + 3
+            if used + need > w:
+                r += 1
+                used = 0
+                if r > 1:
+                    break
+            rows[r].append(it)
+            used += need
+        for ri, row in enumerate(rows):
+            spare = w - sum(it[2] + 3 for it in row)
             line = Text()
-            for ix in D.INDICES[row * per_row : (row + 1) * per_row]:
-                p = pct(ix.chg_pct)
-                val = ix.fmt.format(ix.last)
-                if ix.last >= 10_000:
-                    val = f"{ix.last:,.0f}"
-                body_w = tw - 2
-                left = f" {ix.code} "
-                pad = max(1, body_w - len(left) - len(val) - len(p) - 1)
-                line.append(left, Style(color=P.MUTED))
+            for k, (ix, val, nat) in enumerate(row):
+                extra = spare // len(row) + (1 if k < spare % len(row) else 0)
+                line.append(f" {ix.code} ", Style(color=P.MUTED))
                 line.append(val, Style(color=P.TEXT, bold=True))
-                line.append(" " * pad + p, move_style(ix.chg_pct))
-                line.append(" │", Style(color=P.BORDER))
+                line.append(" " * (1 + extra))
+                line.append(pct(ix.chg_pct), move_style(ix.chg_pct))
+                line.append(" │" if k < len(row) - 1 else "  ", Style(color=P.BORDER))
             out.append_text(line)
-            if row == 0:
+            if ri == 0:
                 out.append("\n")
-        return crop(out, self.size.width)
+        return crop(out, w)
 
 
 # ---------------------------------------------------------------- watchlist
@@ -197,34 +207,38 @@ class Watchlist(Widget, can_focus=True):
 class EcoCalendar(Widget):
     def render(self) -> Text:
         w = self.size.width
-        show_prior = w >= 44
-        val_w = 7
-        ev_w = w - 15 - val_w * (3 if show_prior else 2)
+        wide = w >= 44
+        val_w = 7 if wide else 6
+        nvals = 2
+        pre = 14 if wide else 9  # " 08:30 AU ● " vs " 08:30 ● "
+        ev_w = w - pre - val_w * nvals
         out = Text(no_wrap=True, overflow="crop")
-        hdr = " TIME   CTY    " + "EVENT".ljust(ev_w) + "ACT".rjust(val_w) + "FCST".rjust(val_w)
-        if show_prior:
-            hdr += "PRIOR".rjust(val_w)
+        hdr = " TIME  " + ("CTY  " if wide else "") + "  " + "EVENT".ljust(ev_w)
+        hdr += "ACT".rjust(val_w) + "FCST".rjust(val_w)
         out.append(hdr + "\n", Style(color=P.DIM))
-        now_idx = 4
-        for i, (t, c, ev, act, fc, pr, imp) in enumerate(D.ECO):
-            if i == now_idx:
-                lab = " now "
-                side = (w - len(lab)) // 2
-                out.append("╶" + "─" * (side - 1) + lab + "─" * (w - side - len(lab) - 1) + "╴\n",
-                           Style(color=_lerp_hex(P.ACCENT, P.PANEL, 0.45)))
-            past = i < now_idx
-            tcol = P.DIM if past else P.MUTED
-            out.append(f" {t} ", Style(color=tcol))
-            out.append(f" {c} ", Style(color=P.MUTED))
-            out.append("●" * imp, Style(color=P.ACCENT if imp == 3 else P.MUTED))
-            out.append("·" * (3 - imp) + " ", Style(color=P.GRID))
+        rows = 0
+        for i, (day, t, c, ev, act, fc, pr, imp) in enumerate(D.ECO):
+            if rows >= self.size.height - 1:
+                break
+            if day == "now" or day == "tomorrow":
+                lab = f" {day} "
+                side = 3
+                col = _lerp_hex(P.ACCENT, P.PANEL, 0.45) if day == "now" else P.DIM
+                out.append(" " + "─" * side + lab + "─" * (w - side - len(lab) - 2) + "\n", Style(color=col))
+                rows += 1
+                continue
+            past = day == "past"
+            out.append(f" {t} ", Style(color=P.DIM if past else P.MUTED))
+            if wide:
+                out.append(f" {c} ", Style(color=P.DIM if past else P.MUTED))
+            dot_col = {3: P.ACCENT, 2: P.MUTED, 1: P.GRID}[imp]
+            out.append(" ● " if wide else "● ", Style(color=dot_col))
             out.append(fit(ev, ev_w - 1).ljust(ev_w), Style(color=P.MUTED if past else P.TEXT))
             out.append((act or "—").rjust(val_w), Style(color=P.TEXT if act else P.GRID, bold=bool(act)))
             out.append((fc or "—").rjust(val_w), Style(color=P.MUTED if fc else P.GRID))
-            if show_prior:
-                out.append((pr or "—").rjust(val_w), Style(color=P.DIM if pr else P.GRID))
             out.append("\n")
-        return crop(out, self.size.width)
+            rows += 1
+        return crop(out, w)
 
 
 # ---------------------------------------------------------------- chart header / chart / stats
@@ -243,11 +257,7 @@ class ChartHeader(Widget):
             return out
         w = self.size.width
         # line 1: identity + timeframe tabs
-        l1 = Text()
-        l1.append(s.ticker, Style(color=P.ACCENT, bold=True))
-        l1.append(f" {'AU' if s.exchange == 'ASX' else 'US'} Equity   ", Style(color=P.DIM))
-        l1.append(s.name, Style(color=P.TEXT))
-        l1.append(f"  ·  {s.sector}", Style(color=P.DIM))
+        cc = "AU" if s.exchange == "ASX" else "US"
         tabs = Text()
         for tf in D.TIMEFRAMES:
             if tf == self.tf:
@@ -255,10 +265,17 @@ class ChartHeader(Widget):
             else:
                 tabs.append(f" {tf} ", Style(color=P.MUTED))
             tabs.append(" ")
+        for variant in range(4):
+            l1 = Text()
+            l1.append(s.ticker, Style(color=P.ACCENT, bold=True))
+            l1.append(f" {cc}" + (" Equity" if variant < 2 else "") + "   ", Style(color=P.DIM))
+            if variant < 3:
+                l1.append(s.name, Style(color=P.TEXT))
+            if variant < 1:
+                l1.append(f"  ·  {s.sector}", Style(color=P.DIM))
+            if l1.cell_len + tabs.cell_len + 2 <= w:
+                break
         gap = w - l1.cell_len - tabs.cell_len
-        if gap < 2:
-            l1.truncate(max(0, w - tabs.cell_len - 2))
-            gap = w - l1.cell_len - tabs.cell_len
         l1.append(" " * max(1, gap))
         l1.append_text(tabs)
         out.append_text(l1)
@@ -338,11 +355,12 @@ class KeyStats(Widget):
         lines: list[Text] = []
         for i in range(0, len(cells), per):
             chunk = cells[i : i + per]
-            cw = w // per
+            spare = max(0, w - sum(len(l) + len(v) + 2 for l, v in chunk))
             line = Text()
-            for label, val in chunk:
+            for k, (label, val) in enumerate(chunk):
+                extra = spare // len(chunk) + (1 if k < spare % len(chunk) else 0)
                 line.append(f" {label} ", Style(color=P.DIM))
-                line.append(val.ljust(cw - len(label) - 2), Style(color=P.TEXT))
+                line.append(val + " " * extra, Style(color=P.TEXT))
             lines.append(line)
         ranges = [("Day", s.day_low, s.day_high), ("52w", lo52, hi52)]
         if w >= 80:

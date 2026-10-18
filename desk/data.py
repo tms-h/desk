@@ -79,8 +79,8 @@ class Security:
 
     @property
     def wk52(self) -> tuple[float, float]:
-        s = self.series["1Y"]
-        return min(s), max(s)
+        allp = [p for tf in TIMEFRAMES for p in self.series[tf]]
+        return min(allp), max(allp)
 
 
 _RAW = [
@@ -135,6 +135,9 @@ def _make_series(rng: random.Random, sec: Security) -> None:
                 shape = 1.0
             vols.append(max(0.05, shape * rng.lognormvariate(0, 0.45)))
         sec.volumes[tf] = vols
+    # 6M is the back half of 1Y so the two views agree
+    sec.series["6M"] = sec.series["1Y"][-126:]
+    sec.volumes["6M"] = sec.volumes["1Y"][-126:]
     sec.spark = sec.series["1M"][::8][-22:]
 
 
@@ -236,27 +239,36 @@ TOP_STORIES = [
 
 
 def news_for(sec: Security) -> list[tuple[str, int, str, int]]:
-    if sec.ticker in NEWS:
-        return NEWS[sec.ticker]
     rng = random.Random(sec.ticker)
     short = sec.name.split(" ")[0]
-    items = rng.sample(_GENERIC, 5)
-    ages = sorted(rng.randint(3, 900) for _ in items)
-    return [(src, age, h.format(n=short), s) for (src, h, s), age in zip(items, ages)]
+    own = NEWS.get(sec.ticker, [])
+    items = rng.sample(_GENERIC, min(len(_GENERIC), max(0, 8 - len(own))))
+    start = own[-1][1] if own else 3
+    ages = sorted(rng.randint(start + 5, start + 900) for _ in items)
+    return own + [(src, age, h.format(n=short), s) for (src, h, s), age in zip(items, ages)]
 
 
 ECO = [
-    # time (AEDT), country, event, actual, forecast, prior, importance 1-3
-    ("08:30", "AU", "Westpac Consumer Conf", "92.1", "90.0", "89.4", 2),
-    ("11:30", "AU", "RBA Minutes", "", "", "", 3),
-    ("13:00", "CN", "GDP YoY Q3", "4.9%", "4.8%", "5.2%", 3),
-    ("13:00", "CN", "Industrial Prod YoY", "5.6%", "5.0%", "5.2%", 2),
-    ("17:00", "DE", "PPI MoM", "", "-0.1%", "-0.5%", 1),
-    ("23:30", "US", "Housing Starts", "", "1.31M", "1.31M", 2),
-    ("01:00", "US", "Fed's Waller speaks", "", "", "", 2),
-    ("04:00", "US", "Beige Book", "", "", "", 3),
-    ("10:30", "AU", "Unemployment Rate", "", "4.3%", "4.2%", 3),
-    ("10:50", "JP", "Trade Balance", "", "-¥210B", "-¥242B", 1),
+    # phase, time (local), country, event, actual, forecast, prior, importance 1-3
+    ("past", "08:30", "AU", "Westpac Consumer Conf", "92.1", "90.0", "89.4", 2),
+    ("past", "11:30", "AU", "RBA Meeting Minutes", "", "", "", 3),
+    ("past", "13:00", "CN", "GDP YoY Q3", "4.9%", "4.8%", "5.2%", 3),
+    ("past", "13:00", "CN", "Industrial Prod YoY", "5.6%", "5.0%", "5.2%", 2),
+    ("past", "13:00", "CN", "Retail Sales YoY", "2.9%", "3.1%", "3.4%", 2),
+    ("now", "", "", "", "", "", "", 0),
+    ("next", "17:00", "DE", "PPI MoM", "", "-0.1%", "-0.5%", 1),
+    ("next", "19:00", "EZ", "Current Account", "", "€31B", "€35B", 1),
+    ("next", "23:30", "US", "Housing Starts", "", "1.31M", "1.31M", 2),
+    ("next", "23:30", "US", "Building Permits", "", "1.33M", "1.31M", 2),
+    ("tomorrow", "", "", "", "", "", "", 0),
+    ("next", "01:00", "US", "Fed's Waller Speaks", "", "", "", 2),
+    ("next", "04:00", "US", "Fed Beige Book", "", "", "", 3),
+    ("next", "08:50", "JP", "Trade Balance", "", "-¥210B", "-¥242B", 1),
+    ("next", "10:30", "AU", "Unemployment Rate", "", "4.3%", "4.2%", 3),
+    ("next", "10:30", "AU", "Employment Change", "", "22.0K", "14.9K", 3),
+    ("next", "16:00", "GB", "CPI YoY", "", "3.9%", "3.8%", 3),
+    ("next", "22:30", "US", "Initial Jobless Claims", "", "231K", "228K", 2),
+    ("next", "00:00", "US", "Existing Home Sales", "", "4.02M", "4.00M", 1),
 ]
 
 DESCRIPTIONS = {

@@ -60,8 +60,8 @@ def _bucket(xs: list[float], m: int) -> list[float]:
     return out
 
 
-def _price_fmt(v: float, ref: float) -> str:
-    return f"{v:,.2f}" if ref < 10_000 else f"{v:,.0f}"
+def _price_fmt(v: float, ref: float, span: float = 0.0) -> str:
+    return f"{v:,.0f}" if ref >= 10_000 or span >= 50 else f"{v:,.2f}"
 
 
 def render_chart(
@@ -148,7 +148,7 @@ def render_chart(
             row.append(label[: axis_w - 1], Style(color=P.BG, bgcolor=line_col, bold=True))
         elif r in tick_rows and abs(r - last_row) > 0:
             row.append("┤ ", Style(color=P.GRID))
-            row.append(f"{_price_fmt(tick_rows[r], hi):>{axis_w - 2}}", Style(color=P.MUTED))
+            row.append(f"{_price_fmt(tick_rows[r], hi, hi - lo):>{axis_w - 2}}", Style(color=P.MUTED))
         elif r == ref_row:
             row.append("┤ ", Style(color=P.GRID))
             row.append(f"{'prev':>{axis_w - 2}}", Style(color=P.DIM))

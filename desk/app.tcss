@@ -100,4 +100,4 @@ FuncScreen {
 }
 #func-body { height: auto; }
 
-CommandPalette > Vertical { width: 70; }
+CommandPalette > Vertical { width: 70; border: round #f2a541 70%; background: #0f1217; }
