@@ -231,6 +231,14 @@ def adr_parity(home_px: float, ratio: float, usd_per_local: float) -> float:
     return home_px * ratio * usd_per_local
 
 
+DIRECT_FX = {"AUD", "EUR", "GBP", "NZD"}  # Yahoo quotes these as USD per unit (AUDUSD=X), the rest as units per USD
+
+
+def usd_per_local(ccy: str, quote: float) -> float:
+    """USD per 1 unit of ccy from Yahoo's FX quote: AUDUSD=X is already USD/AUD; JPY=X is JPY/USD -> 1/q."""
+    return quote if ccy in DIRECT_FX else 1.0 / quote
+
+
 def zscore(xs: list[float], x: float) -> float | None:
     """(x - mean) / sample sd of xs; None with fewer than 5 points or zero sd."""
     if len(xs) < 5:

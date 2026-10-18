@@ -1,0 +1,110 @@
+{
+ "module": "desk/rv/maths.py",
+ "rel_tol": 1e-09,
+ "cases": [
+  {
+   "fn": "usd_per_local",
+   "args": {
+    "ccy": "TWD",
+    "quote": 32.428001403808594
+   },
+   "expect": 0.03083754646324125
+  },
+  {
+   "fn": "usd_per_local",
+   "args": {
+    "ccy": "AUD",
+    "quote": 0.6949270367622375
+   },
+   "expect": 0.6949270367622375
+  },
+  {
+   "fn": "usd_per_local",
+   "args": {
+    "ccy": "JPY",
+    "quote": 157.98699951171875
+   },
+   "expect": 0.0063296347363431295
+  },
+  {
+   "fn": "adr_parity",
+   "args": {
+    "home_px": 2420.0,
+    "ratio": 5,
+    "usd_per_local": 0.03083754646324125
+   },
+   "expect": 373.13431220521915
+  },
+  {
+   "fn": "premium_bp",
+   "args": {
+    "price": 412.61,
+    "fair": 373.13431220521915
+   },
+   "expect": 1057.948478698729
+  },
+  {
+   "fn": "adr_parity",
+   "args": {
+    "home_px": 60.03,
+    "ratio": 2,
+    "usd_per_local": 0.69492
+   },
+   "expect": 83.4320952
+  },
+  {
+   "fn": "premium_bp",
+   "args": {
+    "price": 83.29,
+    "fair": 83.4320952
+   },
+   "expect": -17.03123955587804
+  },
+  {
+   "fn": "adr_parity",
+   "args": {
+    "home_px": 108.8,
+    "ratio": 8,
+    "usd_per_local": 0.1274274937560528
+   },
+   "expect": 110.91289056526836
+  },
+  {
+   "fn": "premium_bp",
+   "args": {
+    "price": 109.11,
+    "fair": 110.91289056526836
+   },
+   "expect": -162.55013786764638
+  },
+  {
+   "fn": "zscore",
+   "args": {
+    "xs": [
+     12.0,
+     -3.0,
+     5.5,
+     8.0,
+     1.0,
+     -7.5,
+     4.0
+    ],
+    "x": 20.0
+   },
+   "expect": 2.587535281941101
+  },
+  {
+   "fn": "zscore",
+   "args": {
+    "xs": [
+     12.0,
+     -3.0,
+     5.5,
+     8.0
+    ],
+    "x": 20.0
+   },
+   "expect": null
+  }
+ ]
+}

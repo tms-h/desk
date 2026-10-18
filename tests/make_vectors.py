@@ -61,7 +61,22 @@ def etf() -> list[dict]:
     return out
 
 
-SCREENS = {"fwd": fwd, "etf": etf}
+def adr() -> list[dict]:
+    out = []
+    for ccy, qt in (("TWD", 32.428001403808594), ("AUD", 0.6949270367622375), ("JPY", 157.98699951171875)):
+        out.append(case("usd_per_local", {"ccy": ccy, "quote": qt}, M.usd_per_local(ccy, qt)))
+    for h, ratio, ccy, fx, adr_px in ((2420.0, 5, "TWD", 32.428001403808594, 412.61), (60.03, 2, "AUD", 0.69492, 83.29),
+                                      (108.8, 8, "HKD", 7.8476, 109.11)):
+        par = M.adr_parity(h, ratio, M.usd_per_local(ccy, fx))
+        out.append(case("adr_parity", {"home_px": h, "ratio": ratio, "usd_per_local": M.usd_per_local(ccy, fx)}, par))
+        out.append(case("premium_bp", {"price": adr_px, "fair": par}, M.premium_bp(adr_px, par)))
+    xs = [12.0, -3.0, 5.5, 8.0, 1.0, -7.5, 4.0]
+    out.append(case("zscore", {"xs": xs, "x": 20.0}, M.zscore(xs, 20.0)))
+    out.append(case("zscore", {"xs": xs[:4], "x": 20.0}, M.zscore(xs[:4], 20.0)))
+    return out
+
+
+SCREENS = {"fwd": fwd, "etf": etf, "adr": adr}
 
 
 def main() -> None:
