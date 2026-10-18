@@ -242,9 +242,14 @@ fn draw_head(buf: &mut Buffer, rr: Rect, app: &App, r: &Research) {
         .s(format!(" {} ", r.func.label()), st(Some(T::BG), Some(T::ACCENT), true))
         .s(format!("  {} ", sec.ticker), st(Some(T::ACCENT), None, true))
         .s(sec.name.clone(), fg(T::MUTED));
-    if r.func == Func::Etf {
+    let market = match r.func {
+        Func::Etf => "  premium / discount to NAV",
+        Func::Adr => "  ADR vs home listing",
+        _ => "",
+    };
+    if !market.is_empty() {
         // a market screen: what it shows, not the loaded name
-        head = Ln::new().s(format!(" {} ", r.func.label()), st(Some(T::BG), Some(T::ACCENT), true)).s("  premium / discount to NAV", fg(T::MUTED));
+        head = Ln::new().s(format!(" {} ", r.func.label()), st(Some(T::BG), Some(T::ACCENT), true)).s(market, fg(T::MUTED));
     }
     let c = chips(app, r, w.saturating_sub(head.width() + 6));
     // rv screens' heads run to the panel edge (desk/rv/common.py paint_chips_only)

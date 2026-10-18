@@ -240,6 +240,7 @@ pub fn hints(func: Func) -> Vec<(&'static str, &'static str)> {
         Func::Fwd => vec![("[ ]", "expiry"), ("↑↓ j k", "scroll"), ("home", "ATM"), ("tab", "OMON"), ("a-z", "command"), ("esc", "back")],
         Func::Ovdv => vec![("↑↓ j k", "expiry"), ("m", "delta/moneyness"), ("tab", "SKEW"), ("a-z", "command"), ("esc", "back")],
         Func::Osa => vec![("e", "edit position"), ("t", "horizon"), ("⏎", "apply"), ("a-z", "command"), ("esc", "back")],
+        Func::Adr => vec![("↑↓ j k", "pair"), ("a-z", "command"), ("esc", "back")],
         Func::Etf => vec![("↑↓ j k", "fund"), ("a-z", "command"), ("esc", "back")],
         Func::Em => vec![("↑↓ j k", "calendar"), ("⏎", "open name"), ("tab", "EE"), ("a-z", "command"), ("esc", "back")],
         _ => vec![],
@@ -253,6 +254,7 @@ pub fn chips(app: &App, r: &Research) -> Vec<Ln> {
         Func::Osa => osa_chips(app, r),
         Func::Em => em_chips(app, r),
         Func::Etf => etf_chips(app, r),
+        Func::Adr => adr_chips(app, r),
         _ => vec![],
     }
 }
@@ -269,6 +271,7 @@ pub fn draw(buf: &mut Buffer, a: Rect, app: &App, r: &Research) {
         Func::Osa => osa_body(app, r, w, h),
         Func::Em => em_body(app, r, w, h),
         Func::Etf => etf_body(app, r, w, h),
+        Func::Adr => adr_body(app, r, w, h),
         _ => vec![],
     };
     draw_lines(buf, a, &lines);
@@ -1608,5 +1611,222 @@ fn etf_detail(app: &App, r: &Research, snap: &HashMap<String, EtfRow>, w: usize,
         let rs: Vec<f64> = priced.iter().map(|p| p.1).collect();
         out.push(Ln::new().s(" iNAV~ ", fg(T::DIM)).s(px(M::inav_proxy(nav, &ws, &rs)), st(Some(T::ACCENT), None, true)));
     }
+    out
+}
+
+// ---------------------------------------------------------------- ADR (rv/adr.py)
+
+use crate::rvdata::AdrRow;
+
+fn adr_rows<'a>(app: &'a App, r: &Research) -> (Option<&'a Vec<AdrRow>>, String) {
+    match r.fund(&app.opt) {
+        (Some(crate::fund::Blob::Adr(v)), n) => (Some(v), n),
+        (_, n) => (None, n),
+    }
+}
+
+fn sigma(z: f64) -> String {
+    format!("{z:+.1}σ").replace('-', "−")
+}
+
+fn adr_chips(app: &App, r: &Research) -> Vec<Ln> {
+    let mut items = vec![];
+    if let (Some(rows), _) = adr_rows(app, r) {
+        let zs: Vec<(f64, &str)> = rows.iter().filter_map(|x| x.z.map(|z| (z, x.adr.as_str()))).collect();
+        let hi = zs.iter().max_by(|a, b| a.partial_cmp(b).unwrap());
+        let lo = zs.iter().min_by(|a, b| a.partial_cmp(b).unwrap());
+        if let (Some(hi), Some(lo)) = (hi, lo) {
+            items.push(chip("richest", &format!("{} {}", hi.1, sigma(hi.0)), RICH));
+            items.push(chip("cheapest", &format!("{} {}", lo.1, sigma(lo.0)), CHEAP));
+        }
+    }
+    let tag = quotes_tag(app);
+    if !tag.is_empty() {
+        items.push(chip("ADR", &tag, T::ACCENT));
+    }
+    items.push(chip("", "daily closes, async", T::DIM));
+    items
+}
+
+fn adr_body(app: &App, r: &Research, w: usize, h: usize) -> Vec<Ln> {
+    let (rows, note) = adr_rows(app, r);
+    let Some(rows) = rows else {
+        return vec![Ln::new(), dim(if !note.is_empty() && note != "loading…" { "no data" } else { "loading ADRs and home listings…" })];
+    };
+    let chart_h = (h as i64 - rows.len() as i64 - 2).max(0) as usize;
+    let cur = r.adr_cur.min(rows.len().saturating_sub(1));
+    let mut out = adr_table(app, rows, cur, w, h - if chart_h >= 6 { chart_h + 1 } else { 0 });
+    if chart_h >= 6 && !rows.is_empty() {
+        out.push(Ln::new().s("─".repeat(w), fg(GUIDE)));
+        out.extend(adr_chart(&rows[cur], w, chart_h));
+    }
+    out
+}
+
+/// Where today's premium sits in its 1y range: a dim rail, the 60d average tick, today as a dot.
+fn range_bar(hist: &[f64], mean: Option<f64>, w: usize) -> Ln {
+    if hist.len() < 10 || w == 0 {
+        return Ln::new().s(" ".repeat(w), Style::new());
+    }
+    let lo = hist.iter().copied().fold(f64::INFINITY, f64::min);
+    let hi = hist.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let pos = |v: f64| if hi > lo { (((v - lo) / (hi - lo) * (w - 1) as f64).round_ties_even() as i64).clamp(0, w as i64 - 1) as usize } else { w / 2 };
+    let mut cells: Vec<(&str, Style)> = vec![("─", fg(T::GRID)); w];
+    if let Some(m) = mean {
+        cells[pos(m)] = ("┼", fg(T::MUTED));
+    }
+    let p = pos(*hist.last().unwrap());
+    let x = if w > 1 { p as f64 / (w - 1) as f64 } else { 0.5 };
+    cells[p] = ("●", st(Some(if x > 0.8 { RICH } else if x < 0.2 { CHEAP } else { T::ACCENT }), None, true));
+    let mut t = Ln::new();
+    for (g, s) in cells {
+        t.push(g, s);
+    }
+    t
+}
+
+fn ratio_txt(r: f64) -> String {
+    if r.fract() == 0.0 { format!("{r:.0}") } else { format!("{r}") }
+}
+
+fn adr_table(app: &App, rows: &[AdrRow], cur: usize, w: usize, h: usize) -> Vec<Ln> {
+    let (wide, narrow) = (w >= 150, w < 110);
+    let num = 9;
+    let home_w = if narrow { 0 } else { 13 };
+    let avg_w = if narrow { 0 } else { 8 };
+    let spark_w = if wide { 26 } else { 0 };
+    let fixed = 2 + 6 + home_w + 4 + 2 * num + 9 + avg_w + 6 + spark_w + 12;
+    let z_half = ((w as i64 - fixed as i64).div_euclid(2)).clamp(4, 12) as usize;
+    let mut hdr = Ln::new()
+        .s(format!("  {}{}{} ", lj("ADR", 6), lj(if home_w > 0 { "HOME" } else { "" }, home_w), rj("×", 3)), fg(T::DIM))
+        .s(rj("ADR $", num) + &rj("PARITY $", num), fg(T::DIM))
+        .s(rj("PREM bp", 9) + &rj(if avg_w > 0 { "60d avg" } else { "" }, avg_w) + "  ", fg(T::DIM))
+        .s(lj("CHEAP", z_half) + " " + &rj("RICH", z_half) + "      ", fg(T::DIM));
+    if spark_w > 0 {
+        hdr.push(format!("  {}", center("1y low · avg · high", spark_w)), fg(T::DIM));
+    }
+    hdr.push("  home", fg(T::DIM));
+    let mut out = vec![hdr];
+    let now = Utc::now();
+    let us_t = if crate::rvdata::is_open("SPY", now) { now } else { crate::rvdata::last_close("SPY", now) };
+    for (i, r) in rows.iter().enumerate() {
+        let sel = i == cur;
+        let bg = sel.then_some(T::SELECT_BG);
+        let mut t = Ln::new()
+            .s(if sel { "▸ " } else { "  " }, st(Some(T::ACCENT), bg, false))
+            .s(lj(&r.adr, 6), st(Some(if sel { T::ACCENT } else { T::TEXT }), bg, true));
+        if home_w > 0 {
+            t.push(lj(&r.home, home_w), st(Some(T::MUTED), bg, false));
+        }
+        t.push(rj(&ratio_txt(r.ratio), 3) + " ", st(Some(T::DIM), bg, false));
+        let Some(prem) = r.prem else {
+            t.push(rj("no data", num), st(Some(T::DIM), bg, false));
+            out.push(t);
+            continue;
+        };
+        t.push(rj(&px(r.adr_px), num), st(Some(T::TEXT), bg, false));
+        t.push(rj(&px(r.parity), num), st(Some(T::MUTED), bg, false));
+        let col = match r.z {
+            Some(z) if z.abs() >= 1.0 => if z > 0.0 { RICH } else { CHEAP },
+            _ => T::TEXT,
+        };
+        t.push(rj(&signed(Some(prem), 0), 9), st(Some(col), bg, true));
+        let m: String = rj(&signed(r.mean, 0), avg_w).chars().take(avg_w).collect();
+        t.push(m + "  ", st(Some(T::DIM), bg, false));
+        match r.z {
+            None => t.push(" ".repeat(2 * z_half + 1), st(None, bg, false)),
+            Some(z) => {
+                t.append(dbar(z, 3.0, z_half, RICH, CHEAP, true));
+                t.push(rj(&sigma(z), 6), st(Some(col), bg, false));
+            }
+        }
+        if spark_w > 0 {
+            t.push("  ", Style::new());
+            t.append(range_bar(&r.hist, r.mean, spark_w));
+        }
+        t.push("  ", Style::new());
+        if app.demo {
+            t.push("demo", fg(T::DIM));
+        } else if crate::rvdata::is_open(&r.home, now) {
+            t.push("open", fg(T::ACCENT));
+        } else {
+            let gap = (us_t - crate::rvdata::last_close(&r.home, now)).num_seconds() as f64 / 3600.0;
+            let stale = matches!((r.home_date, r.adr_date), (Some(h), Some(a)) if h < a);
+            let lab = if gap < 1.0 { "closed".to_string() } else if narrow { format!("{gap:.0}h old") } else { format!("closed {gap:.0}h") };
+            t.push(lab, fg(if stale { T::ACCENT } else { T::DIM }));
+        }
+        out.push(t);
+    }
+    let h = h.max(1);
+    if out.len() > h && h > 1 {
+        // keep the cursor in view, header pinned (Python only cuts the bottom off)
+        let top = (cur as i64 + 1 - (h as i64 - 1) / 2).clamp(1, (out.len() - h + 1) as i64) as usize;
+        let hdr = out[0].clone();
+        out = std::iter::once(hdr).chain(out.into_iter().skip(top).take(h - 1)).collect();
+    }
+    out.truncate(h);
+    out
+}
+
+/// Premium history (bp) as columns around its mean: above = ADR richer than usual.
+fn adr_chart(r: &AdrRow, w: usize, h: usize) -> Vec<Ln> {
+    let title = Ln::new()
+        .s(format!(" {} ", r.adr), st(Some(T::BG), Some(T::ACCENT), true))
+        .s(format!("  vs {} ×{} in {} · premium bp around its average", r.home, ratio_txt(r.ratio), r.ccy), fg(T::MUTED));
+    if r.hist.len() < 10 {
+        return vec![title, dim("not enough history")];
+    }
+    let lab_w = 7;
+    let pw = w.saturating_sub(lab_w + 1);
+    let vals = &r.hist[r.hist.len().saturating_sub(pw)..];
+    let mean = vals.iter().sum::<f64>() / vals.len() as f64;
+    let lo = vals.iter().copied().fold(f64::INFINITY, f64::min);
+    let hi = vals.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let span = (hi - mean).max(mean - lo).max(1.0);
+    let ph = h - 2;
+    let mid = ph / 2;
+    let mut out = vec![title];
+    let rich = lerp(RICH, T::PANEL, 0.35);
+    let cheap = lerp(CHEAP, T::PANEL, 0.35);
+    for row in 0..ph {
+        let lab = if row == 0 {
+            format!("{:+.0}", mean + span)
+        } else if row == mid {
+            format!("{mean:+.0}")
+        } else if row == ph - 1 {
+            format!("{:+.0}", mean - span)
+        } else {
+            String::new()
+        };
+        let mut t = Ln::new().s(rj(&lab.replace('-', "−"), lab_w - 1) + " ", fg(if row == mid { T::ACCENT } else { T::DIM }));
+        for (c, v) in vals.iter().enumerate() {
+            let dv = (v - mean) / span * (ph as f64 / 2.0);
+            let last = c == vals.len() - 1;
+            let fill = if dv >= 0.0 {
+                if row <= mid { dv - (mid - row) as f64 + 0.5 } else { 0.0 }
+            } else if row >= mid {
+                -dv - (row - mid) as f64 + 0.5
+            } else {
+                0.0
+            };
+            let col = if last { T::ACCENT } else if dv >= 0.0 { rich } else { cheap };
+            if fill >= 1.0 {
+                t.push("█", fg(col));
+            } else if fill > 0.0 {
+                t.push(if dv >= 0.0 { "▄" } else { "▀" }, fg(col));
+            } else if row == mid {
+                t.push("─", fg(GUIDE));
+            } else {
+                t.push(" ", Style::new());
+            }
+        }
+        out.push(t);
+    }
+    let mut foot = Ln::new().s(" ".repeat(lab_w), Style::new());
+    if !r.dates.is_empty() {
+        let first = r.dates[r.dates.len() - vals.len()];
+        foot.push(lj(&first.to_string(), pw.saturating_sub(10)) + &r.dates[r.dates.len() - 1].to_string(), fg(T::DIM));
+    }
+    out.push(foot);
     out
 }

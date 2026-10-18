@@ -407,3 +407,159 @@ pub fn demo_holdings(s: &str) -> Holdings {
     mv.insert(s.to_string(), f);
     Holdings { holdings: hs, moves: mv }
 }
+
+// ---------------------------------------------------------------- ADR (rv/adr.py)
+
+/// (ADR, home listing, home shares per ADR, home currency)
+pub const ADR_PAIRS: [(&str, &str, f64, &str); 19] = [
+    ("TSM", "2330.TW", 5.0, "TWD"),
+    ("BABA", "9988.HK", 8.0, "HKD"),
+    ("JD", "9618.HK", 2.0, "HKD"),
+    ("HSBC", "0005.HK", 5.0, "HKD"),
+    ("SONY", "6758.T", 1.0, "JPY"),
+    ("TM", "7203.T", 10.0, "JPY"),
+    ("MUFG", "8306.T", 1.0, "JPY"),
+    ("INFY", "INFY.NS", 1.0, "INR"),
+    ("HDB", "HDFCBANK.NS", 3.0, "INR"),
+    ("IBN", "ICICIBANK.NS", 2.0, "INR"),
+    ("BHP", "BHP.AX", 2.0, "AUD"),
+    ("ASML", "ASML.AS", 1.0, "EUR"),
+    ("SAP", "SAP.DE", 1.0, "EUR"),
+    ("NVO", "NOVO-B.CO", 1.0, "DKK"),
+    ("SHEL", "SHEL.L", 2.0, "GBP"),
+    ("BP", "BP.L", 6.0, "GBP"),
+    ("RIO", "RIO.L", 1.0, "GBP"),
+    ("UL", "ULVR.L", 1.0, "GBP"),
+    ("AZN", "AZN.L", 1.0, "GBP"),
+];
+
+pub fn fx_symbol(ccy: &str) -> String {
+    if M::DIRECT_FX.contains(&ccy) { format!("{ccy}USD=X") } else { format!("{ccy}=X") }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct AdrRow {
+    pub adr: String,
+    pub home: String,
+    pub ratio: f64,
+    pub ccy: String,
+    /// Daily premium (bp): ADR close vs the home close and FX on or before that date.
+    pub hist: Vec<f64>,
+    pub dates: Vec<NaiveDate>,
+    pub adr_px: f64,
+    pub adr_date: Option<NaiveDate>,
+    pub home_date: Option<NaiveDate>,
+    pub parity: f64,
+    /// None when a leg has no closes.
+    pub prem: Option<f64>,
+    pub mean: Option<f64>,
+    pub z: Option<f64>,
+}
+
+type Closes = std::collections::HashMap<String, Vec<(NaiveDate, f64)>>;
+
+/// Last close on or before d.
+fn asof(series: &[(NaiveDate, f64)], d: NaiveDate) -> Option<f64> {
+    let i = series.partition_point(|x| x.0 <= d);
+    (i > 0).then(|| series[i - 1].1)
+}
+
+pub fn adr_build(closes: &Closes) -> Vec<AdrRow> {
+    let none = vec![];
+    ADR_PAIRS
+        .iter()
+        .map(|&(adr, home, ratio, ccy)| {
+            let a = closes.get(adr).unwrap_or(&none);
+            let fx = closes.get(&fx_symbol(ccy)).unwrap_or(&none);
+            let mut hm = closes.get(home).unwrap_or(&none).clone();
+            if home.ends_with(".L") {
+                hm.iter_mut().for_each(|x| x.1 /= 100.0); // LSE quotes in pence
+            }
+            let mut r = AdrRow { adr: adr.into(), home: home.into(), ratio, ccy: ccy.into(), ..Default::default() };
+            for &(d, px) in a {
+                if let (Some(h), Some(f)) = (asof(&hm, d), asof(fx, d))
+                    && h != 0.0
+                    && f != 0.0
+                {
+                    r.hist.push(M::premium_bp(px, M::adr_parity(h, ratio, M::usd_per_local(ccy, f))));
+                    r.dates.push(d);
+                }
+            }
+            if let (Some(al), Some(hl), Some(fl)) = (a.last(), hm.last(), fx.last()) {
+                r.adr_px = al.1;
+                r.adr_date = Some(al.0);
+                r.home_date = Some(hl.0);
+                r.parity = M::adr_parity(hl.1, ratio, M::usd_per_local(ccy, fl.1));
+                let p = M::premium_bp(al.1, r.parity);
+                r.prem = Some(p);
+                let n = r.hist.len();
+                let base = &r.hist[n.saturating_sub(61)..n.saturating_sub(1)];
+                r.mean = (!base.is_empty()).then(|| base.iter().sum::<f64>() / base.len() as f64);
+                r.z = M::zscore(base, p);
+            }
+            r
+        })
+        .collect()
+}
+
+pub async fn adr(y: &Yahoo) -> Result<Vec<AdrRow>, String> {
+    use futures_util::StreamExt;
+    let mut syms: Vec<String> = ADR_PAIRS.iter().flat_map(|p| [p.0.to_string(), p.1.to_string(), fx_symbol(p.3)]).collect();
+    syms.sort();
+    syms.dedup();
+    let closes: Closes = futures_util::stream::iter(syms)
+        .map(|s| async move {
+            let v = match y.chart(&s, "1y", "1d").await {
+                Ok(v) => v,
+                Err(_) => y.chart(&s, "1y", "1d").await.unwrap_or_default(), // one retry
+            };
+            let (d, c) = unadjusted_closes(&v);
+            (s, d.into_iter().zip(c).collect::<Vec<_>>())
+        })
+        .buffer_unordered(6)
+        .collect()
+        .await;
+    if closes.values().all(|v| v.is_empty()) {
+        return Err("no data".into());
+    }
+    Ok(adr_build(&closes))
+}
+
+pub fn demo_adr(today: NaiveDate) -> Vec<AdrRow> {
+    let start = today - Duration::days(260);
+    let days: Vec<NaiveDate> = (0..260).map(|i| start + Duration::days(i)).filter(|d| d.weekday().num_days_from_monday() < 5).collect();
+    let mut closes = Closes::new();
+    for &(adr, home, ratio, ccy) in &ADR_PAIRS {
+        let mut rnd = crate::demo::Rng::new(seed(adr));
+        let fxq = match ccy {
+            "TWD" => 32.4,
+            "HKD" => 7.85,
+            "JPY" => 158.0,
+            "INR" => 84.0,
+            "AUD" => 0.69,
+            "EUR" => 1.12,
+            "DKK" => 6.6,
+            _ => 1.33,
+        };
+        let lvl = match adr {
+            "TSM" => 900.0,
+            "HDB" => 400.0,
+            "IBN" => 200.0,
+            "INFY" => 100.0,
+            _ => 0.0,
+        };
+        let (mut h, mut prem) = (100.0f64, lvl);
+        let (mut hs, mut ad, mut fx) = (vec![], vec![], vec![]);
+        for &d in &days {
+            h *= rnd.gauss(0.0, 0.015).exp();
+            prem = 0.95 * prem + 0.05 * lvl + rnd.gauss(0.0, 25.0);
+            hs.push((d, h * if home.ends_with(".L") { 100.0 } else { 1.0 }));
+            ad.push((d, h * ratio * M::usd_per_local(ccy, fxq) * (1.0 + prem / 1e4)));
+            fx.push((d, fxq));
+        }
+        closes.insert(adr.into(), ad);
+        closes.insert(home.into(), hs);
+        closes.insert(fx_symbol(ccy), fx);
+    }
+    adr_build(&closes)
+}

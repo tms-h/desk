@@ -27,9 +27,10 @@ pub enum Func {
     Osa,
     Em,
     Etf,
+    Adr,
 }
 impl Func {
-    pub const ALL: [Func; 12] = [
+    pub const ALL: [Func; 13] = [
         Func::Omon,
         Func::Skew,
         Func::Hivg,
@@ -42,6 +43,7 @@ impl Func {
         Func::Osa,
         Func::Em,
         Func::Etf,
+        Func::Adr,
     ];
     pub fn label(self) -> &'static str {
         match self {
@@ -57,6 +59,7 @@ impl Func {
             Func::Osa => "OSA",
             Func::Em => "EM",
             Func::Etf => "ETF",
+            Func::Adr => "ADR",
         }
     }
     pub fn parse(s: &str) -> Option<Func> {
@@ -67,7 +70,7 @@ impl Func {
     }
     /// Phase 4 relative-value screens (drawn by ui_rv).
     pub fn is_rv(self) -> bool {
-        matches!(self, Func::Fwd | Func::Ovdv | Func::Osa | Func::Em | Func::Etf)
+        matches!(self, Func::Fwd | Func::Ovdv | Func::Osa | Func::Em | Func::Etf | Func::Adr)
     }
     /// What tab switches to.
     pub fn swap(self) -> Func {
@@ -84,6 +87,7 @@ impl Func {
             Func::Osa => Func::Omon,
             Func::Em => Func::Ee,
             Func::Etf => Func::Etf,
+            Func::Adr => Func::Adr,
         }
     }
 }
@@ -157,6 +161,7 @@ pub struct Research {
     pub em_cal: usize,
     /// ETF: the selected fund (Yahoo symbol); the loaded security when it is not an index.
     pub etf_sel: String,
+    pub adr_cur: usize,
     pub is_index: bool,
 }
 
@@ -194,6 +199,9 @@ impl Research {
     pub fn fund_key(&self) -> String {
         if self.func == Func::Etf {
             return format!("ETF:{}", self.etf_all().join(","));
+        }
+        if self.func == Func::Adr {
+            return "ADR".into(); // one board for every security
         }
         let v = if self.func == Func::Fa { if self.fa_quarterly { ":Q" } else { ":A" } } else { "" };
         format!("{}:{}{}", self.func.label(), self.ysym, v)
@@ -265,6 +273,8 @@ impl App {
                 let s = &self.all[i];
                 let sym = if s.yahoo.is_empty() { s.ticker.clone() } else { s.yahoo.clone() };
                 let symbol = if sym == "^GSPC" { "^SPX".into() } else { sym.clone() };
+                let up = sym.to_uppercase();
+                let adr_cur = crate::rvdata::ADR_PAIRS.iter().position(|p| p.0 == up || p.1 == up).unwrap_or(0);
                 self.research = Some(Research {
                     func,
                     sec: i,
@@ -294,6 +304,7 @@ impl App {
                     osa_h: 0,
                     em_cal: 0,
                     etf_sel: String::new(),
+                    adr_cur,
                     is_index: s.kind == crate::model::Kind::Index,
                 });
             }
@@ -335,7 +346,8 @@ impl App {
         }
         let Some(r) = self.research.as_ref() else { return };
         let key = r.fund_key();
-        if self.opt.fund.get(&key).is_some_and(|s| s.blob.is_some() && s.at.elapsed() < FUND_TTL) {
+        let ttl = if r.func == Func::Adr { Duration::from_secs(900) } else { FUND_TTL };
+        if self.opt.fund.get(&key).is_some_and(|s| s.blob.is_some() && s.at.elapsed() < ttl) {
             return;
         }
         if self.demo {
@@ -348,6 +360,7 @@ impl App {
                 Func::Fa => Blob::Fa(F::demo_fa(&s.ticker, r.fa_quarterly, today)),
                 Func::Ee => Blob::Ee(F::demo_ee(&s.ticker, today)),
                 Func::Anr => Blob::Anr(F::demo_anr(&s.ticker, s.last, today)),
+                Func::Adr => Blob::Adr(crate::rvdata::demo_adr(today)),
                 Func::Em => Blob::Em(crate::rvdata::demo_em(&s.ticker, if s.last != 0.0 { s.last } else { 100.0 }, today)),
                 _ => return,
             };
@@ -644,8 +657,8 @@ impl App {
     }
 
     fn research_tick_one(&mut self, now: Instant) {
-        if self.research.as_ref().is_some_and(|r| r.func == Func::Etf) {
-            return self.etf_load(); // refetches only what is older than its TTL
+        if self.research.as_ref().is_some_and(|r| matches!(r.func, Func::Etf | Func::Adr)) {
+            return self.fund_load(); // refetches only what is older than its TTL
         }
         let Some(r) = self.research.as_mut() else { return };
         if now < r.next_refresh {
@@ -763,6 +776,14 @@ impl App {
             }
             KeyCode::Char('m') if func == Func::Ovdv && !ctrl => r.ovdv_delta = !r.ovdv_delta,
             KeyCode::Char('t') if func == Func::Osa && !ctrl => r.osa_h = (r.osa_h + 1) % 3,
+            KeyCode::Up | KeyCode::Char('k') if func == Func::Adr && !ctrl => {
+                let r = self.research.as_mut().unwrap();
+                r.adr_cur = r.adr_cur.saturating_sub(1);
+            }
+            KeyCode::Down | KeyCode::Char('j') if func == Func::Adr && !ctrl => {
+                let r = self.research.as_mut().unwrap();
+                r.adr_cur = (r.adr_cur + 1).min(crate::rvdata::ADR_PAIRS.len() - 1);
+            }
             KeyCode::Up | KeyCode::Char('k') if func == Func::Etf && !ctrl => self.etf_move(-1),
             KeyCode::Down | KeyCode::Char('j') if func == Func::Etf && !ctrl => self.etf_move(1),
             KeyCode::Up | KeyCode::Char('k') if func == Func::Em && !ctrl => r.em_cal = r.em_cal.saturating_sub(1),

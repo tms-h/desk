@@ -501,7 +501,7 @@ pub fn body(app: &App, r: &Research, w: usize, h: usize) -> (Vec<Ln>, Option<usi
         }
         Blob::Ee(e) => (ee(e, w, h), None, None),
         Blob::Anr(a) => (anr(a, sec.last, w, h), None, None),
-        Blob::Em(_) | Blob::EtfSnap(_) | Blob::EtfHold(_) => (vec![], None, None), // drawn by ui_rv
+        Blob::Em(_) | Blob::EtfSnap(_) | Blob::EtfHold(_) | Blob::Adr(_) => (vec![], None, None), // drawn by ui_rv
     }
 }
 
