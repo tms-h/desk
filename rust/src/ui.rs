@@ -1007,6 +1007,9 @@ fn hints_for(app: &App) -> (&'static str, Vec<(&'static str, &'static str)>) {
     if let Some(r) = &app.research
         && app.focus != Focus::Cmd
     {
+        if r.func == crate::research::Func::Osa && r.osa_edit {
+            return ("EDIT", vec![("⏎", "apply"), ("esc", "stop editing"), ("^U", "clear")]);
+        }
         let mut h = crate::ui_opt::hints(r.func);
         h.extend(tail);
         return (r.func.label(), h);

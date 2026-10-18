@@ -251,6 +251,12 @@ impl App {
     /// Keys while the Launchpad is up and the command line is not focused. True when handled.
     pub fn lp_key(&mut self, k: KeyEvent) -> bool {
         let Some(lp) = self.lp.as_mut() else { return false };
+        let active = lp.active;
+        if lp.panels.get(active).and_then(|p| p.view.as_ref()).is_some_and(|v| v.osa_edit) {
+            // typing a position in an OSA tile: every key goes to it (esc ends the edit, not LP)
+            self.with_panel(active, |app| app.research_key(k));
+            return true;
+        }
         let ctrl = k.modifiers.contains(KeyModifiers::CONTROL);
         let dir = match k.code {
             KeyCode::Left if ctrl => Some(Dir::Left),
@@ -275,7 +281,6 @@ impl App {
             KeyCode::Char('?') => return false,
             _ => {}
         }
-        let active = lp.active;
         if lp.panels[active].view.is_some() {
             self.with_panel(active, |app| app.research_key(k));
             // tab may have swapped the function: keep the spec in step

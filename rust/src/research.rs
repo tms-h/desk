@@ -23,9 +23,12 @@ pub enum Func {
     Ee,
     Anr,
     Fwd,
+    Ovdv,
+    Osa,
 }
 impl Func {
-    pub const ALL: [Func; 8] = [Func::Omon, Func::Skew, Func::Hivg, Func::Des, Func::Fa, Func::Ee, Func::Anr, Func::Fwd];
+    pub const ALL: [Func; 10] =
+        [Func::Omon, Func::Skew, Func::Hivg, Func::Des, Func::Fa, Func::Ee, Func::Anr, Func::Fwd, Func::Ovdv, Func::Osa];
     pub fn label(self) -> &'static str {
         match self {
             Func::Omon => "OMON",
@@ -36,17 +39,19 @@ impl Func {
             Func::Ee => "EE",
             Func::Anr => "ANR",
             Func::Fwd => "FWD",
+            Func::Ovdv => "OVDV",
+            Func::Osa => "OSA",
         }
     }
     pub fn parse(s: &str) -> Option<Func> {
         Func::ALL.into_iter().find(|f| f.label() == s)
     }
     pub fn is_options(self) -> bool {
-        matches!(self, Func::Omon | Func::Skew | Func::Fwd)
+        matches!(self, Func::Omon | Func::Skew | Func::Fwd | Func::Ovdv | Func::Osa)
     }
     /// Phase 4 relative-value screens (drawn by ui_rv).
     pub fn is_rv(self) -> bool {
-        matches!(self, Func::Fwd)
+        matches!(self, Func::Fwd | Func::Ovdv | Func::Osa)
     }
     /// What tab switches to.
     pub fn swap(self) -> Func {
@@ -59,6 +64,8 @@ impl Func {
             Func::Ee => Func::Anr,
             Func::Anr => Func::Ee,
             Func::Fwd => Func::Omon,
+            Func::Ovdv => Func::Skew,
+            Func::Osa => Func::Omon,
         }
     }
 }
@@ -87,6 +94,8 @@ pub struct OptStore {
     /// HIVG/DES/FA/EE/ANR data by fund_key.
     pub fund: HashMap<String, FundSlot>,
     fund_inflight: HashSet<String>,
+    /// EM: first expiry after the next earnings print, by options symbol (OVDV marks it ᴱ).
+    pub em_post: HashMap<String, NaiveDate>,
 }
 
 /// Bid/ask cells that changed on the last refresh: (strike bits, call, bid) -> (when, direction).
@@ -118,6 +127,14 @@ pub struct Research {
     /// FWD strike-table scroll; None = centred on spot (fwd_auto, as last drawn).
     pub fwd_top: Option<usize>,
     pub fwd_auto: std::cell::Cell<usize>,
+    /// OVDV: selected expiry row, delta (true) or moneyness axis.
+    pub ovdv_row: usize,
+    pub ovdv_delta: bool,
+    /// OSA: the applied position, the input line, whether it is being edited, horizon index.
+    pub osa_text: Option<String>,
+    pub osa_input: String,
+    pub osa_edit: bool,
+    pub osa_h: usize,
 }
 
 pub fn today_et(now: DateTime<Utc>) -> NaiveDate {
@@ -231,6 +248,12 @@ impl App {
                     next_refresh: Instant::now() + REFRESH,
                     fwd_top: None,
                     fwd_auto: std::cell::Cell::new(0),
+                    ovdv_row: 0,
+                    ovdv_delta: true,
+                    osa_text: None,
+                    osa_input: String::new(),
+                    osa_edit: false,
+                    osa_h: 0,
                 });
             }
         }
@@ -246,6 +269,7 @@ impl App {
             return;
         }
         if r.opt_started {
+            self.rv_want();
             return;
         }
         r.opt_started = true;
@@ -329,9 +353,29 @@ impl App {
         }
     }
 
+    /// Today for options maths: New York's date live, the local one in demo (demo expiries are local).
+    pub fn opt_today(&self) -> NaiveDate {
+        if self.demo { chrono::Local::now().date_naive() } else { today_et(Utc::now()) }
+    }
+
+    /// Chains a phase 4 screen needs beyond the selected expiry (OVDV's rows, OSA's legs).
+    pub fn rv_want(&mut self) {
+        let Some(r) = self.research.as_ref() else { return };
+        if r.expiries.is_empty() {
+            return;
+        }
+        let want: Vec<usize> = match r.func {
+            Func::Ovdv => crate::ui_rv::ovdv_picks(r, self.opt_today()),
+            Func::Osa => crate::ui_rv::osa_expiries(self, r),
+            _ => vec![],
+        };
+        for i in want {
+            self.want_chain(i);
+        }
+    }
+
     fn got_expiries(&mut self, ex: Vec<NaiveDate>, err: &str) {
-        let now = Utc::now();
-        let today = if self.demo { chrono::Local::now().date_naive() } else { today_et(now) };
+        let today = self.opt_today();
         let Some(r) = self.research.as_mut() else { return };
         if ex.is_empty() {
             r.exp_note = if err.is_empty() { "no listed options".into() } else { "no data".into() };
@@ -361,9 +405,13 @@ impl App {
             if !todo.is_empty()
                 && let Some(l) = &self.live
             {
+                for d in &todo {
+                    self.opt.inflight.insert((sym.clone(), Some(*d)));
+                }
                 let _ = l.tx.send(Req::Term(sym, todo, spot));
             }
         }
+        self.rv_want();
     }
 
     pub fn want_chain(&mut self, i: usize) {
@@ -507,9 +555,27 @@ impl App {
 
     /// Keys while a research screen is up and the command line is not focused. True when handled.
     pub fn research_key(&mut self, k: KeyEvent) -> bool {
+        let today = self.opt_today();
         let Some(r) = self.research.as_mut() else { return false };
         let ctrl = k.modifiers.contains(KeyModifiers::CONTROL);
         let func = r.func;
+        if func == Func::Osa && r.osa_edit {
+            match k.code {
+                KeyCode::Esc => r.osa_edit = false,
+                KeyCode::Enter => {
+                    r.osa_text = Some(r.osa_input.trim().to_uppercase());
+                    r.osa_edit = false;
+                    self.rv_want();
+                }
+                KeyCode::Backspace => {
+                    r.osa_input.pop();
+                }
+                KeyCode::Char('u') if ctrl => r.osa_input.clear(),
+                KeyCode::Char(c) if !ctrl => r.osa_input.push(c),
+                _ => {}
+            }
+            return true;
+        }
         let omon = func == Func::Omon;
         let skew = func == Func::Skew;
         let data = !func.is_options();
@@ -542,6 +608,21 @@ impl App {
             KeyCode::PageUp if fwd => fwd_move(r, -10),
             KeyCode::PageDown if fwd => fwd_move(r, 10),
             KeyCode::Home if fwd => r.fwd_top = None,
+            KeyCode::Up | KeyCode::Char('k') if func == Func::Ovdv && !ctrl => r.ovdv_row = r.ovdv_row.saturating_sub(1),
+            KeyCode::Down | KeyCode::Char('j') if func == Func::Ovdv && !ctrl => {
+                let n = crate::ui_rv::ovdv_picks(r, today).len();
+                r.ovdv_row = (r.ovdv_row + 1).min(n.saturating_sub(1));
+            }
+            KeyCode::Char('m') if func == Func::Ovdv && !ctrl => r.ovdv_delta = !r.ovdv_delta,
+            KeyCode::Char('t') if func == Func::Osa && !ctrl => r.osa_h = (r.osa_h + 1) % 3,
+            KeyCode::Char('e') if func == Func::Osa && !ctrl => {
+                if r.osa_input.is_empty() {
+                    let today = self.opt_today();
+                    let t = crate::ui_rv::osa_text(&self.opt, self.research.as_ref().unwrap(), today);
+                    self.research.as_mut().unwrap().osa_input = t;
+                }
+                self.research.as_mut().unwrap().osa_edit = true;
+            }
             KeyCode::Char('m') if skew && !ctrl => r.moneyness = !r.moneyness,
             KeyCode::Char('c') if skew && !ctrl => self.toggle_compare(),
             KeyCode::Up | KeyCode::Char('k') if func == Func::Fa && !ctrl => r.fa_sel = r.fa_sel.saturating_sub(1),

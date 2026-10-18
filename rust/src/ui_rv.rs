@@ -238,6 +238,8 @@ pub fn strip(r: &Research, w: usize) -> Ln {
 pub fn hints(func: Func) -> Vec<(&'static str, &'static str)> {
     match func {
         Func::Fwd => vec![("[ ]", "expiry"), ("↑↓ j k", "scroll"), ("home", "ATM"), ("tab", "OMON"), ("a-z", "command"), ("esc", "back")],
+        Func::Ovdv => vec![("↑↓ j k", "expiry"), ("m", "delta/moneyness"), ("tab", "SKEW"), ("a-z", "command"), ("esc", "back")],
+        Func::Osa => vec![("e", "edit position"), ("t", "horizon"), ("⏎", "apply"), ("a-z", "command"), ("esc", "back")],
         _ => vec![],
     }
 }
@@ -245,6 +247,8 @@ pub fn hints(func: Func) -> Vec<(&'static str, &'static str)> {
 pub fn chips(app: &App, r: &Research) -> Vec<Ln> {
     match r.func {
         Func::Fwd => fwd_chips(app, r),
+        Func::Ovdv => ovdv_chips(app, r),
+        Func::Osa => osa_chips(app, r),
         _ => vec![],
     }
 }
@@ -257,6 +261,8 @@ pub fn draw(buf: &mut Buffer, a: Rect, app: &App, r: &Research) {
     }
     let lines = match r.func {
         Func::Fwd => fwd_body(app, r, w, h),
+        Func::Ovdv => ovdv_body(app, r, w, h),
+        Func::Osa => osa_body(app, r, w, h),
         _ => vec![],
     };
     draw_lines(buf, a, &lines);
@@ -561,6 +567,474 @@ fn carry(app: &App, r: &Research, w: usize, h: usize) -> Vec<Ln> {
             .s(format!("{:.2}%", p0.q_div * 100.0), fg(T::MUTED))
             .s("  r ", fg(T::DIM))
             .s(format!("{:.2}%", p0.r * 100.0), fg(T::MUTED)),
+    );
+    out
+}
+
+// ---------------------------------------------------------------- OVDV (rv/ovdv.py)
+
+/// Call deltas: 10Δ put side ... ATM ... 10Δ call.
+const DELTAS: [f64; 13] = [0.90, 0.85, 0.80, 0.75, 0.70, 0.60, 0.50, 0.40, 0.30, 0.25, 0.20, 0.15, 0.10];
+const DELTA_LABELS: [&str; 13] = ["10Δp", "15Δp", "20Δp", "25Δp", "30Δp", "40Δp", "ATM", "40Δc", "30Δc", "25Δc", "20Δc", "15Δc", "10Δc"];
+
+fn money_cols() -> Vec<f64> {
+    (-25..=25).step_by(5).map(|x| x as f64 / 100.0).collect()
+}
+
+/// Expiries 2 to 400 days out, at most 14.
+pub fn ovdv_picks(r: &Research, today: chrono::NaiveDate) -> Vec<usize> {
+    (0..r.expiries.len()).filter(|&i| (2..=400).contains(&(r.expiries[i] - today).num_days())).take(14).collect()
+}
+
+fn chain_at<'a>(app: &'a App, r: &Research, i: usize) -> Option<&'a Chain> {
+    r.chain(&app.opt, i).0
+}
+
+fn otm_points(ch: &Chain) -> Vec<(f64, f64)> {
+    O::smile_curve(ch).into_iter().map(|(k, v, _)| (k, v)).collect()
+}
+
+fn ovdv_chips(app: &App, r: &Research) -> Vec<Ln> {
+    let mut items = vec![];
+    let sec = &app.all[r.sec];
+    if (sec.has_quote || app.demo) && sec.last != 0.0 {
+        items.push(chip("SPOT", &px(sec.last), T::TEXT));
+    }
+    let picks = ovdv_picks(r, app.opt_today());
+    let now = Utc::now();
+    let term: Vec<(i64, f64)> = picks
+        .iter()
+        .filter_map(|&i| chain_at(app, r, i))
+        .filter_map(|ch| O::atm_iv(ch).filter(|v| *v != 0.0).map(|v| (O::dte(ch.expiry, now), v)))
+        .collect();
+    if let Some(cm) = (!term.is_empty()).then(|| O::constant_maturity(&term, 30)).flatten().filter(|v| *v != 0.0) {
+        items.push(chip("IV30", &format!("{:.1}%", cm * 100.0), T::ACCENT));
+    }
+    if !picks.is_empty() {
+        items.push(chip("loaded", &format!("{}/{}", term.len(), picks.len()), T::MUTED));
+    }
+    items.push(chip("", if r.ovdv_delta { "Δ axis" } else { "K/S axis" }, T::MUTED));
+    let tag = quotes_tag(app);
+    if !tag.is_empty() {
+        items.push(chip("quotes", &tag, T::ACCENT));
+    }
+    items
+}
+
+/// (ATM, RR25 = 25Δ call - 25Δ put, FLY25 = wings average - ATM) from IVs at call deltas .75/.5/.25.
+fn ovdv_side(v: &[Option<f64>]) -> (Option<f64>, Option<f64>, Option<f64>) {
+    let (p, a, c) = (v[0], v[1], v[2]);
+    let rr = match (c, p) {
+        (Some(c), Some(p)) => Some(c - p),
+        _ => None,
+    };
+    let fly = match (c, p, a) {
+        (Some(c), Some(p), Some(a)) => Some((c + p) / 2.0 - a),
+        _ => None,
+    };
+    (a, rr, fly)
+}
+
+fn ovdv_body(app: &App, r: &Research, w: usize, h: usize) -> Vec<Ln> {
+    if r.expiries.is_empty() {
+        return vec![Ln::new(), dim(&r.exp_note)];
+    }
+    let today = app.opt_today();
+    let lab_w = 13usize;
+    let side_w = if w >= 110 { 26 } else { 0 };
+    let mut cols: Vec<f64> = if r.ovdv_delta { DELTAS.to_vec() } else { money_cols() };
+    if (w as i64 - lab_w as i64 - side_w as i64 - 2) / (cols.len() as i64) < 5 {
+        // too narrow for every column (a Launchpad tile): the 10/25 delta wings and ATM, or every 10%
+        cols = if r.ovdv_delta { vec![0.90, 0.75, 0.50, 0.25, 0.10] } else { vec![-0.2, -0.1, 0.0, 0.1, 0.2] };
+    }
+    let labels: Vec<String> = if r.ovdv_delta {
+        cols.iter().map(|c| DELTA_LABELS[DELTAS.iter().position(|d| d == c).unwrap()].to_string()).collect()
+    } else {
+        cols.iter().map(|m| if *m == 0.0 { "ATM".into() } else { format!("{:+.0}%", m * 100.0) }).collect()
+    };
+    let cw = ((w as i64 - lab_w as i64 - side_w as i64 - 2).div_euclid(cols.len() as i64)).clamp(4, 9) as usize;
+    let picks = ovdv_picks(r, today);
+    let mut grid: Vec<(usize, Option<Vec<Option<f64>>>, Vec<Option<f64>>)> = vec![];
+    for &i in &picks {
+        match chain_at(app, r, i) {
+            None => grid.push((i, None, vec![])),
+            Some(ch) => {
+                let pts = otm_points(ch);
+                let vals = M::surface_row(&pts, ch.spot, ch.t, ch.r, ch.q, &cols, r.ovdv_delta);
+                let side = M::surface_row(&pts, ch.spot, ch.t, ch.r, ch.q, &[0.75, 0.5, 0.25], true);
+                grid.push((i, Some(vals), side));
+            }
+        }
+    }
+    let allv: Vec<f64> = grid.iter().filter_map(|g| g.1.as_ref()).flatten().flatten().copied().filter(|v| *v != 0.0).collect();
+    let (lo, hi) = if allv.is_empty() { (0.2, 0.6) } else { (crate::model::min(&allv), crate::model::max(&allv)) };
+    let mut out = vec![Ln::new()];
+    let mut hdr = Ln::new().s(" ".repeat(lab_w), Style::new());
+    for lab in &labels {
+        hdr.push(center(lab, cw), fg(if lab == "ATM" { T::ACCENT } else { T::DIM }));
+    }
+    if side_w > 0 {
+        hdr.push(format!("   {}{}{}", rj("ATM", 6), rj("RR25", 8), rj("FLY25", 8)), fg(T::DIM));
+    }
+    out.push(hdr);
+    let row_h = if cw >= 6 { ((h as i64 - 6).div_euclid(grid.len().max(1) as i64)).clamp(1, 3) as usize } else { 1 };
+    let mid = row_h / 2;
+    let sel_row = r.ovdv_row.min(grid.len().saturating_sub(1));
+    let e_exp = app.opt.em_post.get(&r.symbol).copied();
+    for (n, (i, vals, side)) in grid.iter().enumerate() {
+        let sel = n == sel_row;
+        let d = r.expiries[*i];
+        let dte = (d - today).num_days();
+        for sub in 0..row_h {
+            let mut t = Ln::new();
+            let lab = if sub == mid { format!("{}{}", short_date(d), rj(&format!("{dte}d"), 5)) } else { String::new() };
+            t.push(
+                format!("{}{}", if sel && sub == mid { "▸" } else { " " }, lj(&lab, lab_w - 2)),
+                st(Some(if sel { T::ACCENT } else { T::MUTED }), None, sel),
+            );
+            t.push(if e_exp == Some(d) && sub == mid { "ᴱ" } else { " " }, fg(T::ACCENT));
+            match vals {
+                None => t.push(lj(if sub == mid { "loading…" } else { "" }, cw * cols.len()), fg(T::DIM)),
+                Some(vals) => {
+                    for (c, v) in vals.iter().enumerate() {
+                        let Some(v) = v else {
+                            t.push(center(if sub == mid { "·" } else { " " }, cw), fg(GUIDE));
+                            continue;
+                        };
+                        let txt = if sub == mid { format!("{:.0}", v * 100.0) } else { String::new() };
+                        let atm_col = cols[c] == 0.5 || cols[c] == 0.0;
+                        t.push(center(&txt, cw), st(Some(if atm_col { T::ACCENT } else { T::TEXT }), Some(heat(*v, lo, hi)), atm_col || sel));
+                    }
+                }
+            }
+            if side_w > 0 && vals.is_some() && sub == mid {
+                let (atm, rr, fly) = ovdv_side(side);
+                let a = atm.filter(|v| *v != 0.0).map(|v| format!("{:.1}", v * 100.0)).unwrap_or("·".into());
+                t.push(format!("   {}", rj(&a, 6)), fg(if sel { T::ACCENT } else { T::TEXT }));
+                let rc = match rr {
+                    None => T::TEXT,
+                    Some(x) if x < 0.0 => T::PUT,
+                    _ => T::CALL,
+                };
+                t.push(rj(&signed(rr.map(|x| x * 100.0), 1), 8), fg(rc));
+                t.push(rj(&signed(fly.map(|x| x * 100.0), 1), 8), fg(T::MUTED));
+            }
+            out.push(t);
+        }
+    }
+    let mut key = Ln::new().s(" ".repeat(lab_w), Style::new());
+    for j in 0..24 {
+        key.push(" ", st(None, Some(heat(lo + (hi - lo) * j as f64 / 23.0, lo, hi)), false));
+    }
+    key.push(format!("  {:.0}% → {:.0}%", lo * 100.0, hi * 100.0), fg(T::DIM));
+    out.push(Ln::new());
+    out.push(key);
+    out
+}
+
+// ---------------------------------------------------------------- OSA (rv/osa.py)
+
+const HORIZONS: [&str; 3] = ["now", "+1w", "expiry"];
+const VOL_MOVES: [f64; 7] = [-0.10, -0.05, -0.02, 0.0, 0.02, 0.05, 0.10];
+const OSA_PLACEHOLDER: &str = "position:  +1 215C 20NOV, -1 230C 20NOV, +100 S   (e to edit, ⏎ apply)";
+
+fn spot_moves() -> Vec<f64> {
+    (0..=10).map(|j| (10 - 2 * j) as f64 / 100.0).collect()
+}
+
+/// ±1.2k style: whole dollars, k from 10,000, M from a million.
+pub fn money(v: f64) -> String {
+    let a = v.abs();
+    let s = if a >= 1e6 {
+        format!("{:.1}M", a / 1e6)
+    } else if a >= 1e4 {
+        format!("{:.1}k", a / 1e3)
+    } else {
+        crate::model::num(a, 0, true)
+    };
+    format!("{}{s}", if v < 0.0 { "−" } else if v > 0.0 { "+" } else { "" })
+}
+
+/// Python's f"{v:+,.{dp}f}".
+fn signed_commas(v: f64, dp: usize) -> String {
+    let s = format!("{v:+.dp$}");
+    let (sign, rest) = s.split_at(1);
+    let (int, frac) = rest.split_once('.').map(|(a, b)| (a, format!(".{b}"))).unwrap_or((rest, String::new()));
+    let n = int.len();
+    let mut o = String::from(sign);
+    for (i, c) in int.chars().enumerate() {
+        if i > 0 && (n - i) % 3 == 0 {
+            o.push(',');
+        }
+        o.push(c);
+    }
+    o + &frac
+}
+
+fn osa_default_expiry(r: &Research, today: chrono::NaiveDate) -> Option<usize> {
+    if r.expiries.is_empty() {
+        return None;
+    }
+    Some(r.expiries.iter().position(|d| (*d - today).num_days() >= 20).unwrap_or(r.expiries.len() - 1))
+}
+
+fn store_chain<'a>(store: &'a crate::research::OptStore, r: &Research, d: chrono::NaiveDate) -> Option<&'a Chain> {
+    store.chains.get(&(r.symbol.clone(), d)).and_then(|s| s.chain.as_ref())
+}
+
+/// The position in force: what was applied, else long the ATM straddle on the first ~month expiry.
+pub fn osa_text(store: &crate::research::OptStore, r: &Research, today: chrono::NaiveDate) -> String {
+    if let Some(t) = &r.osa_text {
+        return t.clone();
+    }
+    let Some(i) = osa_default_expiry(r, today) else { return String::new() };
+    let d = r.expiries[i];
+    match store_chain(store, r, d).filter(|c| !c.rows.is_empty()) {
+        Some(ch) => {
+            let k = ch.rows[O::atm_index(ch)].strike;
+            format!("+1 {} STRADDLE {}", crate::expr::fmt_g(k), d.format("%d%b").to_string().to_uppercase())
+        }
+        None => String::new(),
+    }
+}
+
+fn osa_parsed(app: &App, r: &Research) -> (Vec<M::PosLeg>, Vec<String>) {
+    let today = app.opt_today();
+    let Some(di) = osa_default_expiry(r, today) else { return (vec![], vec![]) };
+    let iso: Vec<String> = r.expiries.iter().map(|d| d.to_string()).collect();
+    M::parse_position(&osa_text(&app.opt, r, today), &iso, &iso[di])
+}
+
+/// Expiry indices OSA needs: the default one and every leg's.
+pub fn osa_expiries(app: &App, r: &Research) -> Vec<usize> {
+    let mut out: Vec<usize> = osa_default_expiry(r, app.opt_today()).into_iter().collect();
+    for g in osa_parsed(app, r).0 {
+        if let Some(i) = r.expiries.iter().position(|d| d.to_string() == g.expiry)
+            && !out.contains(&i)
+        {
+            out.push(i);
+        }
+    }
+    out
+}
+
+fn osa_note(app: &App, r: &Research) -> String {
+    if r.expiries.is_empty() {
+        return r.exp_note.clone();
+    }
+    let (legs, bad) = osa_parsed(app, r);
+    if !bad.is_empty() {
+        return format!("not understood: {}", bad.join(" "));
+    }
+    if !legs.is_empty() || osa_text(&app.opt, r, app.opt_today()).is_empty() { "loading chains…".into() } else { "type a position (e)".into() }
+}
+
+struct Book {
+    legs: Vec<M::Leg>,
+    s: f64,
+    r: f64,
+    q: f64,
+    rows: Vec<(String, usize, Option<f64>)>,
+}
+
+/// Legs priced off their chains, once every chain is in.
+fn osa_book(app: &App, r: &Research) -> Option<Book> {
+    let (pos, bad) = osa_parsed(app, r);
+    if pos.is_empty() || !bad.is_empty() {
+        return None;
+    }
+    let mut b = Book { legs: vec![], s: 0.0, r: 0.0, q: 0.0, rows: vec![] };
+    let mut have = false;
+    for g in &pos {
+        if g.kind == 'S' {
+            b.legs.push(M::Leg { qty: g.qty, kind: 'S', k: 0.0, t: 0.0, iv: 0.0, mult: 1.0 });
+            b.rows.push(("shares".into(), b.legs.len() - 1, None));
+            continue;
+        }
+        let d = r.expiries.iter().find(|d| d.to_string() == g.expiry)?;
+        let ch = store_chain(&app.opt, r, *d)?;
+        (b.s, b.r, b.q, have) = (ch.spot, ch.r, ch.q, true);
+        let row = ch.rows.iter().find(|x| (x.strike - g.k).abs() < 1e-9);
+        let leg = row.and_then(|x| x.leg(g.kind == 'C'));
+        let iv = leg.and_then(|l| l.iv).filter(|v| *v != 0.0).or(O::atm_iv(ch).filter(|v| *v != 0.0)).unwrap_or(0.4);
+        let mid = leg.and_then(|l| l.mid());
+        b.legs.push(M::Leg { qty: g.qty, kind: g.kind, k: g.k, t: ch.t, iv, mult: 100.0 });
+        let lab = format!("{}{} {}{}", crate::expr::fmt_g(g.k), g.kind, short_date(*d), if row.is_some() { "" } else { " (no strike)" });
+        b.rows.push((lab, b.legs.len() - 1, mid));
+    }
+    if !have {
+        let sec = &app.all[r.sec];
+        b.s = if (sec.has_quote || app.demo) && sec.last != 0.0 { sec.last } else { 100.0 };
+        (b.r, b.q) = (0.04, 0.0);
+    }
+    Some(b)
+}
+
+fn horizon_years(r: &Research, legs: &[M::Leg]) -> f64 {
+    match HORIZONS[r.osa_h] {
+        "now" => 0.0,
+        "+1w" => 7.0 / 365.0,
+        _ => legs.iter().filter(|g| g.kind != 'S').map(|g| g.t).fold(None, |m: Option<f64>, t| Some(m.map_or(t, |m| m.min(t)))).unwrap_or(0.0),
+    }
+}
+
+fn osa_chips(app: &App, r: &Research) -> Vec<Ln> {
+    let mut items = vec![];
+    if let Some(b) = osa_book(app, r) {
+        let g = M::net_greeks(&b.legs, b.s, b.r, b.q);
+        let cost: f64 = b.legs.iter().map(|x| M::leg_value(x, b.s, b.r, b.q, 0.0, 0.0)).sum();
+        items.push(chip("Δ", &format!("{} sh", signed_commas(g.delta, 0)), T::TEXT));
+        items.push(chip("$Δ", &money(g.dollar_delta), T::TEXT));
+        items.push(chip("Γ", &signed_commas(g.gamma, 1), T::TEXT));
+        items.push(chip("vega", &format!("{}/pt", money(g.vega)), T::ACCENT));
+        items.push(chip("θ", &format!("{}/d", money(g.theta)), if g.theta < 0.0 { RICH } else { CHEAP }));
+        items.push(chip("cost", &money(cost), T::MUTED));
+    }
+    let tag = quotes_tag(app);
+    if !tag.is_empty() {
+        items.push(chip("quotes", &tag, T::ACCENT));
+    }
+    items
+}
+
+fn osa_input_line(app: &App, r: &Research, w: usize) -> Ln {
+    let bg = if r.osa_edit { T::SELECT_BG } else { T::RAISED };
+    let shown = if r.osa_edit || !r.osa_input.is_empty() { r.osa_input.clone() } else { osa_text(&app.opt, r, app.opt_today()) };
+    let mut t = Ln::new().s(" ", st(None, Some(bg), false));
+    if shown.is_empty() && !r.osa_edit {
+        t.push(OSA_PLACEHOLDER, st(Some(T::DIM), Some(bg), false));
+    } else {
+        t.push(shown, st(Some(T::TEXT), Some(bg), false));
+    }
+    if r.osa_edit {
+        t.push(" ", st(Some(T::BG), Some(T::ACCENT), false));
+    }
+    let pad = w.saturating_sub(t.width());
+    t.push(" ".repeat(pad), st(None, Some(bg), false));
+    t
+}
+
+fn osa_body(app: &App, r: &Research, w: usize, h: usize) -> Vec<Ln> {
+    let mut out = vec![osa_input_line(app, r, w), Ln::new()];
+    let gh = h.saturating_sub(2);
+    let Some(b) = osa_book(app, r) else {
+        out.push(dim(&osa_note(app, r)));
+        return out;
+    };
+    let dt = horizon_years(r, &b.legs);
+    let moves = spot_moves();
+    // narrow (a Launchpad tile): five vol columns instead of seven
+    let vols: Vec<f64> = if (w as i64 - 11) / 8 < 8 { vec![-0.10, -0.05, 0.0, 0.05, 0.10] } else { VOL_MOVES.to_vec() };
+    let grid = M::scenario_grid(&b.legs, b.s, b.r, b.q, &moves, &vols, dt);
+    let start = out.len();
+    for (lab, li, mid) in &b.rows {
+        let g = &b.legs[*li];
+        let mut t = Ln::new().s(
+            rj(&format!("  {}{} ", if g.qty >= 0.0 { "+" } else { "" }, crate::expr::fmt_g(g.qty)), 8),
+            st(Some(if g.qty > 0.0 { CHEAP } else { RICH }), None, true),
+        );
+        t.push(lj(lab, 22), fg(T::TEXT));
+        if g.kind != 'S' {
+            t.push(rj(&format!("IV {:.1}  ", g.iv * 100.0), 10), fg(T::MUTED));
+            t.push(format!("mid {}", px_opt(*mid)), fg(T::DIM));
+        }
+        out.push(t);
+    }
+    out.push(Ln::new());
+    let lab_w = 9usize;
+    let cw = ((w as i64 - 11).div_euclid(vols.len() as i64 + 1)).clamp(8, 12) as usize;
+    let mx = grid.iter().flatten().map(|v| v.abs()).fold(1.0, f64::max);
+    let mut hdr = Ln::new().s(" ".repeat(lab_w), Style::new());
+    for &dv in &vols {
+        let lab = if dv != 0.0 { format!("{:+.0} vol", dv * 100.0) } else { "vol =".into() };
+        hdr.push(rj(&lab, cw), fg(if dv == 0.0 { T::ACCENT } else { T::DIM }));
+    }
+    hdr.push(format!("   at {}", HORIZONS[r.osa_h]), fg(T::ACCENT));
+    out.push(hdr);
+    for (i, m) in moves.iter().enumerate() {
+        let lab = if *m != 0.0 { format!("{:+.0}%", m * 100.0) } else { "spot".into() };
+        let mut t = Ln::new().s(rj(&lab, lab_w - 1) + " ", fg(if *m == 0.0 { T::ACCENT } else { T::DIM }));
+        for (j, v) in grid[i].iter().enumerate() {
+            let centre = *m == 0.0 && vols[j] == 0.0;
+            t.push(rj(&money(*v), cw), st(Some(if v.abs() > mx * 0.05 { T::TEXT } else { T::MUTED }), tint(*v, mx), centre));
+        }
+        t.push(format!("  {}", px(b.s * (1.0 + m))), fg(T::DIM));
+        out.push(t);
+    }
+    out.push(Ln::new());
+    let room = gh as i64 - (out.len() - start) as i64 - 1;
+    if room >= 5 {
+        out.extend(osa_curve(r, &b, dt, w, room as usize));
+    }
+    out
+}
+
+/// P&L across spot -15%..+15%: now (muted) and at the horizon (amber), zero line dashed.
+fn osa_curve(r: &Research, b: &Book, dt: f64, w: usize, h: usize) -> Vec<Ln> {
+    let lab_w = 9usize;
+    let pw = w.saturating_sub(lab_w + 2).max(2);
+    let xs: Vec<f64> = (0..pw).map(|c| -0.15 + 0.30 * c as f64 / (pw - 1) as f64).collect();
+    let val = |x: f64, dt: f64| b.legs.iter().map(|g| M::leg_value(g, b.s * (1.0 + x), b.r, b.q, 0.0, dt)).sum::<f64>();
+    let now = val(0.0, 0.0);
+    let cur: Vec<f64> = xs.iter().map(|x| val(*x, 0.0) - now).collect();
+    let hor: Vec<f64> = xs.iter().map(|x| val(*x, dt) - now).collect();
+    let all = cur.iter().chain(&hor).copied().chain([0.0]);
+    let (mut lo, mut hi) = all.fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), v| (a.min(v), b.max(v)));
+    let pad = if hi - lo != 0.0 { (hi - lo) * 0.08 } else { 1.0 };
+    (lo, hi) = (lo - pad, hi + pad);
+    let ph = h - 1;
+    let py = (2 * ph) as i64;
+    let pix = |v: f64| -> i64 { (py - 1 - ((v - lo) / (hi - lo) * (py - 1) as f64).round_ties_even() as i64).clamp(0, py - 1) };
+    let mut cells: std::collections::HashMap<(usize, i64), Color> = std::collections::HashMap::new();
+    for (series, colour) in [(&cur, T::MUTED), (&hor, T::ACCENT)] {
+        let mut prev: Option<i64> = None;
+        for (c, v) in series.iter().enumerate() {
+            let p = pix(*v);
+            let (a, bb) = match prev {
+                None => (p, p),
+                Some(q) => (p.min(q), p.max(q)),
+            };
+            for y in a..=bb {
+                cells.insert((c, y), colour);
+            }
+            prev = Some(p);
+        }
+    }
+    let zr = pix(0.0) / 2;
+    let sc = (0.15 / 0.30 * (pw - 1) as f64).round_ties_even() as usize;
+    let mut out = vec![
+        Ln::new().s(" ".repeat(lab_w), Style::new()).s("━ now  ", fg(T::MUTED)).s(format!("━ at {}", HORIZONS[r.osa_h]), fg(T::ACCENT)),
+    ];
+    for row in 0..ph {
+        let lab = if row == 0 {
+            money(hi)
+        } else if row == ph - 1 {
+            money(lo)
+        } else if row as i64 == zr {
+            "0".into()
+        } else {
+            String::new()
+        };
+        let mut t = Ln::new().s(rj(&lab, lab_w - 1) + " ", fg(T::DIM));
+        for c in 0..pw {
+            let (a, bb) = (cells.get(&(c, 2 * row as i64)).copied(), cells.get(&(c, 2 * row as i64 + 1)).copied());
+            match (a, bb) {
+                (Some(a), Some(b2)) if a == b2 => t.push("█", fg(a)),
+                (Some(a), Some(b2)) => t.push("▀", st(Some(a), Some(b2), false)),
+                (Some(a), None) => t.push("▀", fg(a)),
+                (None, Some(b2)) => t.push("▄", fg(b2)),
+                _ if c == sc => t.push("│", fg(GUIDE)),
+                _ if row as i64 == zr => t.push("╌", fg(GUIDE)),
+                _ => t.push(" ", Style::new()),
+            }
+        }
+        out.push(t);
+    }
+    let half = pw / 2;
+    out.push(
+        Ln::new()
+            .s(" ".repeat(lab_w), Style::new())
+            .s(format!("{}spot{}   ", lj("−15%", half.saturating_sub(2)), rj("+15%", (pw - half).saturating_sub(2))), fg(T::DIM)),
     );
     out
 }
