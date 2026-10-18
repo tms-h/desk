@@ -16,6 +16,7 @@ from pathlib import Path
 
 from . import live as L
 from . import options as O
+from . import sources as S
 
 DB_PATH = Path.home() / ".local" / "share" / "desk" / "iv.sqlite"
 MAX_DTE = 400
@@ -44,13 +45,13 @@ def connect(path: Path = DB_PATH) -> sqlite3.Connection:
 
 
 def snapshot(symbol: str) -> dict | None:
-    exps = [d for d in O.expiries(symbol) if 0 < (d - date.today()).days <= MAX_DTE][:MAX_EXPIRIES]
+    exps = [d for d in S.SOURCE.expiries(symbol) if 0 < (d - date.today()).days <= MAX_DTE][:MAX_EXPIRIES]
     if not exps:
         return None
     term, chains = [], []
     for exp in exps:
         try:
-            ch = O.fetch_chain(symbol, exp)
+            ch = S.SOURCE.chain(symbol, exp)
         except Exception:
             continue
         v = O.atm_iv(ch)

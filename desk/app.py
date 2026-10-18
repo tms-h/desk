@@ -21,6 +21,7 @@ from textual.widgets import Input, Static
 from . import data as D
 from . import live as L
 from . import palette as P
+from . import sources as S
 from .research import OmonScreen, ResearchScreen, SkewScreen
 
 RESEARCH_SCREENS = {"OMON": OmonScreen, "SKEW": SkewScreen}
@@ -76,7 +77,19 @@ def market_status(now_et: datetime) -> tuple[bool, str]:
     nxt = open_t if now_et < open_t and now_et.weekday() < 5 else open_t + timedelta(days=1)
     while nxt.weekday() >= 5:
         nxt += timedelta(days=1)
-    return False, f"opens {nxt.strftime('%a')} 09:30 ET"
+    local = nxt.astimezone()  # the user's own clock (Perth: 21:30 AWST while the US is on daylight time)
+    return False, f"opens {local.strftime('%a %H:%M')} {local.tzname()}"
+
+
+def last_close(now_et: datetime) -> str:
+    """Which session's close the quotes are from while the market is shut, e.g. 'Fri close'."""
+    d = now_et
+    if d.weekday() < 5 and (d.hour, d.minute) >= (16, 0):
+        return f"{d.strftime('%a')} close"
+    d -= timedelta(days=1)
+    while d.weekday() >= 5:
+        d -= timedelta(days=1)
+    return f"{d.strftime('%a')} close"
 
 
 def fuzzy(query: str, text: str) -> tuple[float, list[int]] | None:
@@ -993,6 +1006,14 @@ class DeskApp(App):
 
     # -------- any symbol: lookup, on-the-fly securities, Yahoo search, watchlist edits
 
+    def market_open(self) -> bool:
+        return market_status(datetime.now(ET))[0]
+
+    def quotes_tag(self) -> str:
+        """'' while the US is open, else e.g. 'Fri close' (wide after-hours spreads are normal then)."""
+        now = datetime.now(ET)
+        return "" if market_status(now)[0] else last_close(now)
+
     def open_research(self, func: str, sec: D.Security, switch: bool = False) -> None:
         scr = RESEARCH_SCREENS[func](sec)
         if isinstance(self.screen, ResearchScreen):
@@ -1158,7 +1179,7 @@ class DeskApp(App):
         else:
             age = (time.monotonic() - self.quotes_at) / 60
             stale = age > 5
-            label = f"yfinance ~15m delayed · {int(age)}m ago " if w >= 110 else "delayed "
+            label = f"{S.SOURCE.name} {S.SOURCE.delay} · {int(age)}m ago " if w >= 110 else "delayed "
             t.append(label, Style(color=P.ACCENT if stale else P.DIM))
         t.append("BTC ", Style(color=P.DIM))
         t.append("● LIVE " if self.btc_live else "○ stale ", Style(color=P.UP if self.btc_live else P.DIM))
@@ -1168,7 +1189,7 @@ class DeskApp(App):
     def refresh_quotes(self) -> None:
         syms = [s.yahoo for s in self.secs + self.idx + self.extra if s.yahoo]
         try:
-            q, err = L.fetch_quotes(syms), ""
+            q, err = S.SOURCE.quotes(syms), ""
         except Exception as e:  # network down, Yahoo hiccup...
             q, err = {}, str(e)[:60]
         self.call_from_thread(self._apply_quotes, q, err)
@@ -1205,7 +1226,7 @@ class DeskApp(App):
     @work(thread=True, group="history")
     def _fetch_history(self, s: D.Security, tf: str) -> None:
         try:
-            res, err = L.fetch_history(s.yahoo, tf), ""
+            res, err = S.SOURCE.history(s.yahoo, tf), ""
         except Exception as e:
             res, err = None, str(e)[:60]
         self.call_from_thread(self._apply_history, s, tf, res, err)

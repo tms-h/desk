@@ -32,4 +32,4 @@
  │  AAPL  ❯ type a command:  NVDA GP 6M  ·  SPX N  ·  TOP  ·  ? help                                                  │
  ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
   WATCH   ↑↓ j k ticker  ↑ at top indices  1-5 range  [ ] view  tab panel  a-z command  / cmd w/ j k  ? help
-  ● NYSE CLOSED  opens Mon 09:30 ET    NY 12:00:05   HK 00:00   PER 00:00    yfinance ~15m delayed · 0m ago BTC ● LIVE
+  ● NYSE CLOSED  opens Mon 21:30 AWST   NY 12:14:34   HK 00:14   PER 00:14   yfinance ~15m delayed · 0m ago BTC ● LIVE

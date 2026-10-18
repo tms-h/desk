@@ -1,28 +1,28 @@
 
-  SKEW   NVDA NVIDIA Corporation   ·  IV smile and term structure
+  SKEW   NVDA NVIDIA Corporation          SPOT 214.13 ▼1.4%   ATM IV 38%   RR −6.6    8d
  ╭──────────────────────────────────────────────────────────────────────────────────────╮
- │  spot 214.13 -1.43%    r 4.07%    q 0.13%    T 8.2d    ATM IV 39.0%                  │
- │ ‹  21 Oct 3d   23 Oct 5d   26 Oct 8d   28 Oct 10d   30 Oct 12d  ›   [ ] expiry  4/24 │
- │  ● OTM calls  ● OTM puts  ┊ spot     31 strikes · dropped 2    x: strike  m toggles  │
- │                                   ┊                                         │        │
- │ ●   ·   ·   ·   ·   ·   ·   ·   · ┊ ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ┤  70.0% │
- │                                   ┊                                         │        │
- │     ●                             ┊                                         │        │
- │ ·   ·   ·   ·   ·   ·   ·   ·   · ┊ ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ┤  60.0% │
- │          ●                        ┊                                         │        │
- │                                   ┊                                         │        │
- │              ●                    ┊                                         │        │
- │ ·   ·   ·   ·   ·   ·   ·   ·   · ┊ ·   ·   ·   ·   ·   ·   ·   ·   ·   ·● ●┤  50.0% │
- │                  ● ●              ┊                                  ●      │        │
- │                      ●  ●         ┊                               ●         │        │
- │                           ● ●   ● ┊                           ● ●           │        │
- │ ·   ·   ·   ·   ·   ·   ·   · ● · ● ·   ·   ·   ·   ·   · ● ●   ·   ·   ·   ┤  40.0% │
- │                                   ┊ ●  ● ●         ●  ● ●                   │        │
- │                                   ┊        ● ● ● ●                          │        │
- │                                   ┊                                         │        │
- │    180              200               220              240              260 └─────── │
+ │      █       ▆       ▅       ▂       ▃       ▃       ▂       ▁       ▄       ▃       │
+ │    19 Oct  21 Oct  23 Oct  26 Oct  28 Oct  30 Oct  6 Nov   13 Nov  20 Nov  27 Nov  › │
  │                                                                                      │
- ╰──────── IV ours from bid/ask mid · ATM = IV interpolated at spot (call/put average) ─╯
+ │                                                                                      │
+ │ ▄▄                                                                                   │
+ │ ▀██▄                                                                                 │
+ │   ▀██▄                                                                               │
+ │     ▀██▄                                                                             │
+ │       ▀██▄───────────────────────────────────────────────────────────────────    60% │
+ │         ▀██▄                                                                         │
+ │           ▀██▄                                                                       │
+ │             ▀▀██▄                                                           ▄        │
+ │                ▀▀██▄                                                    ▄▄█▀▀        │
+ │                   ▀██▄▄                                             ▄▄█▀▀            │
+ │                      ▀25Δp 42%                                   ▄▄█▀                │
+ │                          ▀◆██▄▄ATM 38%                        ▄█▀▀                   │
+ │                              ▀▀▀██●▄▄25Δc 35%────────────▄▄▄█▀▀                  40% │
+ │                                    ▀▀▀██▄◆▄▄▄min 35%▄▄█▀▀▀                           │
+ │                                            ▀▀▀▀▀•▀▀▀                                 │
+ │                                                                                      │
+ │                      200                                        250                  │
+ ╰──────────────────────────────────────────────────────────────────────────────────────╯
    NVDA  ❯ command:  NVDA OMON  ·  SKEW  ·  GP  ·  esc back
-  SKEW   [ ] expiry  m strike / moneyness  tab OMON  a-z command  esc back
+  SKEW   [ ] expiry  c compare  m strike/%  tab OMON  a-z command  esc back
                                                                       delayed BTC ● LIVE

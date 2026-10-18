@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import math
 import time
-from datetime import date
+from datetime import date, datetime
 
 from rich.style import Style
 from rich.text import Text
@@ -23,6 +23,7 @@ from textual.widgets import Input, Static
 from . import data as D
 from . import options as O
 from . import palette as P
+from . import sources as S
 from .widgets import HintFooter, crop
 
 RESEARCH_FUNCS = {
@@ -112,21 +113,30 @@ class ResearchScreen(Screen):
 
     def paint(self) -> None:
         """Title bar, panel subtitle and hints. Called whenever data or state changes."""
-        w = self.size.width or self.app.size.width
-        head = Text(no_wrap=True)
-        head.append(f" {self.FUNC} ", _st(P.BG, P.ACCENT, True))
-        head.append(f"  {self.sec.ticker} ", _st(P.ACCENT, None, True))
-        head.append(f"{self.sec.name}", _st(P.TEXT))
-        head.append(f"   ·  {RESEARCH_FUNCS.get(self.FUNC, '')}", _st(P.DIM))
-        self.query_one("#rs-head", Static).update(crop(head, w))
+        self.paint_head()
         self.query_one("#rs-panel").border_subtitle = self.subtitle()
         self.query_one("#rs-hints", HintFooter).show(self.FUNC, self.hints())
         self.body.refresh()
 
+    def paint_head(self) -> None:
+        w = self.size.width or self.app.size.width
+        head = Text(no_wrap=True)
+        head.append(f" {self.FUNC} ", _st(P.BG, P.ACCENT, True))
+        head.append(f"  {self.sec.ticker} ", _st(P.ACCENT, None, True))
+        head.append(f"{self.sec.name}", _st(P.MUTED))
+        chips = self.chips(w - head.cell_len - 6)
+        head.append(" " * max(2, w - 2 - head.cell_len - chips.cell_len))
+        head.append_text(chips)
+        self.query_one("#rs-head", Static).update(crop(head, w - 2))
+
     def subtitle(self) -> str:
-        return ""
+        return "SIMULATED" if self.app.demo else ""
+
+    def chips(self, room: int) -> Text:
+        return Text()
 
     def _status(self) -> None:
+        self.paint_head()
         w = self.query_one("#rs-status").size.width or max(10, self.size.width - 2)
         t = Text(no_wrap=True)
         msg = getattr(self.app, "_flash_msg", ("", 0.0))
@@ -211,6 +221,41 @@ class ResearchScreen(Screen):
 # ---------------------------------------------------------------- options data plumbing (shared by OMON/SKEW)
 
 
+# ---------------------------------------------------------------- options data plumbing (shared by OMON/SKEW)
+
+from .chart import _lerp_hex  # noqa: E402
+
+TERM_MAX = 14
+TICKS = " ▁▂▃▄▅▆▇█"
+GUIDE = "#1a1f28"
+WIDE = "#9a6a34"  # bid/ask text when the spread is very wide (>12% of mid)
+
+
+def chip(label: str, value: str, colour: str = P.TEXT) -> Text:
+    t = Text(no_wrap=True)
+    t.append(f" {label} ", _st(P.DIM, P.RAISED))
+    t.append(f"{value} ", _st(colour, P.RAISED, True))
+    return t
+
+
+def chips_row(items: list[Text], room: int) -> Text:
+    out = Text(no_wrap=True)
+    for c in items:
+        if out.cell_len + c.cell_len + 1 > room:
+            break
+        if out.cell_len:
+            out.append(" ")
+        out.append_text(c)
+    return out
+
+
+def _delta_txt(d: float | None) -> str:
+    if d is None:
+        return ""
+    a = abs(d)
+    return "1.0" if a >= 0.995 else f".{round(a * 100):02d}"
+
+
 class OptionsScreen(ResearchScreen):
     BINDINGS = ResearchScreen.BINDINGS + [
         Binding("left_square_bracket", "expiry(-1)", show=False),
@@ -221,6 +266,7 @@ class OptionsScreen(ResearchScreen):
         self.expiries: list[date] = []
         self.exp_i = 0
         self.exp_note = "loading expiries…"
+        self._term_picks: list[int] = []
         super().__init__(sec)
 
     @property
@@ -234,6 +280,8 @@ class OptionsScreen(ResearchScreen):
 
     def on_mount(self) -> None:
         super().on_mount()
+        self.flash: dict[tuple[float, bool, str], tuple[float, int]] = {}
+        self.set_interval(60, self._auto_refresh)
         if self.app.demo:
             self._got_expiries(O.demo_expiries(), "")
         else:
@@ -246,7 +294,7 @@ class OptionsScreen(ResearchScreen):
     @work(thread=True, exclusive=True, group="expiries")
     def _fetch_expiries(self, symbol: str) -> None:
         try:
-            ex, err = O.expiries(symbol), ""
+            ex, err = S.SOURCE.expiries(symbol), ""
         except Exception as e:
             ex, err = None, str(e)[:60]
         _EXPIRIES[symbol] = (time.monotonic(), ex, err)
@@ -254,27 +302,43 @@ class OptionsScreen(ResearchScreen):
 
     def _got_expiries(self, ex: list[date] | None, err: str) -> None:
         if not ex:
-            self.exp_note = "no listed options" if not err else "no data (options fetch failed)"
+            self.exp_note = "no listed options" if not err else "no data"
             self.paint()
             return
         self.expiries = ex
         self.exp_note = ""
         today = date.today()
-        # default: first expiry at least a week out (weeklies a day away are mostly noise)
         self.exp_i = next((i for i, d in enumerate(ex) if (d - today).days >= 7), 0)
-        self.on_expiries()
         self.want_chain(self.exp_i)
+        # ATM IV for every expiry out to ~a year: the term ticks above the expiry strip
+        self._term_picks = [i for i, d in enumerate(ex) if (d - today).days <= 400][:TERM_MAX]
+        if self.app.demo:
+            for i in self._term_picks:
+                self.want_chain(i, then_paint=False)
+        else:
+            self._load_term(self.symbol, [ex[i] for i in self._term_picks], self.spot)
+        self.paint()
 
-    def on_expiries(self) -> None:
-        pass
+    @work(thread=True, group="term", exclusive=True)
+    def _load_term(self, symbol: str, exps: list[date], spot: float | None) -> None:
+        for exp in exps:
+            got = _CHAINS.get((symbol, exp))
+            if got and got[1] is not None and time.monotonic() - got[0] < CHAIN_TTL:
+                continue
+            try:
+                ch, err = S.SOURCE.chain(symbol, exp, spot), ""
+            except Exception:
+                ch, err = None, "no data"
+            if (symbol, exp) not in _CHAINS or ch is not None:
+                _CHAINS[(symbol, exp)] = (time.monotonic(), ch, err)
+            self.app.call_from_thread(self.paint)
 
     def chain_for(self, i: int) -> tuple[O.Chain | None, str]:
-        """(chain, note) for expiry index i from the cache."""
         if not (0 <= i < len(self.expiries)):
             return None, self.exp_note
         got = _CHAINS.get((self.symbol, self.expiries[i]))
         if got is None:
-            return None, "loading chain…"
+            return None, "loading…"
         return got[1], got[2]
 
     def want_chain(self, i: int, then_paint: bool = True) -> None:
@@ -288,26 +352,51 @@ class OptionsScreen(ResearchScreen):
                 self.on_chain(exp)
             return
         if self.app.demo:
-            spot = self.sec.last or 100.0
-            _CHAINS[key] = (time.monotonic(), O.demo_chain(self.sec.ticker, spot, exp), "")
-            self.on_chain(exp)
+            _CHAINS[key] = (time.monotonic(), O.demo_chain(self.sec.ticker, self.sec.last or 100.0, exp), "")
+            if then_paint:
+                self.on_chain(exp)
             return
         self._fetch_chain(self.symbol, exp, self.spot)
-        self.paint()
+
+    def _auto_refresh(self) -> None:
+        """Re-fetch the selected expiry every minute while the US market is open; never when shut."""
+        if self.app.demo or not self.expiries or not self.app.market_open():
+            return
+        self._fetch_chain(self.symbol, self.expiries[self.exp_i], self.spot)
+
+    def _diff(self, old: O.Chain | None, new: O.Chain | None) -> None:
+        if old is None or new is None:
+            return
+        prev = {r.strike: r for r in old.rows}
+        now = time.monotonic()
+        for r in new.rows:
+            o = prev.get(r.strike)
+            if o is None:
+                continue
+            for call, a, b in ((True, o.call, r.call), (False, o.put, r.put)):
+                if a is None or b is None:
+                    continue
+                for f in ("bid", "ask"):
+                    va, vb = getattr(a, f), getattr(b, f)
+                    if va and vb and va != vb:
+                        self.flash[(r.strike, call, f)] = (now, 1 if vb > va else -1)
+        if self.flash:
+            self.set_timer(0.9, self.body.refresh)
 
     @work(thread=True, group="chain")
     def _fetch_chain(self, symbol: str, exp: date, spot: float | None) -> None:
         try:
-            ch, err = O.fetch_chain(symbol, exp, spot), ""
+            ch, err = S.SOURCE.chain(symbol, exp, spot), ""
             if not ch.rows:
-                ch, err = None, "no strikes listed"
-        except Exception as e:
-            ch, err = None, f"no data ({str(e)[:50]})"
+                ch, err = None, "no strikes"
+        except Exception:
+            ch, err = None, "no data"
         old = _CHAINS.get((symbol, exp))
-        if ch is None and old and old[1] is not None:  # keep the last good chain, mark it stale
-            _CHAINS[(symbol, exp)] = (old[0], old[1], "stale: refresh failed")
+        if ch is None and old and old[1] is not None:
+            _CHAINS[(symbol, exp)] = (old[0], old[1], "stale")
         else:
             _CHAINS[(symbol, exp)] = (time.monotonic(), ch, err)
+        self.app.call_from_thread(self._diff, old[1] if old else None, ch)
         self.app.call_from_thread(self.on_chain, exp)
 
     def on_chain(self, exp: date) -> None:
@@ -320,75 +409,89 @@ class OptionsScreen(ResearchScreen):
         self.want_chain(self.exp_i)
         self.paint()
 
-    def expiry_tabs(self, w: int) -> Text:
-        """One line of expiry tabs centred on the selection, '[ ]' hint on the right."""
-        t = Text(no_wrap=True)
-        if not self.expiries:
-            t.append(f" {self.exp_note}", _st(P.DIM))
-            return t
+    def term(self) -> list[tuple[int, int, float | None]]:
+        """[(expiry index, dte, atm iv)] for the term picks."""
         today = date.today()
-        labels = [_fmt_exp(d, (d - today).days) for d in self.expiries]
-        hint = Text(f"  [ ] expiry  {self.exp_i + 1}/{len(labels)}", _st(P.DIM))
-        room = w - hint.cell_len - 2
-        lo = hi = self.exp_i
-        used = len(labels[self.exp_i]) + 3
-        while True:  # grow the window both ways while it fits
-            grew = False
-            if hi + 1 < len(labels) and used + len(labels[hi + 1]) + 3 <= room:
-                hi += 1
-                used += len(labels[hi]) + 3
-                grew = True
-            if lo - 1 >= 0 and used + len(labels[lo - 1]) + 3 <= room:
-                lo -= 1
-                used += len(labels[lo]) + 3
-                grew = True
-            if not grew:
-                break
-        t.append("‹ " if lo > 0 else "  ", _st(P.DIM))
-        for i in range(lo, hi + 1):
-            if i == self.exp_i:
-                t.append(f" {labels[i]} ", _st(P.BG, P.ACCENT, True))
-            else:
-                t.append(f" {labels[i]} ", _st(P.MUTED))
-            t.append(" ")
-        t.append("›" if hi < len(labels) - 1 else " ", _st(P.DIM))
-        t.append(" " * max(0, w - t.cell_len - hint.cell_len))
-        t.append_text(hint)
-        return t
+        out = []
+        for i in self._term_picks:
+            got = _CHAINS.get((self.symbol, self.expiries[i]))
+            out.append((i, (self.expiries[i] - today).days, O.atm_iv(got[1]) if got and got[1] else None))
+        return out
 
-    def market_line(self, ch: O.Chain | None, w: int) -> Text:
-        t = Text(no_wrap=True)
+    def chips(self, room: int) -> Text:
+        ch, _ = self.chain_for(self.exp_i)
+        items = []
         spot = (ch.spot if ch else None) or self.spot
-        t.append(" spot ", _st(P.DIM))
-        t.append(_px(spot), _st(P.TEXT, None, True))
-        if self.sec.has_quote or self.app.demo:
-            t.append(f" {self.sec.chg_pct:+.2f}%", _st(P.UP if self.sec.chg_pct >= 0 else P.DOWN))
+        if spot:
+            mv = self.sec.chg_pct if (self.sec.has_quote or self.app.demo) else None
+            val = _px(spot) + (f" {'▲' if mv >= 0 else '▼'}{abs(mv):.1f}%" if mv is not None else "")
+            items.append(chip("SPOT", val, P.TEXT if mv is None else P.UP if mv >= 0 else P.DOWN))
         if ch:
-            t.append("    r ", _st(P.DIM))
-            t.append(f"{ch.r * 100:.2f}%", _st(P.MUTED))
-            t.append(" 13w T-bill" if w >= 110 and not self.app.demo else "", _st(P.DIM))
-            t.append("    q ", _st(P.DIM))
-            t.append(f"{ch.q * 100:.2f}%", _st(P.MUTED))
-            t.append("    T ", _st(P.DIM))
-            t.append(f"{ch.t * 365:.1f}d", _st(P.MUTED))
-            atm = O.atm_iv(ch)
-            t.append("    ATM IV ", _st(P.DIM))
-            t.append(f"{atm * 100:.1f}%" if atm else "–", _st(P.ACCENT, None, True))
-            rr = O.rr25(ch)
-            if w >= 100:
-                t.append("    25Δ RR ", _st(P.DIM))
-                t.append(f"{rr * 100:+.1f}" if rr is not None else "–", _st(P.MUTED))
-            if ch.fetched and w >= 130:
-                t.append(f"    fetched {ch.fetched.strftime('%H:%M')} ET", _st(P.DIM))
-        return t
+            atm, rr = O.atm_iv(ch), O.rr25(ch)
+            items.append(chip("ATM IV", f"{atm * 100:.0f}%" if atm else "–", P.ACCENT))
+            items.append(chip("RR", f"{rr * 100:+.1f}".replace("-", "−") if rr is not None else "–"))
+            items.append(chip("", f"{ch.dte}d", P.TEXT))
+        tag = "" if self.app.demo else self.app.quotes_tag()
+        if tag:
+            items.append(chip("quotes", tag, P.ACCENT))
+        elif ch and ch.fetched and not self.app.demo:
+            age = int((datetime.now(O.ET) - ch.fetched).total_seconds())
+            items.append(chip("updated", f"{age}s ago" if age < 120 else f"{age // 60}m ago", P.MUTED))
+        return chips_row(items, room)
+
+    def expiry_strip(self, w: int) -> Text:
+        """Two lines: an ATM-IV tick above each expiry (term structure at a glance), then the dates."""
+        ticks, labs = Text(no_wrap=True), Text(no_wrap=True)
+        if not self.expiries:
+            labs.append(f" {self.exp_note}", _st(P.DIM))
+            return Text("\n").join([ticks, labs])
+        today = date.today()
+        term = {i: v for i, _, v in self.term()}
+        vals = [v for v in term.values() if v]
+        lo, hi = (min(vals), max(vals)) if vals else (0, 1)
+        labels = [d.strftime("%d %b").lstrip("0") for d in self.expiries]
+        cell = max(len(x) for x in labels) + 2
+        n_fit = max(1, (w - 4) // cell)
+        start = max(0, min(self.exp_i - n_fit // 2, len(labels) - n_fit))
+        ticks.append("  ")
+        labs.append("‹ " if start > 0 else "  ", _st(P.DIM))
+        for i in range(start, min(len(labels), start + n_fit)):
+            sel = i == self.exp_i
+            v = term.get(i)
+            g = TICKS[1 + int(round((v - lo) / (hi - lo) * 7)) if hi > lo else 4] if v else " "
+            ticks.append(g.center(cell), _st(P.ACCENT if sel else P.DIM))
+            labs.append(labels[i].center(cell), _st(P.BG, P.ACCENT, True) if sel else _st(P.DIM))
+        if start + n_fit < len(labels):
+            labs.append(" ›", _st(P.DIM))
+        _ = today
+        return Text("\n", no_wrap=True).join([ticks, labs])
 
 
 # ---------------------------------------------------------------- OMON
 
 
-_COLS = [  # name, width, priority (higher drops first)
-    ("BID", 7, 0), ("ASK", 7, 0), ("LAST", 7, 3), ("IV", 6, 1), ("Δ", 6, 1), ("Γ", 7, 4), ("OI", 7, 2), ("VOL", 7, 5),
-]
+def _hbar(frac: float, width: int, colour: str, toward_left: bool, bg: str | None = None) -> Text:
+    """Solid bar with eighth-cell ends. toward_left: anchored on the right, grows leftwards."""
+    frac = max(0.0, min(1.0, frac))
+    eighths = int(round(frac * width * 8))
+    full, part = divmod(eighths, 8)
+    t = Text(no_wrap=True)
+    cells: list[tuple[str, Style]] = []
+    for j in range(width):  # j = distance from the anchor
+        if j < full:
+            cells.append(("█", _st(colour, bg)))
+        elif j == full and part:
+            if toward_left:  # right-aligned partial: left block in bg colour over a bar-coloured cell
+                cells.append((" ▏▎▍▌▋▊▉"[8 - part], _st(bg or P.PANEL, colour)))
+            else:
+                cells.append((" ▏▎▍▌▋▊▉"[part], _st(colour, bg)))
+        else:
+            cells.append((" ", _st(None, bg)))
+    if toward_left:
+        cells.reverse()
+    for ch_, st in cells:
+        t.append(ch_, st)
+    return t
 
 
 class OmonBody(Widget, can_focus=True):
@@ -398,23 +501,28 @@ class OmonBody(Widget, can_focus=True):
         Binding("home", "centre", show=False),
     ]
 
-    def __init__(self, scr: OmonScreen, **kw) -> None:
+    def __init__(self, scr: "OmonScreen", **kw) -> None:
         super().__init__(**kw)
         self.scr = scr
-        self.cursor: int | None = None  # row index into chain.rows
-        self.top = 0
+        self.cursor_k: float | None = None  # selected strike (kept across refreshes); None = ATM
+
+    def index(self, ch: O.Chain) -> int:
+        if self.cursor_k is not None:
+            for i, r in enumerate(ch.rows):
+                if r.strike >= self.cursor_k - 1e-9:
+                    return i
+        return O.atm_index(ch)
 
     def action_move(self, d: int) -> None:
         ch, _ = self.scr.chain_for(self.scr.exp_i)
         if not ch or not ch.rows:
             return
-        if self.cursor is None:
-            self.cursor = O.atm_index(ch)
-        self.cursor = max(0, min(len(ch.rows) - 1, self.cursor + d))
+        i = max(0, min(len(ch.rows) - 1, self.index(ch) + d))
+        self.cursor_k = ch.rows[i].strike
         self.refresh()
 
     def action_centre(self) -> None:
-        self.cursor = None
+        self.cursor_k = None
         self.refresh()
 
     def render(self) -> Text:
@@ -422,120 +530,268 @@ class OmonBody(Widget, can_focus=True):
         scr = self.scr
         ch, note = scr.chain_for(scr.exp_i)
         out = Text(no_wrap=True, overflow="crop")
-        out.append_text(scr.market_line(ch, w))
-        out.append("\n")
-        out.append_text(scr.expiry_tabs(w))
-        out.append("\n")
+        out.append_text(scr.expiry_strip(w))
+        out.append("\n\n")
         if ch is None:
-            out.append(f"\n  {note or 'loading chain…'}", _st(P.DIM))
+            out.append(f"  {note or 'loading…'}", _st(P.DIM))
             return crop(out, w)
-
-        # columns that fit on each side of the strike
-        strike_w = 10
-        side = (w - strike_w) // 2
-        cols = list(_COLS)
-        while sum(c[1] for c in cols) > side and len(cols) > 2:
-            worst = max(cols, key=lambda c: c[2])
-            cols.remove(worst)
-        spare = side - sum(c[1] for c in cols)
-        widths = [c[1] + spare // len(cols) for c in cols]
-        strike_w = w - 2 * side  # strike column absorbs the odd cell
-
-        def side_title(label: str, col: str) -> Text:
-            t = Text(label.center(side), _st(col, None, True))
-            return t
-
-        hdr = Text(no_wrap=True)
-        hdr.append_text(side_title("CALLS", P.CALL))
-        hdr.append("STRIKE".center(strike_w), _st(P.MUTED, None, True))
-        hdr.append_text(side_title("PUTS", P.PUT))
-        out.append("\n")
-        out.append_text(hdr)
-        out.append("\n")
-        names = Text(no_wrap=True)
-        cn = "".join(c[0].rjust(wd) for c, wd in zip(cols, widths))
-        names.append(cn, _st(P.DIM))
-        names.append(" " * strike_w)
-        names.append(cn, _st(P.DIM))
-        out.append_text(names)
-        out.append("\n")
-
-        rows = ch.rows
-        atm = O.atm_index(ch)
-        cur = self.cursor if self.cursor is not None else atm
-        body_h = max(1, h - 6 - 1)  # minus header lines and the spot divider
-        # keep the cursor visible, centred when possible
-        top = max(0, min(cur - body_h // 2, len(rows) - body_h))
-        spot = ch.spot
-        focused = self.has_focus
-        spot_drawn = False
-        lines = 0
-        for i in range(top, len(rows)):
-            if lines >= body_h + (0 if spot_drawn else 1):
-                break
-            r = rows[i]
-            if not spot_drawn and r.strike > spot and i > 0 and rows[i - 1].strike <= spot or \
-                    not spot_drawn and i == 0 and r.strike > spot:
-                lab = f" spot {_px(spot)} "
-                line = Text(no_wrap=True)
-                pad = (w - len(lab)) // 2
-                line.append("╌" * pad, _st(P.ACCENT_BG))
-                line.append(lab, _st(P.ACCENT))
-                line.append("╌" * (w - pad - len(lab)), _st(P.ACCENT_BG))
-                out.append_text(line)
+        card_right = w >= 150
+        card_w = 34 if card_right else 0
+        card_h = 0 if card_right else 4
+        tw = w - card_w - (2 if card_right else 0)
+        th = h - 3 - card_h - (1 if card_h else 0)
+        cur = self.index(ch)
+        table = self._table(ch, tw, th, cur)
+        if card_right:
+            card = self._card_v(ch, ch.rows[cur], card_w)
+            tl, cl = table.split("\n"), card.split("\n")
+            for i in range(max(len(tl), len(cl))):
+                left = tl[i] if i < len(tl) else Text(" " * tw)
+                left = crop(left, tw)
+                left.append(" " * max(0, tw - left.cell_len) + "  ")
+                out.append_text(left)
+                if i < len(cl):
+                    out.append_text(cl[i])
                 out.append("\n")
-                spot_drawn = True
-                lines += 1
-                if lines >= body_h + 1:
-                    break
-            sel = i == cur and (focused or self.cursor is not None)
-            out.append_text(self._row(r, cols, widths, strike_w, i == atm, sel, spot))
+        else:
+            out.append_text(table)
             out.append("\n")
-            lines += 1
+            out.append_text(self._card_h(ch, ch.rows[cur], w))
         return crop(out, w)
 
-    def _row(self, r: O.Row, cols, widths, strike_w, is_atm: bool, sel: bool, spot: float) -> Text:
-        t = Text(no_wrap=True)
-        for call, leg in ((True, r.call), (False, r.put)):
-            itm = (r.strike < spot) if call else (r.strike > spot)
-            bg = P.SELECT_BG if sel else P.ITM_BG if itm else None
-            usable = leg is not None and leg.usable
-            for (name, _, _), wd in zip(cols, widths):
-                txt, col = self._cell(name, leg, call)
-                if not usable and col != P.DIM:
-                    col = P.DIM
-                t.append(txt.rjust(wd)[-wd:], _st(col, bg))
+    # -------- the chain table
+
+    LIQ_MAX = 26
+
+    def _specs(self, side: int) -> list[tuple[str, int]]:
+        """Columns for one side, outermost first: liquidity bars, delta bar, IV, bid, ask."""
+        num_w, iv_w, d_w = 7, 4, 9
+        fixed = 2 * num_w + iv_w + d_w + 4
+        specs = [("d", d_w), ("iv", iv_w), ("bid", num_w), ("ask", num_w)]
+        room = side - fixed
+        if room < 6:
+            specs = [("iv", iv_w), ("bid", num_w), ("ask", num_w)]
+            room = side - (2 * num_w + iv_w + 3)
+        if room >= 4:
+            specs = [("liq", min(self.LIQ_MAX, room))] + specs
+        return specs
+
+    def _table(self, ch: O.Chain, w: int, h: int, cur: int) -> Text:
+        strike_w = 8
+        side = (w - strike_w) // 2
+        specs = self._specs(side)
+        rows = ch.rows
+        legs = [leg for r in rows for leg in (r.call, r.put) if leg is not None]
+        ivs = sorted(leg.iv for leg in legs if leg.usable and not leg.parity)
+        iv_lo = ivs[len(ivs) // 10] if ivs else 0.2
+        iv_hi = ivs[min(len(ivs) - 1, len(ivs) * 9 // 10)] if ivs else 0.6
+        liq_max = max([max(leg.oi, leg.vol) for leg in legs] or [1]) or 1
+        ctx = (ch, specs, side, strike_w, iv_lo, iv_hi, liq_max)
+        out = Text(no_wrap=True)
+        labels = {"liq": "OI ━VOL", "d": "Δ", "iv": "IV", "bid": "BID", "ask": "ASK"}
+        for call in (True, False):
+            hdr = Text(no_wrap=True)
+            order = specs
+            if not call:
+                order = [specs[-2], specs[-1], specs[-3]] + specs[:-3][::-1]
+            for k, (name, wd) in enumerate(order):
+                lab = labels[name]
+                if name == "liq" and wd < len(lab):
+                    lab = "OI"
+                txt = lab.rjust(wd) if (call or name in ("bid", "ask", "iv")) else lab.ljust(wd)
+                col = (P.CALL if call else P.PUT) if name == "liq" else P.DIM
+                hdr.append(txt, _st(col))
+                if k < len(order) - 1:
+                    hdr.append(" ")
+            pad = side - hdr.cell_len
             if call:
+                out.append(" " * max(0, pad))
+                out.append_text(hdr)
+                out.append(" " * strike_w)
+            else:
+                out.append_text(hdr)
+        out.append("\n")
+        body_h = max(1, h - 2)
+        top = max(0, min(cur - body_h // 2, len(rows) - body_h))
+        spot_drawn = False
+        lines = 0
+        atm = O.atm_index(ch)
+        for i in range(top, len(rows)):
+            if lines >= body_h:
+                break
+            r = rows[i]
+            if not spot_drawn and r.strike > ch.spot and (i == 0 or rows[i - 1].strike <= ch.spot):
+                spot_drawn = True
+                if i > top:
+                    lab = f" {_px(ch.spot)} "
+                    pad = (w - len(lab)) // 2
+                    out.append("╌" * pad, _st(GUIDE))
+                    out.append(lab, _st(P.ACCENT))
+                    out.append("╌" * (w - pad - len(lab)), _st(GUIDE))
+                    out.append("\n")
+                    lines += 1
+                    if lines >= body_h:
+                        break
+            out.append_text(self._row(r, ctx, i == atm, i == cur))
+            out.append("\n")
+            lines += 1
+        return out
+
+    def _row(self, r: O.Row, ctx, is_atm: bool, sel: bool) -> Text:
+        ch, specs, side, strike_w, iv_lo, iv_hi, liq_max = ctx
+        flash = getattr(self.scr, "flash", {})
+        now = time.monotonic()
+        t = Text(no_wrap=True)
+        for call in (True, False):
+            leg = r.call if call else r.put
+            itm = (r.strike < ch.spot) if call else (r.strike > ch.spot)
+            bg = P.SELECT_BG if sel else (P.ITM_BG if itm else None)
+            col = P.CALL if call else P.PUT
+            ok = leg is not None and leg.usable
+            cells: dict[str, Text] = {}
+            for name, wd in specs:
+                c = Text(no_wrap=True)
+                if name == "liq":
+                    # OI as a dim solid bar, VOL as a thin bright line inside it; both grow outward
+                    if leg is not None and (leg.oi or leg.vol):
+                        oi_c = leg.oi / liq_max * wd
+                        vol_c = round(leg.vol / liq_max * wd)
+                        oi_bg = _lerp_hex(col, P.PANEL, 0.78 if ok else 0.9)
+                        vol_fg = _lerp_hex(col, P.PANEL, 0.1 if ok else 0.6)
+                        seq = []
+                        for j in range(wd):
+                            cbg = oi_bg if j < round(oi_c) or (j == 0 and leg.oi) else bg
+                            seq.append(("━" if j < vol_c else " ", _st(vol_fg, cbg)))
+                        if call:
+                            seq.reverse()
+                        for g, st in seq:
+                            c.append(g, st)
+                    else:
+                        c.append(" " * wd, _st(None, bg))
+                elif name == "d":
+                    d = leg.delta if leg is not None else None
+                    num = _delta_txt(d).rjust(3)
+                    bar_w = wd - 4
+                    filled = abs(d) * bar_w if d is not None else 0
+                    full, half = int(filled), (filled - int(filled)) >= 0.5
+                    barc = _lerp_hex(col, P.PANEL, 0.25 if ok else 0.7)
+                    seq = ["━"] * full + (["╺" if call else "╸"] if half else [])
+                    seq += [" "] * (bar_w - len(seq))
+                    if call:
+                        c.append(num, _st(P.DIM, bg))
+                        c.append(" " + "".join(reversed(seq)), _st(barc, bg))
+                    else:
+                        c.append("".join(seq) + " ", _st(barc, bg))
+                        c.append(num, _st(P.DIM, bg))
+                elif name == "iv":
+                    if leg is not None and leg.iv and (ok or leg.parity):
+                        x = (leg.iv - iv_lo) / (iv_hi - iv_lo) if iv_hi > iv_lo else 0.5
+                        x = max(0.0, min(1.0, x))
+                        if leg.parity:  # ITM leg: the OTM leg's IV, shown dim and untinted
+                            c.append(f"{leg.iv * 100:.0f}".rjust(wd), _st(P.DIM, bg))
+                        else:
+                            c.append(f"{leg.iv * 100:.0f}".rjust(wd), _st(P.TEXT, _lerp_hex("#12263a", "#3d2412", x)))
+                    else:
+                        c.append("·".rjust(wd), _st(P.DIM, bg))
+                else:  # bid / ask, coloured by spread: tight bright, wide dim, very wide warm
+                    v = getattr(leg, name) if leg is not None else None
+                    sp = leg.spread_pct if leg is not None else None
+                    fg = P.DIM if not ok else P.TEXT if sp is not None and sp <= 0.04 else \
+                        P.MUTED if sp is not None and sp <= 0.12 else WIDE
+                    fbg = bg
+                    fl = flash.get((r.strike, call, name))
+                    if fl and now - fl[0] < 0.8:
+                        fbg = _lerp_hex(P.UP if fl[1] > 0 else P.DOWN, P.PANEL, 0.55)
+                    c.append(("–" if not v else _px(v)).rjust(wd), _st(fg, fbg))
+                cells[name] = c
+            order = [n for n, _ in specs] if call else [specs[-2][0], specs[-1][0], specs[-3][0]] + \
+                [n for n, _ in specs[:-3]][::-1]
+            seg = Text(no_wrap=True)
+            for k, name in enumerate(order):
+                seg.append_text(cells[name])
+                if k < len(order) - 1:
+                    seg.append(" ", _st(None, bg))
+            pad = side - seg.cell_len
+            if call:
+                t.append(" " * max(0, pad), _st(None, bg))
+                t.append_text(seg)
                 k = _strike(r.strike)
                 if is_atm:
                     t.append(k.center(strike_w), _st(P.BG, P.ACCENT, True))
                 else:
                     t.append(k.center(strike_w), _st(P.ACCENT if sel else P.TEXT, P.SELECT_BG if sel else P.RAISED, True))
+            else:
+                t.append_text(seg)
+                t.append(" " * max(0, pad), _st(None, bg))
         return t
 
-    @staticmethod
-    def _cell(name: str, leg: O.Leg | None, call: bool) -> tuple[str, str]:
+    # -------- detail card for the selected strike
+
+    def _greeks(self, ch: O.Chain, r: O.Row, call: bool) -> dict:
+        leg = r.call if call else r.put
         if leg is None:
-            return "", P.DIM
-        if name == "BID":
-            return _px(leg.bid) if leg.bid else "–", P.TEXT
-        if name == "ASK":
-            return _px(leg.ask) if leg.ask else "–", P.TEXT
-        if name == "LAST":
-            return _px(leg.last), P.MUTED
-        if name == "IV":
-            if leg.iv:
-                return f"{leg.iv * 100:.1f}", P.CALL if call else P.PUT
-            return (f"{leg.yiv * 100:.0f}*" if leg.yiv else "–"), P.DIM
-        if name == "Δ":
-            return ("–" if leg.delta is None else f"{leg.delta:+.2f}"), P.MUTED
-        if name == "Γ":
-            return ("–" if leg.gamma is None else f"{leg.gamma:.4f}"), P.MUTED
-        if name == "OI":
-            return _compact(leg.oi), P.MUTED
-        if name == "VOL":
-            return _compact(leg.vol), P.MUTED
-        return "", P.DIM
+            return {}
+        vol = leg.iv or leg.yiv
+        g = O.bs_full(call, ch.spot, r.strike, ch.t, ch.r, ch.q, vol) if vol else {}
+        mid = leg.mid or leg.last
+        be = (r.strike + mid if call else r.strike - mid) if mid else None
+        return {"mid": mid, "iv": leg.iv, **g, "oi": leg.oi, "vol": leg.vol, "be": be,
+                "spread": leg.spread, "spread_pct": leg.spread_pct * 100 if leg.spread_pct is not None else None,
+                "be_pct": (be / ch.spot - 1) * 100 if be else None, "lot": mid * 100 if mid else None}
+
+    def _fmt(self, key: str, g: dict) -> str:
+        v = g.get(key)
+        if v is None:
+            return "–"
+        return {
+            "mid": lambda: _px(v), "iv": lambda: f"{v * 100:.1f}%", "delta": lambda: f"{v:+.2f}",
+            "gamma": lambda: f"{v:.4f}", "theta": lambda: f"{v:+.2f}", "vega": lambda: f"{v:.2f}",
+            "oi": lambda: _compact(v), "vol": lambda: _compact(v), "be": lambda: _px(v),
+            "be_pct": lambda: f"{v:+.1f}%", "lot": lambda: f"${v:,.0f}",
+            "spread": lambda: _px(v), "spread_pct": lambda: f"{v:.1f}%",
+        }[key]()
+
+    ROWS = [("mid", "mid"), ("spread", "spread"), ("spread_pct", ""), ("iv", "IV"), ("delta", "Δ"), ("gamma", "Γ"), ("theta", "Θ /day"), ("vega", "vega"),
+            ("oi", "OI"), ("vol", "VOL"), ("be", "breakeven"), ("be_pct", ""), ("lot", "1 contract")]
+
+    def _card_v(self, ch: O.Chain, r: O.Row, w: int) -> Text:
+        gc, gp = self._greeks(ch, r, True), self._greeks(ch, r, False)
+        out = Text(no_wrap=True)
+        out.append(f" {_strike(r.strike)} ", _st(P.BG, P.ACCENT, True))
+        out.append(f"  {ch.expiry.strftime('%d %b').lstrip('0')} · {ch.dte}d", _st(P.MUTED))
+        out.append("\n\n")
+        lab_w, col_w = w - 22, 11
+        out.append(" " * lab_w + "CALL".rjust(col_w), _st(P.CALL, None, True))
+        out.append("PUT".rjust(col_w), _st(P.PUT, None, True))
+        out.append("\n")
+        for key, lab in self.ROWS:
+            out.append(lab.ljust(lab_w), _st(P.DIM))
+            for g in (gc, gp):
+                out.append(self._fmt(key, g).rjust(col_w), _st(P.MUTED if key in ("be_pct", "spread_pct") else P.TEXT))
+            out.append("\n")
+        return out
+
+    def _card_h(self, ch: O.Chain, r: O.Row, w: int) -> Text:
+        gc, gp = self._greeks(ch, r, True), self._greeks(ch, r, False)
+        keys = [("mid", "mid", 8), ("spread", "sprd", 7), ("iv", "IV", 7), ("delta", "Δ", 7), ("gamma", "Γ", 8), ("theta", "Θ/d", 7),
+                ("vega", "vega", 6), ("oi", "OI", 7), ("vol", "VOL", 7), ("be", "b/e", 8), ("be_pct", "", 7),
+                ("lot", "1 lot", 9)]
+        lead = 12
+        while sum(k[2] for k in keys) + lead > w and len(keys) > 4:
+            keys.pop(5 if len(keys) > 5 else -1)
+        out = Text(no_wrap=True)
+        out.append("─" * w, _st(GUIDE))
+        out.append("\n")
+        out.append(f" {_strike(r.strike)} ".ljust(lead), _st(P.ACCENT, None, True))
+        for _, lab, kw in keys:
+            out.append(lab.rjust(kw), _st(P.DIM))
+        out.append("\n")
+        for name, g, col in (("CALL", gc, P.CALL), ("PUT", gp, P.PUT)):
+            out.append(f" {name}".ljust(lead), _st(col, None, True))
+            for key, _, kw in keys:
+                out.append(self._fmt(key, g).rjust(kw), _st(P.MUTED if key == "be_pct" else P.TEXT))
+            out.append("\n")
+        return out
 
 
 class OmonScreen(OptionsScreen):
@@ -548,22 +804,100 @@ class OmonScreen(OptionsScreen):
         return [("↑↓ j k", "strike"), ("[ ]", "expiry"), ("home", "ATM"), ("tab", "SKEW"),
                 ("a-z", "command"), ("esc", "back")]
 
-    def subtitle(self) -> str:
-        if self.app.demo:
-            return "SIMULATED chain · IV ours from mid, Black-Scholes Δ Γ"
-        return "IV: ours from bid/ask mid (Black-Scholes, r ^IRX, q trailing) · * = Yahoo IV · dim = no bid or OI<10"
-
-    def on_chain(self, exp: date) -> None:
-        if self.expiries and exp == self.expiries[self.exp_i]:
-            self.body.cursor = None
-        self.paint()
+    def action_expiry(self, d: int) -> None:
+        self.body.cursor_k = None  # new expiry: back to ATM
+        super().action_expiry(d)
 
 
 # ---------------------------------------------------------------- SKEW
 
 
+def _smooth(vals: list[float]) -> list[float]:
+    if len(vals) < 3:
+        return vals
+    return [vals[0]] + [0.25 * vals[i - 1] + 0.5 * vals[i] + 0.25 * vals[i + 1] for i in range(1, len(vals) - 1)] + [vals[-1]]
+
+
+def _interp(xs: list[float], ys: list[float], x: float) -> float | None:
+    if not xs or x < xs[0] or x > xs[-1]:
+        return None
+    for i in range(1, len(xs)):
+        if x <= xs[i]:
+            x0, x1 = xs[i - 1], xs[i]
+            return ys[i - 1] + (ys[i] - ys[i - 1]) * ((x - x0) / (x1 - x0) if x1 > x0 else 0)
+    return ys[-1]
+
+
+def _strike_at_delta(ch: O.Chain, target: float, call: bool) -> tuple[float, float] | None:
+    best = None
+    for row in ch.rows:
+        leg = row.call if call else row.put
+        if leg is None or not leg.usable or leg.delta is None:
+            continue
+        d = abs(leg.delta - target)
+        if best is None or d < best[0]:
+            best = (d, row.strike, leg.iv)
+    return (best[1], best[2]) if best and best[0] < 0.12 else None
+
+
+class _Canvas:
+    """Half-block pixel canvas: two pixels per cell vertically, plus per-cell glyph overlays."""
+
+    def __init__(self, w: int, h: int) -> None:
+        self.w, self.h = w, h
+        self.px: dict[tuple[int, int], str] = {}
+        self.shade: dict[tuple[int, int], str] = {}  # cell -> bg tint
+        self.glyph: dict[tuple[int, int], tuple[str, str]] = {}
+
+    def line(self, pts: list[tuple[int, int, str]]) -> None:
+        """pts: (col, pixel row from top, colour), one per column; joins columns vertically."""
+        prev = None
+        for c, p, col in pts:
+            if prev is not None and prev[0] == c - 1:
+                a, b = sorted((prev[1], p))
+                mid = (a + b) // 2
+                for q in range(a, b + 1):
+                    self.px[(c if q >= mid else c - 1, q) if p < prev[1] else (c if q <= mid else c - 1, q)] = col
+            self.px[(c, p)] = col
+            prev = (c, p)
+
+    def render(self, guides: dict[int, str] | None = None) -> list[Text]:
+        rows = []
+        for r in range(self.h):
+            t = Text(no_wrap=True)
+            run, run_st = "", None
+            for c in range(self.w):
+                if (c, r) in self.glyph:
+                    g, col = self.glyph[(c, r)]
+                    ch_, st = g, _st(col, self.shade.get((c, r)))
+                else:
+                    a, b = self.px.get((c, 2 * r)), self.px.get((c, 2 * r + 1))
+                    sh = self.shade.get((c, r))
+                    if a and b:
+                        ch_, st = ("█", _st(a)) if a == b else ("▀", _st(a, b))
+                    elif a:  # line in the top half: the bottom half is under the curve, so shaded
+                        ch_, st = "▀", _st(a, sh)
+                    elif b:
+                        ch_, st = "▄", _st(b)
+                    elif sh:
+                        ch_, st = " ", _st(None, sh)
+                    elif guides and r in guides:
+                        ch_, st = "─", _st(GUIDE)
+                    else:
+                        ch_, st = " ", _st()
+                if st != run_st and run:
+                    t.append(run, run_st)
+                    run = ""
+                run_st = st
+                run += ch_
+            if run:
+                t.append(run, run_st)
+            rows.append(t)
+        return rows
+
+
 class SkewBody(Widget, can_focus=True):
-    def __init__(self, scr: SkewScreen, **kw) -> None:
+    def __init__(self, scr: "SkewScreen", **kw) -> None:
         super().__init__(**kw)
         self.scr = scr
 
@@ -572,173 +906,190 @@ class SkewBody(Widget, can_focus=True):
         scr = self.scr
         ch, note = scr.chain_for(scr.exp_i)
         out = Text(no_wrap=True, overflow="crop")
-        out.append_text(scr.market_line(ch, w))
-        out.append("\n")
-        out.append_text(scr.expiry_tabs(w))
-        out.append("\n")
-        term_h = 6 if h >= 22 else 0
-        plot_h = max(4, h - 2 - 3 - term_h)  # header 2, legend+axis 3
+        out.append_text(scr.expiry_strip(w))
+        out.append("\n\n")
+        term_h = 7 if h >= 24 else 0
+        plot_h = max(4, h - 3 - term_h - 1)
         if ch is None:
-            out.append(f"\n  {note or 'loading chain…'}", _st(P.DIM))
+            out.append(f"  {note or 'loading…'}", _st(P.DIM))
+            out.append("\n" * plot_h)
         else:
             out.append_text(self._smile(ch, w, plot_h))
         if term_h:
-            out.append_text(self._term(w))
+            out.append("\n")
+            out.append_text(self._term(w, term_h))
         return crop(out, w)
-
-    # -------- smile
 
     def _smile(self, ch: O.Chain, w: int, ph: int) -> Text:
         scr = self.scr
-        calls, puts, kept, dropped = O.smile(ch)
+        curve = O.smile_curve(ch)
         out = Text(no_wrap=True)
-        legend = Text(no_wrap=True)
-        legend.append(" ● OTM calls", _st(P.CALL))
-        legend.append("  ● OTM puts", _st(P.PUT))
-        legend.append("  ┊ spot", _st(P.MUTED))
-        legend.append(f"     {kept} strikes · dropped {dropped}", _st(P.TEXT))
-        legend.append(f" (no bid, OI<{O.MIN_OI}, or no IV)" if w >= 110 else "", _st(P.DIM))
-        mode = "moneyness" if scr.moneyness else "strike"
-        hint = Text(f"x: {mode}  m toggles ", _st(P.DIM))
-        legend.append(" " * max(1, w - legend.cell_len - hint.cell_len))
-        legend.append_text(hint)
-        out.append_text(legend)
-        out.append("\n")
-        pts = [(k, v, True) for k, v in calls] + [(k, v, False) for k, v in puts]
-        if len(pts) < 3:
-            out.append("\n  not enough clean strikes to draw a smile", _st(P.DIM))
-            out.append("\n" * max(0, ph))
-            return out
+        if len(curve) < 3:
+            out.append("  too few clean strikes", _st(P.DIM))
+            return out + Text("\n" * ph)
         spot = ch.spot
+        cmp_ch = None
+        if scr.compare is not None:
+            cmp_ch, _ = scr.chain_for(scr.compare)
 
-        def xval(k: float) -> float:
-            return (k / spot - 1) * 100 if scr.moneyness else k
+        def xv(k: float, s: float = spot) -> float:
+            return (k / s - 1) * 100 if scr.moneyness else k
 
-        # x range: clean points, trimmed to the 2nd..98th percentile so a stray far wing doesn't squash it
-        ks = sorted(p[0] for p in pts)
-        lo_k = ks[int(len(ks) * 0.02)]
-        hi_k = ks[min(len(ks) - 1, int(len(ks) * 0.98))]
-        pts = [p for p in pts if lo_k <= p[0] <= hi_k]
-        x0, x1 = xval(lo_k), xval(hi_k)
-        if x1 <= x0:
-            x1 = x0 + 1
-        ivs = [p[1] for p in pts]
-        y0, y1 = min(ivs), max(ivs)
-        pad = (y1 - y0) * 0.1 or 0.02
+        ks = [k for k, _, _ in curve]
+        ys = _smooth([v for _, v, _ in curve])
+        xs = [xv(k) for k in ks]
+        x0, x1 = xs[0], xs[-1]
+        allv = list(ys)
+        cmp_xy = None
+        if cmp_ch is not None:
+            cc = O.smile_curve(cmp_ch)
+            if len(cc) >= 3:
+                cmp_xy = ([xv(k, cmp_ch.spot) for k, _, _ in cc], _smooth([v for _, v, _ in cc]))
+                allv += [v for x, v in zip(*cmp_xy) if x0 <= x <= x1]
+        y0, y1 = min(allv), max(allv)
+        pad = (y1 - y0) * 0.12 or 0.02
         y0, y1 = max(0.0, y0 - pad), y1 + pad
-        axis_w = 8
+        axis_w = 7
         pw = max(10, w - axis_w)
-        grid: list[list[tuple[str, str | None]]] = [[(" ", None) for _ in range(pw)] for _ in range(ph)]
+        cv = _Canvas(pw, ph)
+        py = ph * 2
+
+        def col_x(c: int) -> float:
+            return x0 + (x1 - x0) * c / (pw - 1)
 
         def cx(x: float) -> int:
-            return max(0, min(pw - 1, int(round((x - x0) / (x1 - x0) * (pw - 1)))))
+            return max(0, min(pw - 1, round((x - x0) / (x1 - x0) * (pw - 1))))
 
-        def ry(v: float) -> int:
-            return max(0, min(ph - 1, ph - 1 - int(round((v - y0) / (y1 - y0) * (ph - 1)))))
+        def pix(v: float) -> int:
+            return max(0, min(py - 1, py - 1 - round((v - y0) / (y1 - y0) * (py - 1))))
 
-        # spot line
-        sx = cx(xval(spot)) if x0 <= xval(spot) <= x1 else None
-        if sx is not None:
-            for r in range(ph):
-                grid[r][sx] = ("┊", P.MUTED)
-        # y ticks
-        ticks = _ticks(y0, y1, max(2, ph // 3))
-        tick_rows = {ry(t): t for t in ticks}
-        for r in tick_rows:
-            for c in range(0, pw, 4):
-                if grid[r][c][0] == " ":
-                    grid[r][c] = ("·", P.GRID)
-        # points: calls/puts, overlap shown white
-        for k, v, is_call in pts:
-            r, c = ry(v), cx(xval(k))
-            prev = grid[r][c]
-            colr = P.CALL if is_call else P.PUT
-            if prev[0] == "●" and prev[1] != colr:
-                grid[r][c] = ("●", P.TEXT)
-            else:
-                grid[r][c] = ("●", colr)
-        for r in range(ph):
-            row = Text(no_wrap=True)
-            run, run_col = "", None
-            for ch_, col in grid[r]:
-                if col != run_col and run:
-                    row.append(run, _st(run_col))
-                    run = ""
-                run_col = col
-                run += ch_
-            if run:
-                row.append(run, _st(run_col))
-            if r in tick_rows:
-                row.append(f"┤{tick_rows[r] * 100:>6.1f}%", _st(P.MUTED))
-            else:
-                row.append("│", _st(P.GRID))
+        sx = xv(spot)
+        if cmp_xy:
+            pts = []
+            for c in range(pw):
+                v = _interp(cmp_xy[0], cmp_xy[1], col_x(c))
+                if v is not None:
+                    pts.append((c, pix(v), "#4b5363"))
+            cv.line(pts)
+        pts = []
+        for c in range(pw):
+            x = col_x(c)
+            v = _interp(xs, ys, x)
+            if v is None:
+                continue
+            colour = P.PUT if x < sx else P.CALL
+            p = pix(v)
+            pts.append((c, p, colour))
+            tint = _lerp_hex(colour, P.PANEL, 0.9)
+            for r in range(p // 2, ph):
+                cv.shade[(c, r)] = tint
+        cv.line(pts)
+
+        def label(k: float, v: float, text: str, colour: str, marker: str) -> None:
+            c, r = cx(xv(k)), pix(v) // 2
+            cv.glyph[(c, r)] = (marker, colour)
+            lr = r - 1 if r >= 1 else r + 1
+            start = max(0, min(pw - len(text), c - len(text) // 2))
+            if all((cc, lr) not in cv.glyph for cc in range(start, start + len(text))):
+                for j, chr_ in enumerate(text):
+                    cv.glyph[(start + j, lr)] = (chr_, colour)
+
+        atm = O.atm_iv(ch)
+        imin = min(range(len(ys)), key=lambda i: ys[i])
+        if abs(xs[imin] - sx) > (x1 - x0) * 0.06:
+            label(ks[imin], ys[imin], f"min {ys[imin] * 100:.0f}%", P.MUTED, "•")
+        for target, is_call, name in ((-0.25, False, "25Δp"), (0.25, True, "25Δc")):
+            got = _strike_at_delta(ch, target, is_call)
+            if got and x0 <= xv(got[0]) <= x1:
+                v = _interp(xs, ys, xv(got[0])) or got[1]
+                label(got[0], v, f"{name} {got[1] * 100:.0f}%", P.CALL if is_call else P.PUT, "◆")
+        if atm and x0 <= sx <= x1:
+            label(spot, _interp(xs, ys, sx) or atm, f"ATM {atm * 100:.0f}%", P.ACCENT, "●")
+
+        guides = {}
+        for t in _ticks(y0, y1, 3)[:4]:
+            guides[pix(t) // 2] = f"{t * 100:.0f}%"
+        lines = cv.render(set(guides) and {r: "" for r in guides})
+        for r, row in enumerate(lines):
             out.append_text(row)
+            out.append(f" {guides[r]:>{axis_w - 1}}" if r in guides else " " * axis_w, _st(P.DIM))
             out.append("\n")
-        # x axis labels
         axis = [" "] * pw
-        n_lab = max(2, pw // 14)
-        for x in _ticks(x0, x1, n_lab):
+        for x in _ticks(x0, x1, max(2, pw // 24)):
             lab = (f"{x:+.0f}%" if round(x) else "0%") if scr.moneyness else _strike(round(x, 2))
             pos = min(pw - len(lab), max(0, cx(x) - len(lab) // 2))
-            if all(a == " " for a in axis[max(0, pos - 1): pos + len(lab) + 1]):
+            if all(a == " " for a in axis[max(0, pos - 2): pos + len(lab) + 2]):
                 axis[pos: pos + len(lab)] = list(lab)
-        out.append("".join(axis), _st(P.MUTED))
-        out.append("└" + "─" * (axis_w - 1), _st(P.GRID))
-        out.append("\n")
+        out.append("".join(axis), _st(P.DIM))
         return out
 
-    # -------- term structure strip
-
-    def _term(self, w: int) -> Text:
+    def _term(self, w: int, th: int) -> Text:
         scr = self.scr
+        term = [(i, d, v) for i, d, v in scr.term() if v and d > 0]
         out = Text(no_wrap=True)
-        term = scr.term()
-        title = Text(no_wrap=True)
-        title.append(" TERM STRUCTURE", _st(P.MUTED, None, True))
-        title.append("  ATM IV by expiry", _st(P.DIM))
-        done = sum(1 for _, v, _ in term if v is not None)
-        if scr.term_target and done < scr.term_target:
-            title.append(f"   loading {done}/{scr.term_target}…", _st(P.DIM))
+        title = Text(" TERM", _st(P.MUTED, None, True))
+        loaded = sum(1 for _, _, v in scr.term() if v)
+        if scr._term_picks and loaded < len(scr._term_picks):
+            title.append(f"  {loaded}/{len(scr._term_picks)}", _st(P.DIM))
         out.append_text(title)
         out.append("\n")
-        if not term:
-            out.append("  " + (scr.exp_note or "waiting for expiries…"), _st(P.DIM))
-            out.append("\n" * 5)
+        ph = th - 2
+        if len(term) < 2:
+            out.append("\n" * ph)
             return out
-        col_w = 8
-        n = max(1, min(len(term), (w - 2) // col_w))
-        term = term[:n]
-        vals = [v for _, v, _ in term if v]
-        vmax = max(vals) if vals else 1
-        vmin = min(vals) if vals else 0
-        base = max(0.0, vmin - (vmax - vmin) * 0.6 - 0.01)
-        bar_rows = 3
-        for br in range(bar_rows):
-            row = Text(no_wrap=True)
-            row.append(" ")
-            for i, (dte, v, sel) in enumerate(term):
-                if v is None:
-                    row.append(" " * col_w)
-                    continue
-                level = (v - base) / (vmax - base) * bar_rows * 8 if vmax > base else 8
-                cell = int(max(0, min(8, level - (bar_rows - 1 - br) * 8)))
-                glyph = D_EIGHTHS[cell]
-                col = P.ACCENT if sel else P.MUTED
-                row.append(f"  {glyph * 4}  ", _st(col))
+        lab_w = 7
+        pw = max(10, w - 2 * lab_w)
+        xs = [math.sqrt(d) for _, d, _ in term]
+        vs = [v for _, _, v in term]
+        x0, x1 = xs[0], xs[-1]
+        lo, hi = min(vs), max(vs)
+        pad = (hi - lo) * 0.15 or 0.01
+        lo, hi = lo - pad, hi + pad
+        py = ph * 2
+        cv = _Canvas(pw, ph)
+
+        def cx(x: float) -> int:
+            return max(0, min(pw - 1, round((x - x0) / (x1 - x0) * (pw - 1)))) if x1 > x0 else 0
+
+        def pix(v: float) -> int:
+            return max(0, min(py - 1, py - 1 - round((v - lo) / (hi - lo) * (py - 1))))
+
+        pts = []
+        for c in range(pw):
+            x = x0 + (x1 - x0) * c / (pw - 1)
+            v = _interp(xs, vs, x)
+            if v is not None:
+                pts.append((c, pix(v), P.MUTED))
+        cv.line(pts)
+        sel = next(((x, d, v) for (i, d, v), x in zip(term, xs) if i == scr.exp_i), None)
+        for x, v in ((xs[0], vs[0]), (xs[-1], vs[-1])):
+            cv.glyph[(cx(x), pix(v) // 2)] = ("•", P.MUTED)
+        if sel:
+            cv.glyph[(cx(sel[0]), pix(sel[2]) // 2)] = ("●", P.ACCENT)
+        rows = cv.render()
+        first_r, last_r = pix(vs[0]) // 2, pix(vs[-1]) // 2
+        for r, row in enumerate(rows):
+            out.append(f"{vs[0] * 100:.0f}% ".rjust(lab_w) if r == first_r else " " * lab_w, _st(P.MUTED))
             out.append_text(row)
+            out.append(f" {vs[-1] * 100:.0f}%".ljust(lab_w) if r == last_r else " " * lab_w, _st(P.MUTED))
             out.append("\n")
-        vals_row = Text(" ", no_wrap=True)
-        labs_row = Text(" ", no_wrap=True)
-        for dte, v, sel in term:
-            vals_row.append((f"{v * 100:.1f}%" if v else "…").center(col_w), _st(P.ACCENT if sel else P.TEXT, None, sel))
-            labs_row.append(f"{dte}d".center(col_w), _st(P.ACCENT if sel else P.DIM))
-        out.append_text(vals_row)
-        out.append("\n")
-        out.append_text(labs_row)
+        axis = [" "] * pw
+        marks = [(xs[0], f"{term[0][1]}d", P.DIM), (xs[-1], f"{term[-1][1]}d", P.DIM)]
+        for x, lab, _ in marks:
+            pos = min(pw - len(lab), max(0, cx(x) - len(lab) // 2))
+            axis[pos: pos + len(lab)] = list(lab)
+        line = Text(" " * lab_w, no_wrap=True)
+        line.append("".join(axis), _st(P.DIM))
+        if sel:
+            lab = f"{sel[2] * 100:.0f}% · {sel[1]}d"
+            pos = min(pw - len(lab), max(0, cx(sel[0]) - len(lab) // 2))
+            line = Text(" " * lab_w, no_wrap=True)
+            ax = "".join(axis)
+            line.append(ax[:pos], _st(P.DIM))
+            line.append(lab, _st(P.ACCENT, None, True))
+            line.append(ax[pos + len(lab):], _st(P.DIM))
+        out.append_text(line)
         return out
-
-
-D_EIGHTHS = " ▁▂▃▄▅▆▇█"
 
 
 def _ticks(lo: float, hi: float, n: int) -> list[float]:
@@ -750,7 +1101,7 @@ def _ticks(lo: float, hi: float, n: int) -> list[float]:
     step = min((m * mag for m in (1, 2, 2.5, 5, 10) if m * mag >= raw), default=raw)
     t = math.ceil(lo / step) * step
     out = []
-    while t <= hi:
+    while t <= hi + 1e-12:
         out.append(t)
         t += step
     return out
@@ -758,64 +1109,43 @@ def _ticks(lo: float, hi: float, n: int) -> list[float]:
 
 class SkewScreen(OptionsScreen):
     FUNC = "SKEW"
-    TERM_MAX = 12
-    BINDINGS = OptionsScreen.BINDINGS + [Binding("m", "moneyness", show=False)]
+    BINDINGS = OptionsScreen.BINDINGS + [Binding("m", "moneyness", show=False), Binding("c", "compare", show=False)]
 
     def __init__(self, sec: D.Security) -> None:
         self.moneyness = True
-        self.term_target = 0
+        self.compare: int | None = None
         super().__init__(sec)
 
     def make_body(self) -> Widget:
         return SkewBody(self, id="skew")
 
     def body_keys(self) -> str:
-        return "m"
+        return "mc"
 
     def hints(self) -> list[tuple[str, str]]:
-        return [("[ ]", "expiry"), ("m", "strike / moneyness"), ("tab", "OMON"), ("a-z", "command"),
+        return [("[ ]", "expiry"), ("c", "compare"), ("m", "strike/%"), ("tab", "OMON"), ("a-z", "command"),
                 ("esc", "back")]
 
-    def subtitle(self) -> str:
-        if self.app.demo:
-            return "SIMULATED · IV ours from mid"
-        return "IV ours from bid/ask mid · ATM = IV interpolated at spot (call/put average)"
+    def chips(self, room: int) -> Text:
+        base = super().chips(room)
+        if self.compare is not None and self.expiries:
+            d = self.expiries[self.compare]
+            base.append(" ")
+            base.append_text(chip("vs", d.strftime("%d %b").lstrip("0"), P.MUTED))
+        return base
 
     def action_moneyness(self) -> None:
         self.moneyness = not self.moneyness
         self.body.refresh()
 
-    def on_expiries(self) -> None:
-        # term structure: expiries out to ~1 year, at most TERM_MAX, fetched one by one
-        today = date.today()
-        picks = [i for i, d in enumerate(self.expiries) if (d - today).days <= 400][: self.TERM_MAX]
-        self.term_target = len(picks)
-        self._term_picks = picks
-        if self.app.demo:
-            for i in picks:
-                self.want_chain(i, then_paint=False)
-            return
-        self._load_term(self.symbol, [self.expiries[i] for i in picks], self.spot)
-
-    @work(thread=True, group="term", exclusive=True)
-    def _load_term(self, symbol: str, exps: list[date], spot: float | None) -> None:
-        for exp in exps:
-            got = _CHAINS.get((symbol, exp))
-            if got and got[1] is not None and time.monotonic() - got[0] < CHAIN_TTL:
-                continue
-            try:
-                ch, err = O.fetch_chain(symbol, exp, spot), ""
-            except Exception as e:
-                ch, err = None, f"no data ({str(e)[:40]})"
-            _CHAINS[(symbol, exp)] = (time.monotonic(), ch, err)
-            self.app.call_from_thread(self.body.refresh)
-
-    def term(self) -> list[tuple[int, float | None, bool]]:
-        today = date.today()
-        out = []
-        for i in getattr(self, "_term_picks", []):
-            exp = self.expiries[i]
-            got = _CHAINS.get((self.symbol, exp))
-            v = O.atm_iv(got[1]) if got and got[1] else None
-            out.append(((exp - today).days, v, i == self.exp_i))
-        return out
+    def action_compare(self) -> None:
+        """Overlay the expiry about a month further out (or the next one) for comparison; again to clear."""
+        if self.compare is not None or not self.expiries:
+            self.compare = None
+        else:
+            cur = self.expiries[self.exp_i]
+            later = [i for i, d in enumerate(self.expiries) if (d - cur).days >= 25]
+            self.compare = later[0] if later else (self.exp_i - 1 if self.exp_i > 0 else None)
+            if self.compare is not None:
+                self.want_chain(self.compare)
+        self.paint()

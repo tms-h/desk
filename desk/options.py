@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 
 ET = ZoneInfo("America/New_York")
 MIN_OI = 10  # strikes with less open interest than this are too thin to trust for IV
+MAX_SPREAD_VOL = 8.0  # bid/ask wider than this many vol points: the mid is a guess (e.g. stale closing quotes)
 
 
 # ---------------------------------------------------------------- Black-Scholes (with dividend yield)
@@ -76,10 +77,23 @@ class Leg:
     last: float | None
     vol: int
     oi: int
-    iv: float | None = None      # ours, from the mid
+    iv: float | None = None      # ours: solved from the OTM leg's mid at this strike
     yiv: float | None = None     # Yahoo's, for reference
     delta: float | None = None
     gamma: float | None = None
+    parity: bool = False         # ITM leg: IV borrowed from the OTM leg (put-call parity)
+    wide: bool = False           # spread wider than MAX_SPREAD_VOL vol points
+
+    @property
+    def spread(self) -> float | None:
+        if self.bid and self.ask and self.ask >= self.bid > 0:
+            return self.ask - self.bid
+        return None
+
+    @property
+    def spread_pct(self) -> float | None:
+        m = self.mid
+        return self.spread / m if m and self.spread is not None else None
 
     @property
     def mid(self) -> float | None:
@@ -89,8 +103,8 @@ class Leg:
 
     @property
     def usable(self) -> bool:
-        """Good enough to put on a smile: real two-sided market, some open interest, solvable IV."""
-        return bool(self.bid and self.bid > 0 and self.oi >= MIN_OI and self.iv)
+        """Good enough to put on a smile: real two-sided market, not too wide, some open interest, solvable IV."""
+        return bool(self.bid and self.bid > 0 and not self.wide and self.oi >= MIN_OI and self.iv)
 
 
 @dataclass
@@ -123,16 +137,29 @@ def year_frac(expiry: date, now: datetime | None = None) -> float:
 
 
 def enrich(ch: Chain) -> Chain:
-    """Fill our IV (from mid) and greeks for every leg."""
+    """IV the way a trader quotes it: solve only from the OTM leg at each strike (puts below spot,
+    calls at or above), and give the ITM leg that same IV (put-call parity), flagged `parity`.
+    Deep ITM mids are wide and noisy; their own IVs jump around between neighbouring strikes."""
     for row in ch.rows:
+        otm_call = row.strike >= ch.spot
+        otm, itm = (row.call, row.put) if otm_call else (row.put, row.call)
+        iv = None
+        if otm is not None and otm.mid:
+            iv = implied_vol(otm_call, otm.mid, ch.spot, row.strike, ch.t, ch.r, ch.q)
+        if otm is not None:
+            otm.iv = iv
+        if itm is not None:
+            itm.iv, itm.parity = iv, iv is not None
         for call, leg in ((True, row.call), (False, row.put)):
             if leg is None:
                 continue
-            m = leg.mid
-            leg.iv = implied_vol(call, m, ch.spot, row.strike, ch.t, ch.r, ch.q) if m else None
             vol = leg.iv or leg.yiv
             if vol and 0.01 < vol < 5:
                 leg.delta, leg.gamma = bs_greeks(call, ch.spot, row.strike, ch.t, ch.r, ch.q, vol)
+                vega = leg.gamma * ch.spot ** 2 * vol * ch.t / 100  # per vol point (vega = gamma S^2 vol T)
+                leg.wide = leg.spread is not None and vega > 0 and leg.spread / vega > MAX_SPREAD_VOL
+        if itm is not None and otm is not None and otm.wide:
+            itm.wide = True  # its IV came from that unreliable mid
     return ch
 
 
@@ -145,7 +172,7 @@ def atm_index(ch: Chain) -> int:
 def smile(ch: Chain) -> tuple[list[tuple[float, float]], list[tuple[float, float]], int, int]:
     """OTM wings only (puts below spot, calls above), the standard clean smile, within about
     four standard deviations of spot. Returns (call points, put points, kept, dropped) as (strike, iv);
-    junk legs (no bid, thin OI, no IV) are dropped and counted."""
+    junk legs (no bid, spread too wide, thin OI, no IV) are dropped and counted."""
     atm = atm_iv(ch) or 0.5
     band = min(0.6, max(0.1, 4 * atm * math.sqrt(ch.t)))
     calls, puts, kept, dropped = [], [], 0, 0
@@ -311,3 +338,29 @@ def demo_chain(symbol: str, spot: float, expiry: date) -> Chain:
                             vol=int(oi * rnd.random() * 0.4), oi=oi, yiv=vol))
         rows.append(Row(k, legs[0], legs[1]))
     return enrich(Chain(symbol, expiry, spot, 0.04, 0.005, t, rows, datetime.now(ET)))
+
+
+def bs_full(call: bool, s: float, k: float, t: float, r: float, q: float, vol: float) -> dict:
+    """delta, gamma, theta (per calendar day), vega (per 1 vol point)."""
+    if t <= 0 or vol <= 0:
+        return {"delta": None, "gamma": None, "theta": None, "vega": None}
+    sq = vol * math.sqrt(t)
+    d1 = (math.log(s / k) + (r - q + 0.5 * vol * vol) * t) / sq
+    d2 = d1 - sq
+    dq, dr = math.exp(-q * t), math.exp(-r * t)
+    pdf = _npdf(d1)
+    delta = dq * _ncdf(d1) if call else dq * (_ncdf(d1) - 1.0)
+    gamma = dq * pdf / (s * sq)
+    vega = s * dq * pdf * math.sqrt(t) / 100.0
+    common = -s * dq * pdf * vol / (2 * math.sqrt(t))
+    if call:
+        theta = common - r * k * dr * _ncdf(d2) + q * s * dq * _ncdf(d1)
+    else:
+        theta = common + r * k * dr * _ncdf(-d2) - q * s * dq * _ncdf(-d1)
+    return {"delta": delta, "gamma": gamma, "theta": theta / 365.0, "vega": vega}
+
+
+def smile_curve(ch: Chain) -> list[tuple[float, float, bool]]:
+    """Clean OTM smile points sorted by strike: (strike, iv, is_call)."""
+    calls, puts, _, _ = smile(ch)
+    return sorted([(k, v, False) for k, v in puts] + [(k, v, True) for k, v in calls])
