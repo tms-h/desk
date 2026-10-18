@@ -193,6 +193,21 @@ def reaction(prev_close: float, next_close: float) -> float:
     return next_close / prev_close - 1
 
 
+def reaction_window(dates: list[str], event: str, amc: bool) -> tuple[int, int] | None:
+    """Indices (before, after) into sorted ISO trading dates for an earnings print on ISO date `event`.
+    AMC: before = last date <= event, after = the next date. BMO: before = last date < event,
+    after = first date >= event. None if the window is not fully inside the data."""
+    if amc:
+        before = max((i for i, d in enumerate(dates) if d <= event), default=None)
+        after = None if before is None else before + 1
+    else:
+        after = next((i for i, d in enumerate(dates) if d >= event), None)
+        before = None if after is None else after - 1
+    if before is None or after is None or before < 0 or after >= len(dates):
+        return None
+    return before, after
+
+
 def move_stats(moves: list[float], implied: float | None) -> dict:
     """mean |move|, median |move|, and how many of the moves beat the implied move."""
     a = sorted(abs(m) for m in moves)

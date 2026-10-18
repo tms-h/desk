@@ -89,7 +89,11 @@ def daily_closes(symbols: list[str], period: str = "6mo") -> dict[str, list[tupl
     out: dict[str, list[tuple[str, float]]] = {}
     for s in symbols:
         try:
-            c = (df[s] if len(symbols) > 1 else df)["Close"].dropna()
+            try:
+                sub = df[s]
+            except KeyError:
+                sub = df
+            c = sub["Close"].dropna()
             out[s] = [(d.date().isoformat(), float(v)) for d, v in c.items()]
         except Exception:
             out[s] = []
@@ -105,3 +109,32 @@ def currencies(symbols: list[str]) -> dict[str, str]:
 
     with ThreadPoolExecutor(8) as ex:
         return {r[0]: r[1] for r in ex.map(_safe(one), symbols) if r and r[1]}
+
+
+# ---------------------------------------------------------------- earnings (EM)
+
+
+def earnings_dates(symbol: str, limit: int = 12) -> list[dict]:
+    """[{date: ISO, amc: bool, eps_est, eps}] newest first; amc = reported after the close (time >= 12:00)."""
+    import yfinance as yf
+
+    t = yf.Ticker(symbol)
+    out = []
+    try:
+        df = t.get_earnings_dates(limit=limit)
+    except Exception:
+        df = None
+    if df is not None:
+        for ts, r in df.iterrows():
+            out.append({"date": ts.date().isoformat(), "amc": ts.hour >= 12,
+                        "eps_est": _num(r.get("EPS Estimate")), "eps": _num(r.get("Reported EPS"))})
+    if not out or out[0]["eps"] is not None:  # no upcoming row: fall back to the calendar
+        try:
+            cal = t.calendar or {}
+            nxt = (cal.get("Earnings Date") or [None])[0]
+            if nxt is not None and (not out or nxt.isoformat() > out[0]["date"]):
+                out.insert(0, {"date": nxt.isoformat(), "amc": True, "eps_est": _num(cal.get("Earnings Average")),
+                               "eps": None, "guess_time": True})
+        except Exception:
+            pass
+    return out

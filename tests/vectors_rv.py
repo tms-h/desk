@@ -77,7 +77,21 @@ def adr() -> list[dict]:
     return out
 
 
-SCREENS = {"fwd": fwd, "etf": etf, "adr": adr}
+def em() -> list[dict]:
+    out = [case("straddle_move", {"call_mid": 10.3, "put_mid": 10.88, "spot": 214.13}, M.straddle_move(10.3, 10.88, 214.13))]
+    for a in ({"iv_event": 0.41, "t_event": 33 / 365, "iv_base": 0.37}, {"iv_event": 0.41, "t_event": 33 / 365, "iv_base": None},
+              {"iv_event": 0.35, "t_event": 0.1, "iv_base": 0.4}):
+        out.append(case("event_move", a, M.event_move(**a)))
+    out.append(case("reaction", {"prev_close": 181.6, "next_close": 197.5}, M.reaction(181.6, 197.5)))
+    dates = ["2026-08-24", "2026-08-25", "2026-08-26", "2026-08-27", "2026-08-28"]
+    for ev, amc in (("2026-08-26", True), ("2026-08-26", False), ("2026-08-29", True), ("2026-08-22", False)):
+        out.append(case("reaction_window", {"dates": dates, "event": ev, "amc": amc}, M.reaction_window(dates, ev, amc)))
+    for mv, imp in (([0.087, -0.018, -0.055, -0.032, -0.008, 0.032, -0.085, 0.005], 0.044), ([], 0.05), ([0.01, -0.02], None)):
+        out.append(case("move_stats", {"moves": mv, "implied": imp}, M.move_stats(mv, imp)))
+    return out
+
+
+SCREENS = {"fwd": fwd, "etf": etf, "adr": adr, "em": em}
 
 
 def _close(a, b) -> bool:

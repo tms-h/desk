@@ -55,7 +55,15 @@ def px(v: float | None, dp: int = 2) -> str:
 
 
 def signed(v: float | None, fmt: str = "{:+.0f}") -> str:
-    return "–" if v is None else fmt.format(v).replace("-", "−")
+    if v is None:
+        return "–"
+    s = fmt.format(v)
+    try:
+        if float(s) == 0:
+            s = fmt.format(0.0).replace("+", "")
+    except ValueError:
+        pass
+    return s.replace("-", "−")
 
 
 def lerp(a: str, b: str, x: float) -> str:

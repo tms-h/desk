@@ -1,0 +1,167 @@
+{
+ "module": "desk/rv/maths.py",
+ "rel_tol": 1e-09,
+ "cases": [
+  {
+   "fn": "straddle_move",
+   "args": {
+    "call_mid": 10.3,
+    "put_mid": 10.88,
+    "spot": 214.13
+   },
+   "expect": 0.09891187596319993
+  },
+  {
+   "fn": "event_move",
+   "args": {
+    "iv_event": 0.41,
+    "t_event": 0.09041095890410959,
+    "iv_base": 0.37
+   },
+   "expect": 0.042376774384142925
+  },
+  {
+   "fn": "event_move",
+   "args": {
+    "iv_event": 0.41,
+    "t_event": 0.09041095890410959,
+    "iv_base": null
+   },
+   "expect": null
+  },
+  {
+   "fn": "event_move",
+   "args": {
+    "iv_event": 0.35,
+    "t_event": 0.1,
+    "iv_base": 0.4
+   },
+   "expect": null
+  },
+  {
+   "fn": "reaction",
+   "args": {
+    "prev_close": 181.6,
+    "next_close": 197.5
+   },
+   "expect": 0.0875550660792952
+  },
+  {
+   "fn": "reaction_window",
+   "args": {
+    "dates": [
+     "2026-08-24",
+     "2026-08-25",
+     "2026-08-26",
+     "2026-08-27",
+     "2026-08-28"
+    ],
+    "event": "2026-08-26",
+    "amc": true
+   },
+   "expect": [
+    2,
+    3
+   ]
+  },
+  {
+   "fn": "reaction_window",
+   "args": {
+    "dates": [
+     "2026-08-24",
+     "2026-08-25",
+     "2026-08-26",
+     "2026-08-27",
+     "2026-08-28"
+    ],
+    "event": "2026-08-26",
+    "amc": false
+   },
+   "expect": [
+    1,
+    2
+   ]
+  },
+  {
+   "fn": "reaction_window",
+   "args": {
+    "dates": [
+     "2026-08-24",
+     "2026-08-25",
+     "2026-08-26",
+     "2026-08-27",
+     "2026-08-28"
+    ],
+    "event": "2026-08-29",
+    "amc": true
+   },
+   "expect": null
+  },
+  {
+   "fn": "reaction_window",
+   "args": {
+    "dates": [
+     "2026-08-24",
+     "2026-08-25",
+     "2026-08-26",
+     "2026-08-27",
+     "2026-08-28"
+    ],
+    "event": "2026-08-22",
+    "amc": false
+   },
+   "expect": null
+  },
+  {
+   "fn": "move_stats",
+   "args": {
+    "moves": [
+     0.087,
+     -0.018,
+     -0.055,
+     -0.032,
+     -0.008,
+     0.032,
+     -0.085,
+     0.005
+    ],
+    "implied": 0.044
+   },
+   "expect": {
+    "mean_abs": 0.04025,
+    "median_abs": 0.032,
+    "beat": 3,
+    "n": 8
+   }
+  },
+  {
+   "fn": "move_stats",
+   "args": {
+    "moves": [],
+    "implied": 0.05
+   },
+   "expect": {
+    "mean_abs": null,
+    "median_abs": null,
+    "beat": 0,
+    "n": 0
+   }
+  },
+  {
+   "fn": "move_stats",
+   "args": {
+    "moves": [
+     0.01,
+     -0.02
+    ],
+    "implied": null
+   },
+   "expect": {
+    "mean_abs": 0.015,
+    "median_abs": 0.015,
+    "beat": 0,
+    "n": 2
+   }
+  }
+ ]
+}
