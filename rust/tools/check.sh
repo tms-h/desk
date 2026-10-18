@@ -99,6 +99,12 @@ type "NVDA OVDV"; tmux send-keys -t $S Enter; sleep 0.4; cap ovdv
 for k in j j j j j j j j j j j j j j j j k m; do tmux send-keys -t $S "$k"; sleep 0.04; done; sleep 0.2; cap ovdv-keys-moneyness
 tmux resize-window -t $S -x 80 -y 24; sleep 0.3; cap ovdv-80x24
 tmux resize-window -t $S -x 120 -y 35; sleep 0.2
+type "NVDA EM"; tmux send-keys -t $S Enter; sleep 0.4; cap em
+tmux send-keys -t $S j; tmux send-keys -t $S j; tmux send-keys -t $S Enter; sleep 0.4; cap em-opened-third
+tmux resize-window -t $S -x 200 -y 50; sleep 0.3; cap em-200x50
+tmux resize-window -t $S -x 80 -y 24; sleep 0.3; cap em-80x24
+tmux resize-window -t $S -x 120 -y 35; sleep 0.2
+tmux send-keys -t $S Escape; sleep 0.2
 tmux send-keys -t $S Escape; sleep 0.2
 type "NVDA OSA"; tmux send-keys -t $S Enter; sleep 0.4; cap osa
 tmux send-keys -t $S t; sleep 0.1; tmux send-keys -t $S t; sleep 0.2; cap osa-expiry-horizon

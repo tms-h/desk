@@ -122,6 +122,7 @@ pub enum Blob {
     Fa(Fa),
     Ee(Ee),
     Anr(Anr),
+    Em(crate::rvdata::Em),
 }
 
 /// (Yahoo timeseries type, label) per statement, as desk/fund.py STATEMENTS.
@@ -164,7 +165,7 @@ fn raw(v: &Value) -> Option<f64> {
     let x = if v.is_object() { &v["raw"] } else { v };
     x.as_f64().filter(|f| f.is_finite())
 }
-fn epoch_day(v: &Value) -> Option<NaiveDate> {
+pub(crate) fn epoch_day(v: &Value) -> Option<NaiveDate> {
     let x = if v.is_object() { &v["raw"] } else { v };
     DateTime::from_timestamp(x.as_i64()?, 0).map(|d| d.date_naive())
 }
@@ -320,7 +321,7 @@ pub fn parse_des(r: &Value) -> Des {
 
 // ---------------------------------------------------------------- fetchers (data thread)
 
-async fn summary(y: &Yahoo, sym: &str, modules: &str) -> Result<Value, String> {
+pub(crate) async fn summary(y: &Yahoo, sym: &str, modules: &str) -> Result<Value, String> {
     let url = format!("https://query2.finance.yahoo.com/v10/finance/quoteSummary/{}?modules={modules}", enc(sym));
     let v = y.get_crumbed(&url).await?;
     let r = &v["quoteSummary"]["result"][0];

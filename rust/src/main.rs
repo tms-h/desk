@@ -13,6 +13,7 @@ mod lp;
 mod model;
 mod options;
 mod research;
+mod rvdata;
 mod rvmath;
 mod store;
 mod ui_fund;

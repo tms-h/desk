@@ -25,10 +25,11 @@ pub enum Func {
     Fwd,
     Ovdv,
     Osa,
+    Em,
 }
 impl Func {
-    pub const ALL: [Func; 10] =
-        [Func::Omon, Func::Skew, Func::Hivg, Func::Des, Func::Fa, Func::Ee, Func::Anr, Func::Fwd, Func::Ovdv, Func::Osa];
+    pub const ALL: [Func; 11] =
+        [Func::Omon, Func::Skew, Func::Hivg, Func::Des, Func::Fa, Func::Ee, Func::Anr, Func::Fwd, Func::Ovdv, Func::Osa, Func::Em];
     pub fn label(self) -> &'static str {
         match self {
             Func::Omon => "OMON",
@@ -41,6 +42,7 @@ impl Func {
             Func::Fwd => "FWD",
             Func::Ovdv => "OVDV",
             Func::Osa => "OSA",
+            Func::Em => "EM",
         }
     }
     pub fn parse(s: &str) -> Option<Func> {
@@ -51,7 +53,7 @@ impl Func {
     }
     /// Phase 4 relative-value screens (drawn by ui_rv).
     pub fn is_rv(self) -> bool {
-        matches!(self, Func::Fwd | Func::Ovdv | Func::Osa)
+        matches!(self, Func::Fwd | Func::Ovdv | Func::Osa | Func::Em)
     }
     /// What tab switches to.
     pub fn swap(self) -> Func {
@@ -66,6 +68,7 @@ impl Func {
             Func::Fwd => Func::Omon,
             Func::Ovdv => Func::Skew,
             Func::Osa => Func::Omon,
+            Func::Em => Func::Ee,
         }
     }
 }
@@ -135,6 +138,8 @@ pub struct Research {
     pub osa_input: String,
     pub osa_edit: bool,
     pub osa_h: usize,
+    /// EM: cursor in the watchlist earnings calendar.
+    pub em_cal: usize,
 }
 
 pub fn today_et(now: DateTime<Utc>) -> NaiveDate {
@@ -254,6 +259,7 @@ impl App {
                     osa_input: String::new(),
                     osa_edit: false,
                     osa_h: 0,
+                    em_cal: 0,
                 });
             }
         }
@@ -304,16 +310,46 @@ impl App {
                 Func::Fa => Blob::Fa(F::demo_fa(&s.ticker, r.fa_quarterly, today)),
                 Func::Ee => Blob::Ee(F::demo_ee(&s.ticker, today)),
                 Func::Anr => Blob::Anr(F::demo_anr(&s.ticker, s.last, today)),
+                Func::Em => Blob::Em(crate::rvdata::demo_em(&s.ticker, if s.last != 0.0 { s.last } else { 100.0 }, today)),
                 _ => return,
             };
             self.opt.fund.insert(key, FundSlot { at: Instant::now(), blob: Some(blob), err: String::new() });
+            self.em_calendar_load();
             return;
         }
         let (func, sym, q) = (r.func, r.ysym.clone(), r.fa_quarterly);
+        self.fund_want(key, func, sym, q);
+        self.em_calendar_load();
+    }
+
+    /// Ask the data thread for one research blob unless it is in flight.
+    fn fund_want(&mut self, key: String, func: Func, sym: String, q: bool) {
         if let Some(l) = &self.live
             && self.opt.fund_inflight.insert(key.clone())
         {
             let _ = l.tx.send(Req::Fund(key, func, sym, q));
+        }
+    }
+
+    /// EM's watchlist earnings calendar: the same analysis for every equity on the watchlist.
+    fn em_calendar_load(&mut self) {
+        if self.research.as_ref().is_none_or(|r| r.func != Func::Em) {
+            return;
+        }
+        let today = chrono::Local::now().date_naive();
+        for n in crate::ui_rv::em_names(self) {
+            let key = format!("EM:{n}");
+            if self.opt.fund.get(&key).is_some_and(|s| s.blob.is_some() && s.at.elapsed() < FUND_TTL) {
+                continue;
+            }
+            if self.demo {
+                let Some(i) = self.find(&n) else { continue };
+                let s = &self.all[i];
+                let blob = crate::fund::Blob::Em(crate::rvdata::demo_em(&s.ticker, if s.last != 0.0 { s.last } else { 100.0 }, today));
+                self.opt.fund.insert(key, FundSlot { at: Instant::now(), blob: Some(blob), err: String::new() });
+            } else {
+                self.fund_want(key, Func::Em, n, false);
+            }
         }
     }
 
@@ -330,6 +366,11 @@ impl App {
                 };
                 if done {
                     self.opt.fund_inflight.remove(&key);
+                }
+                if let crate::fund::Blob::Em(e) = &b
+                    && let Some(p) = e.post
+                {
+                    self.opt.em_post.insert(key.trim_start_matches("EM:").to_string(), p);
                 }
                 self.opt.fund.insert(key, FundSlot { at: now, blob: Some(b), err: String::new() });
             }
@@ -615,6 +656,19 @@ impl App {
             }
             KeyCode::Char('m') if func == Func::Ovdv && !ctrl => r.ovdv_delta = !r.ovdv_delta,
             KeyCode::Char('t') if func == Func::Osa && !ctrl => r.osa_h = (r.osa_h + 1) % 3,
+            KeyCode::Up | KeyCode::Char('k') if func == Func::Em && !ctrl => r.em_cal = r.em_cal.saturating_sub(1),
+            KeyCode::Down | KeyCode::Char('j') if func == Func::Em && !ctrl => {
+                let n = crate::ui_rv::em_calendar(self).len();
+                let r = self.research.as_mut().unwrap();
+                r.em_cal = (r.em_cal + 1).min(n.saturating_sub(1));
+            }
+            KeyCode::Enter if func == Func::Em => {
+                let rows = crate::ui_rv::em_calendar(self);
+                if let Some(row) = rows.get(self.research.as_ref().unwrap().em_cal) {
+                    let cmd = format!("{} EM", row.sym);
+                    self.run_command(&cmd, false);
+                }
+            }
             KeyCode::Char('e') if func == Func::Osa && !ctrl => {
                 if r.osa_input.is_empty() {
                     let today = self.opt_today();

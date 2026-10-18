@@ -213,6 +213,12 @@ async fn fund_task(y: Arc<Yahoo>, ui: mpsc::Sender<Msg>, key: String, func: Func
             }).unwrap_or_default());
             send(Ok(Blob::Anr(a)));
         }
+        Func::Em => {
+            // the watchlist calendar asks for every name at once: a few at a time
+            static GATE: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(3);
+            let _permit = GATE.acquire().await;
+            send(crate::rvdata::em(&y, &sym, None).await.map(Blob::Em));
+        }
         Func::Omon | Func::Skew | Func::Fwd | Func::Ovdv | Func::Osa => {}
     }
 }

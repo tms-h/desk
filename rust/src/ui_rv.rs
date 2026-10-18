@@ -240,6 +240,7 @@ pub fn hints(func: Func) -> Vec<(&'static str, &'static str)> {
         Func::Fwd => vec![("[ ]", "expiry"), ("↑↓ j k", "scroll"), ("home", "ATM"), ("tab", "OMON"), ("a-z", "command"), ("esc", "back")],
         Func::Ovdv => vec![("↑↓ j k", "expiry"), ("m", "delta/moneyness"), ("tab", "SKEW"), ("a-z", "command"), ("esc", "back")],
         Func::Osa => vec![("e", "edit position"), ("t", "horizon"), ("⏎", "apply"), ("a-z", "command"), ("esc", "back")],
+        Func::Em => vec![("↑↓ j k", "calendar"), ("⏎", "open name"), ("tab", "EE"), ("a-z", "command"), ("esc", "back")],
         _ => vec![],
     }
 }
@@ -249,6 +250,7 @@ pub fn chips(app: &App, r: &Research) -> Vec<Ln> {
         Func::Fwd => fwd_chips(app, r),
         Func::Ovdv => ovdv_chips(app, r),
         Func::Osa => osa_chips(app, r),
+        Func::Em => em_chips(app, r),
         _ => vec![],
     }
 }
@@ -263,6 +265,7 @@ pub fn draw(buf: &mut Buffer, a: Rect, app: &App, r: &Research) {
         Func::Fwd => fwd_body(app, r, w, h),
         Func::Ovdv => ovdv_body(app, r, w, h),
         Func::Osa => osa_body(app, r, w, h),
+        Func::Em => em_body(app, r, w, h),
         _ => vec![],
     };
     draw_lines(buf, a, &lines);
@@ -680,7 +683,7 @@ fn ovdv_body(app: &App, r: &Research, w: usize, h: usize) -> Vec<Ln> {
     let row_h = if cw >= 6 { ((h as i64 - 6).div_euclid(grid.len().max(1) as i64)).clamp(1, 3) as usize } else { 1 };
     let mid = row_h / 2;
     let sel_row = r.ovdv_row.min(grid.len().saturating_sub(1));
-    let e_exp = app.opt.em_post.get(&r.symbol).copied();
+    let e_exp = app.opt.em_post.get(&r.ysym).copied();
     for (n, (i, vals, side)) in grid.iter().enumerate() {
         let sel = n == sel_row;
         let d = r.expiries[*i];
@@ -1036,5 +1039,284 @@ fn osa_curve(r: &Research, b: &Book, dt: f64, w: usize, h: usize) -> Vec<Ln> {
             .s(" ".repeat(lab_w), Style::new())
             .s(format!("{}spot{}   ", lj("−15%", half.saturating_sub(2)), rj("+15%", (pw - half).saturating_sub(2))), fg(T::DIM)),
     );
+    out
+}
+
+// ---------------------------------------------------------------- EM (rv/em.py)
+
+use crate::rvdata::Em;
+
+/// Yahoo symbols of the equities on the watchlist (EM's earnings calendar).
+pub fn em_names(app: &App) -> Vec<String> {
+    app.watch
+        .iter()
+        .map(|&i| &app.all[i])
+        .filter(|s| s.kind == crate::model::Kind::Equity)
+        .map(|s| if s.yahoo.is_empty() { s.ticker.clone() } else { s.yahoo.clone() })
+        .collect()
+}
+
+fn em_blob<'a>(app: &'a App, key: &str) -> Option<&'a Em> {
+    match app.opt.fund.get(key)?.blob.as_ref()? {
+        crate::fund::Blob::Em(e) => Some(e),
+        _ => None,
+    }
+}
+
+pub struct CalRow {
+    pub sym: String,
+    pub date: chrono::NaiveDate,
+    pub days: i64,
+    pub amc: bool,
+    pub mv: Option<f64>,
+    pub avg: Option<f64>,
+}
+
+/// Upcoming prints across the watchlist, soonest first.
+/// Days count from the local date ("in 2d" is how far away it is here), as the Python app.
+pub fn em_calendar(app: &App) -> Vec<CalRow> {
+    let today = chrono::Local::now().date_naive();
+    let mut out: Vec<CalRow> = em_names(app)
+        .iter()
+        .filter_map(|n| {
+            let a = em_blob(app, &format!("EM:{n}"))?;
+            let nx = a.next.as_ref()?;
+            let avg = (!a.past.is_empty()).then(|| a.past.iter().map(|p| p.1.abs()).sum::<f64>() / a.past.len() as f64);
+            Some(CalRow { sym: n.replace(".AX", ""), date: nx.date, days: (nx.date - today).num_days(), amc: nx.amc, mv: a.ev_move.or(a.mv), avg })
+        })
+        .collect();
+    out.sort_by_key(|r| r.date);
+    out
+}
+
+fn em_pending(app: &App) -> usize {
+    em_names(app).iter().filter(|n| !app.opt.fund.contains_key(&format!("EM:{n}"))).count()
+}
+
+fn pct1(v: Option<f64>) -> String {
+    v.map(|v| format!("{:+.1}%", v * 100.0).replace('-', "−")).unwrap_or("–".into())
+}
+
+fn em_chips(app: &App, r: &Research) -> Vec<Ln> {
+    let mut items = vec![];
+    let a = match r.fund(&app.opt).0 {
+        Some(crate::fund::Blob::Em(e)) => Some(e),
+        _ => None,
+    };
+    if let Some(nx) = a.and_then(|a| a.next.as_ref()) {
+        let when = if nx.guess_time { "time tbc" } else if nx.amc { "after close" } else { "before open" };
+        items.push(chip("EARNINGS", &format!("{} {when}", nx.date.format("%a %d %b")), T::ACCENT));
+        items.push(chip("in", &format!("{}d", (nx.date - chrono::Local::now().date_naive()).num_days()), T::TEXT));
+    }
+    if let Some(m) = a.and_then(|a| a.mv).filter(|m| *m != 0.0) {
+        items.push(chip("IMPLIED", &format!("±{:.1}%", m * 100.0), T::ACCENT));
+    }
+    let tag = quotes_tag(app);
+    if !tag.is_empty() {
+        items.push(chip("quotes", &tag, T::ACCENT));
+    }
+    items
+}
+
+fn em_body(app: &App, r: &Research, w: usize, h: usize) -> Vec<Ln> {
+    let (blob, note) = r.fund(&app.opt);
+    let a = match blob {
+        Some(crate::fund::Blob::Em(e)) => Some(e),
+        _ => None,
+    };
+    let err = a.is_none() && !note.is_empty() && note != "loading…";
+    let right_w = if w >= 150 { 50 } else { 0 };
+    let lw = w - right_w - if right_w > 0 { 3 } else { 0 };
+    let cal_h = if right_w > 0 { 0 } else { (h as i64 - 20).clamp(0, 12) as usize };
+    let left = em_main(a, err, lw, h - if cal_h > 0 { cal_h + 1 } else { 0 });
+    if right_w > 0 {
+        return side_by_side(left, em_cal_lines(app, r, right_w, h), lw, 3);
+    }
+    if cal_h >= 4 {
+        let mut l: Vec<Ln> = left.into_iter().take(h - cal_h - 1).collect();
+        l.push(Ln::new().s("─".repeat(w), fg(GUIDE)));
+        l.extend(em_cal_lines(app, r, w, cal_h));
+        return l;
+    }
+    left
+}
+
+fn em_main(a: Option<&Em>, err: bool, w: usize, h: usize) -> Vec<Ln> {
+    let Some(a) = a else {
+        return vec![Ln::new(), dim(if err { "no data" } else { "loading earnings, closes and chains…" })];
+    };
+    let mut out = vec![Ln::new()];
+    if a.next.is_none() {
+        out.push(dim("no upcoming earnings date on Yahoo"));
+    }
+    match (a.mv.filter(|m| *m != 0.0), a.spot.filter(|s| *s != 0.0)) {
+        (Some(mv), Some(spot)) => {
+            let post = a.post.map(|d| d.format("%m-%d").to_string()).unwrap_or_default();
+            let dte = a.post_dte.map(|d| d.to_string()).unwrap_or_default();
+            out.push(
+                Ln::new()
+                    .s("  ±", fg(T::ACCENT))
+                    .s(format!("{:.1}%", mv * 100.0), st(Some(T::ACCENT), None, true))
+                    .s("  implied by the ", fg(T::DIM))
+                    .s(format!("{} straddle {}", px_opt(a.k), px_opt(a.straddle)), fg(T::TEXT))
+                    .s(format!("  ·  {post} expiry {dte}d"), fg(T::MUTED)),
+            );
+            let mut t = Ln::new()
+                .s("  range ", fg(T::DIM))
+                .s(px(spot * (1.0 - mv)), fg(CHEAP))
+                .s(" ─── ", fg(T::DIM))
+                .s(px(spot), st(Some(T::TEXT), None, true))
+                .s(" ─── ", fg(T::DIM))
+                .s(px(spot * (1.0 + mv)), fg(RICH));
+            if let Some(ev) = a.ev_move.filter(|e| *e != 0.0) {
+                t.push("     event-only ", fg(T::DIM));
+                t.push(format!("±{:.1}%", ev * 100.0), st(Some(T::TEXT), None, true));
+                let ivs = |v: Option<f64>| v.map(|v| format!("{:.0}", v * 100.0)).unwrap_or("–".into());
+                t.push(format!("  (IV {} vs {} pre)", ivs(a.iv_post), ivs(a.iv_pre)), fg(T::DIM));
+            }
+            out.push(t);
+        }
+        _ if a.next.is_some() => out.push(dim("no options straddle for the post-earnings expiry")),
+        _ => {}
+    }
+    let past: Vec<&(crate::rvdata::EarnRow, f64)> = a.past.iter().rev().collect();
+    out.push(Ln::new());
+    if past.is_empty() {
+        out.push(dim("no past reactions"));
+        return out;
+    }
+    let basis = a.ev_move.filter(|e| *e != 0.0).or(a.mv.filter(|m| *m != 0.0));
+    let moves: Vec<f64> = past.iter().map(|p| p.1).collect();
+    let stats = M::move_stats(&moves, basis);
+    let mean = stats.mean_abs.unwrap_or(0.0);
+    let mut t = Ln::new()
+        .s(format!("  LAST {} PRINTS", past.len()), st(Some(T::MUTED), None, true))
+        .s("   avg |move| ", fg(T::DIM))
+        .s(format!("{:.1}%", mean * 100.0), st(Some(T::TEXT), None, true));
+    if let Some(b) = basis {
+        t.push(format!("   beat {} ", if a.ev_move.is_some_and(|e| e != 0.0) { "event-only" } else { "implied" }), fg(T::DIM));
+        t.push(format!("{}/{}", stats.beat, stats.n), st(Some(T::ACCENT), None, true));
+        let ratio = mean / b;
+        t.push("   realised/implied ", fg(T::DIM));
+        let c = if ratio > 1.05 { CHEAP } else if ratio < 0.85 { RICH } else { T::TEXT };
+        t.push(format!("{ratio:.2}×"), st(Some(c), None, true));
+    }
+    out.push(t);
+    out.push(Ln::new());
+    let room = (h as i64 - out.len() as i64 - 3).max(6) as usize;
+    out.extend(em_bars(&past, basis, w, room));
+    out
+}
+
+/// One column per print: up green, down red, amber guides at ± the implied move.
+fn em_bars(past: &[&(crate::rvdata::EarnRow, f64)], mv: Option<f64>, w: usize, h: usize) -> Vec<Ln> {
+    let n = past.len();
+    let lab_w = 7usize;
+    let col_w = ((w as i64 - lab_w as i64 - 2).div_euclid(n as i64)).clamp(3, 16) as usize;
+    let bar_w = (col_w as i64 - 2).clamp(1, 6) as usize;
+    let scale = past.iter().map(|p| p.1.abs()).chain([mv.unwrap_or(0.0), 0.01]).fold(f64::MIN, f64::max) * 1.05;
+    let mut ph = h as i64 - 2;
+    ph -= 1 - ph.rem_euclid(2); // odd: the zero line in the middle
+    let ph = ph.max(1);
+    let half = ph / 2;
+    let guide = mv.filter(|m| *m != 0.0).map(|m| (m / scale * half as f64).round_ties_even() as i64).filter(|g| *g != 0);
+    let mut rows = vec![];
+    for r in 0..ph {
+        let level = half - r;
+        let lab = match (guide, mv) {
+            (Some(g), Some(m)) if level == g => format!("+{:.1}", m * 100.0),
+            (Some(g), Some(m)) if level == -g => format!("−{:.1}", m * 100.0),
+            _ if level == 0 => "0".into(),
+            _ => String::new(),
+        };
+        let mut t = Ln::new().s(rj(&lab, lab_w - 1) + " ", fg(if !lab.is_empty() && lab != "0" { T::ACCENT } else { T::DIM }));
+        let edge = if level == 0 { "─" } else { " " };
+        for p in past {
+            let v = p.1 / scale * half as f64;
+            let up = v >= 0.0;
+            let lv = level as f64;
+            let filled = if up { 0.0 < lv && lv <= v + 0.5 } else { v - 0.5 <= lv && lv < 0.0 };
+            let gl = guide.is_some_and(|g| level.abs() == g) && !filled;
+            let mut cell = if filled { "█".repeat(bar_w) } else { edge.repeat(bar_w) };
+            let colr = if filled {
+                if up { T::UP } else { T::DOWN }
+            } else if gl {
+                lerp(T::ACCENT, T::PANEL, 0.4)
+            } else {
+                GUIDE
+            };
+            if gl {
+                cell = "╌".repeat(bar_w);
+            }
+            let lpad = (col_w - bar_w) / 2;
+            t.push(edge.repeat(lpad), fg(GUIDE));
+            t.push(cell, fg(colr));
+            t.push(edge.repeat(col_w - bar_w - lpad), fg(GUIDE));
+        }
+        rows.push(t);
+    }
+    let mut vals = Ln::new().s(" ".repeat(lab_w), Style::new());
+    let mut dates = Ln::new().s(" ".repeat(lab_w), Style::new());
+    for p in past {
+        let beat = mv.is_some_and(|m| p.1.abs() > m);
+        let v: String = center(&pct1(Some(p.1)), col_w).chars().take(col_w).collect();
+        vals.push(v, st(Some(if beat { T::TEXT } else { T::MUTED }), None, beat));
+        let d: String = center(&p.0.date.format("%b%y").to_string(), col_w).chars().take(col_w).collect();
+        dates.push(d, fg(T::DIM));
+    }
+    rows.push(vals);
+    rows.push(dates);
+    rows
+}
+
+fn em_cal_lines(app: &App, r: &Research, w: usize, h: usize) -> Vec<Ln> {
+    let mut out = vec![Ln::new().s(" WATCHLIST EARNINGS", st(Some(T::MUTED), None, true))];
+    let rows = em_calendar(app);
+    let pending = em_pending(app);
+    if rows.is_empty() {
+        out.push(dim(if pending > 0 { "loading…" } else { "no upcoming dates" }));
+        return out;
+    }
+    let bar_w = (w as i64 - 30).clamp(6, 40) as usize;
+    out.push(
+        Ln::new()
+            .s(format!("  {}{}{}  ", lj("", 6), lj("date", 8), rj("in", 4)), fg(T::DIM))
+            .s("━ event move", fg(T::ACCENT))
+            .s(format!("{}{}", lj("  ┃ avg past", bar_w.saturating_sub(12)), rj("%", 6)), fg(T::DIM)),
+    );
+    let mx = rows.iter().flat_map(|r| [r.mv.unwrap_or(0.0), r.avg.unwrap_or(0.0)]).fold(0.02, f64::max);
+    let sel_i = r.em_cal.min(rows.len() - 1);
+    for (i, row) in rows.iter().take((h as i64 - 3).max(1) as usize).enumerate() {
+        let sel = i == sel_i;
+        let bg = sel.then_some(T::SELECT_BG);
+        let mut t = Ln::new()
+            .s(if sel { "▸ " } else { "  " }, st(Some(T::ACCENT), bg, false))
+            .s(lj(&row.sym.chars().take(6).collect::<String>(), 6), st(Some(if sel { T::ACCENT } else { T::TEXT }), bg, true))
+            .s(lj(&row.date.format("%a %d").to_string(), 8), st(Some(T::MUTED), bg, false))
+            .s(format!("{}{} ", rj(&format!("{}d", row.days), 4), if row.amc { "ᴬ" } else { "ᴮ" }), st(Some(T::DIM), bg, false));
+        let mut cells = vec![" "; bar_w];
+        let mut sty = vec![st(None, bg, false); bar_w];
+        if let Some(mv) = row.mv.filter(|m| *m != 0.0) {
+            let n = ((mv / mx * (bar_w - 1) as f64).round_ties_even() as usize).max(1);
+            for j in 0..n.min(bar_w) {
+                cells[j] = "━";
+                sty[j] = st(Some(T::ACCENT), bg, false);
+            }
+        }
+        if let Some(avg) = row.avg.filter(|a| *a != 0.0) {
+            let j = ((avg / mx * (bar_w - 1) as f64).round_ties_even() as usize).min(bar_w - 1);
+            cells[j] = "┃";
+            sty[j] = st(Some(T::TEXT), bg, true);
+        }
+        for (g, s2) in cells.iter().zip(&sty) {
+            t.push(*g, *s2);
+        }
+        let mv = row.mv.filter(|m| *m != 0.0);
+        t.push(rj(&mv.map(|m| format!("{:.1}", m * 100.0)).unwrap_or("·".into()), 6), st(Some(if mv.is_some() { T::ACCENT } else { T::DIM }), bg, mv.is_some()));
+        out.push(t);
+    }
+    if pending > 0 {
+        out.push(Ln::new().s(format!("  +{pending} loading"), fg(T::DIM)));
+    }
     out
 }
