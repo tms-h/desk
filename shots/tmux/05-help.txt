@@ -14,8 +14,8 @@
  │  JPM      339.72  │    esc           clear command, back to the watchlist                      │        │          │
  │  TSM      412.61  │    ctrl+q        quit                                                      │        │          │
  │  BHP       60.03  │                                                                            │ ▃▅▂ ▂▅▆◀    7,659 │
- │  CBA      154.38  │  Lists (watchlist, portfolio, news)                                        │▇▃▅▂█▂▅▆│          │
- ╰───────────────────│    ↑ ↓  j k      move; the selection loads everywhere                      │▇       │          │
+ │  CBA      154.38  │  Lists (watchlist, portfolio, news)                                        │▇▇ ▇▅▇  │          │
+ ╰───────────────────│    ↑ ↓  j k      move; the selection loads everywhere                      │        │          │
  ╭─ PORTFOLIO ───────│    ↑ at top      jump up to the market indices strip                       │        │          │
  │  TICKER      LAST │    ⏎             chart it (news: read the story)                           │       █│ vol      │
  │  NVDA      214.13 │                                                                            │       █│          │
@@ -32,4 +32,4 @@
  │  SPX  ❯ type a com│    DES           description                                               │                   │
  ╰───────────────────╰──────────────────────────────────────────────────────────────── esc close ─╯───────────────────╯
   WATCH   ↑↓ j k ticker  ↑ at top indices  1-5 range  [ ] view  tab panel  a-z command  / cmd w/ j k  ? help
-  ● NYSE CLOSED  opens Mon 09:30 ET   SPX N           NY 11:20:07            yfinance ~15m delayed · 0m ago BTC ● LIVE
+  ● NYSE CLOSED  opens Mon 09:30 ET   SPX N           NY 11:30:46            yfinance ~15m delayed · 0m ago BTC ● LIVE

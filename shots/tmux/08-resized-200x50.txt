@@ -1,6 +1,6 @@
 
-  SPX     -1.09%  │ NDX     -2.50%  │ DJI     -0.34%  │ NKY     +1.39%  │ HSI     +0.52%  │ AS51    +1.00%  │ DXY     -0.16%  │ AUDUSD  +0.44%  │ WTI     +1.07%  │ XAU     +0.26%  │ BTC     -0.39%
-  7,659.44        │ 29,187.55       │ 52,002.41       │ 65,324.29       │ 24,186.83       │ 8,806.70        │ 101.840         │ 0.6949          │ 99.02           │ 4,181.10        │ 81,196
+  SPX     -1.09%  │ NDX     -2.50%  │ DJI     -0.34%  │ NKY     +1.39%  │ HSI     +0.52%  │ AS51    +1.00%  │ DXY     -0.16%  │ AUDUSD  +0.44%  │ WTI     +1.07%  │ XAU     +0.26%  │ BTC     -0.57%
+  7,659.44        │ 29,187.55       │ 52,002.41       │ 65,324.29       │ 24,186.83       │ 8,806.70        │ 101.840         │ 0.6949          │ 99.02           │ 4,181.10        │ 81,061
  ╭─ WATCHLIST ────────────────────────────────────╮╭─ TSLA GP ────────────────────────────────────────────────────────────────────────────────╮╭─ NEWS · TSLA ────────────────────────────────────────╮
  │  TICKER     LAST     CHG    VOL   1M           ││ TSLA US Equity   Tesla, Inc.  ·  Consumer Cyclical              1D   5D   1M   6M   1Y   ││  16h  YF                                      • NEU  │
  │  NVDA     214.13  -1.43%   121M   ▁▂▃▃▃▄▅▆▆▄▂▁ ││ 354.72  -7.72  -2.13%  1D                                 O 366.19   H 369.96   L 349.54 ││    Dow Jones Futures Loom After S&P 500, Nasdaq      │
@@ -8,43 +8,43 @@
  │  MSFT     529.05  -1.93%  24.8M   ▁▁▁▂▂▂▃▅▅▆▆▆ ││                                                                               │          ││                                                      │
  │  AMZN     250.00  -1.87%  40.3M   ▃▅▄▂▁▁▂▅▆▆▆▃ ││ ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   · ┤   370.00 ││  16h  YF                                      • NEU  │
  │  GOOGL    340.59  -2.47%  28.5M   ▄▆▄▁▁▁▁▄▅▆▆▂ ││   ▃                                                                           │          ││    Tesla's flying Roadster requires a $50,000        │
- │  META     709.33  -3.72%  20.6M   ▁▃▅▆▆▅▅▅▄▅▆▄ ││   ▃█   ▁ ▄                                                                    │          ││    deposit — but even Musk isn't sure it's …         │
- │ ▍TSLA     354.72  -2.13%  61.9M   ▃▄▆▆▃▁▃▆▆▆▅▂ ││        ▁ ▄                                                                    │          ││                                                      │
- │  AVGO     328.75  -4.52%  29.7M   ▂▄▅▄▃▃▃▆▆▄▃▁ ││       █                                                                       │          ││  17h  YF                                      • NEU  │
- │  JPM      339.72  +1.25%  8.41M   ▆▆▅▃▃▁▁▁▁▁▂▂ ││ ▅▅      ▆                                                                     │          ││    What To Expect In Markets This Week: SPCX, TSLA,  │
- │  TSM      412.61  -2.28%  16.6M   ▁▂▃▃▄▄▅▆▅▄▂▁ ││ ▅▅  ▇▃  ▆ ▇ ·▃  ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   · ┤   365.00 ││    META, NFLX, IBM Earnings And More                 │
- │  BHP       60.03  +3.50%  11.6M   ▁▁▄▄▂▁▃▆▆▅▄▁ ││     ▇▃    ▇▂ ▃▁▇                                                              │          ││                                                      │
- │  CBA      154.38  -1.13%  2.61M   ▆▆▄▂▁▁▂▃▁▁▃▅ ││            ▂▁ ▁▇                                                              │          ││  18h  YF                                      ▼ NEG  │
- ╰────────────────────────────────────────────────╯│             ▁   █ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ┤     prev ││    US Appeals Court Overturns Class Action Lawsuit   │
- ╭─ PORTFOLIO ────────────────────────────────────╮│                                                                               │          ││    Over Tesla Self-Driving Claims                    │
- │  TICKER    QTY       LAST        P&L         % ││                  ▄▅                                                           │          ││                                                      │
- │  NVDA      120     214.13     +8,644   +50.69% ││                  ▄▅▅▄▃  ·▁  ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   · ┤   360.00 ││  20h  YF                                      • NEU  │
- │  MSFT       40     529.05     +4,300   +25.50% ││                    ▅▄▃   ▁▇▄                                                  │          ││    CoreWeave Heads These 3 High Growth Insider       │
- │  TSLA       25     354.72     -3,137   -26.13% ││                       ▁▅▇ ▇▄ ▅  ▄▅                                            │          ││    Stocks To Watch                                   │
- │  AVGO       60     328.75     +2,421   +13.99% ││                       ▁▅▇   █▅▁▇▄▅▆▂                                          │          ││                                                      │
- │  JPM        80     339.72     +7,038   +34.94% ││                               ▁▇  ▆▂▅▄▂▂                                      │          ││  21h  YF                                      • NEU  │
- │  ────────────────────────────────────────────  ││                                     ▅▄▂▂                                      │          ││    TSLA, CSIQ Stocks In Focus As China Tightens      │
- │  TOTAL                   103K  +19,265 +23.11% ││                                         █   ·   ·   ·   ·   ·   ·   ·   ·   · ◀   354.72 ││    Solar Manufacturing Technology Exports            │
- ╰────────────────────────────────────────────────╯│                                          █        ▁                         ▆█│          ││                                                      │
- ╭─ ECO · sample data ────────────────────────────╮│                                           ▁     ▁ ▁▄▂▄                      ▆ │          ││  22h  YF                                      • NEU  │
- │  TIME  CTY    EVENT                 ACT   FCST ││                                           ▁▇▃  ▅▁▇ ▄▂▄█▅▄           ▂ ▃    █  │          ││    What to Expect in Markets This Week: Meta, Tesla  │
- │  08:30  AU  ● Westpac Consumer…    92.1   90.0 ││                                            ▇▃▂ ▅ ▇     ▅▄▆▅▆▄       ▂▅▃▆▃▄▅   │          ││    Report; Airlines, Streaming Giants’ Results Due   │
- │  11:30  AU  ● RBA Meeting…            —      — ││                                              ▂█          ▆▅▆▄▆▂▂ ▂   ▅ ▆▃▄▅   │          ││                                                      │
- │  13:00  CN  ● GDP YoY Q3           4.9%   4.8% ││                                                              ▆▂▂▇▂▃▆          ┤   350.00 ││  23h  YF                                      • NEU  │
- │  13:00  CN  ● Industrial Prod…     5.6%   5.0% ││                                                                 ▇ ▃▆          │          ││    Elon Musk Says Optimus Is Tesla's Most Important  │
- │  13:00  CN  ● Retail Sales YoY     2.9%   3.1% ││                                                                               │          ││    Product. These 3 Suppliers Get Paid Before …      │
+ │  META     709.33  -3.72%  20.6M   ▁▃▅▆▆▅▅▅▄▅▆▄ ││        ▁ ▄                                                                    │          ││    deposit — but even Musk isn't sure it's …         │
+ │ ▍TSLA     354.72  -2.13%  61.9M   ▃▄▆▆▃▁▃▆▆▆▅▂ ││                                                                               │          ││                                                      │
+ │  AVGO     328.75  -4.52%  29.7M   ▂▄▅▄▃▃▃▆▆▄▃▁ ││                                                                               │          ││  17h  YF                                      • NEU  │
+ │  JPM      339.72  +1.25%  8.41M   ▆▆▅▃▃▁▁▁▁▁▂▂ ││ ▅▅▅    ▆▆                                                                     │          ││    What To Expect In Markets This Week: SPCX, TSLA,  │
+ │  TSM      412.61  -2.28%  16.6M   ▁▂▃▃▄▄▅▆▅▄▂▁ ││    ▇▇▃▃  ▇▇ ·▃  ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   · ┤   365.00 ││    META, NFLX, IBM Earnings And More                 │
+ │  BHP       60.03  +3.50%  11.6M   ▁▁▄▄▂▁▃▆▆▅▄▁ ││           ▂▂  ▁▇                                                              │          ││                                                      │
+ │  CBA      154.38  -1.13%  2.61M   ▆▆▄▂▁▁▂▃▁▁▃▅ ││            ▁▁▁▆                                                               │          ││  17h  OBD                                     • NEU  │
+ ╰────────────────────────────────────────────────╯│             ▆     ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ┤     prev ││    Magnificent 7 stocks: Apple leads Tesla by 47     │
+ ╭─ PORTFOLIO ────────────────────────────────────╮│                                                                               │          ││    points                                            │
+ │  TICKER    QTY       LAST        P&L         % ││                 ▄▄▅                                                           │          ││                                                      │
+ │  NVDA      120     214.13     +8,644   +50.69% ││                   ▅▅▄▃  ·▁  ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   · ┤   360.00 ││  18h  YF                                      ▼ NEG  │
+ │  MSFT       40     529.05     +4,300   +25.50% ││                           ▇▄                                                  │          ││    US Appeals Court Overturns Class Action Lawsuit   │
+ │  TSLA       25     354.72     -3,137   -26.13% ││                      ▁▁▅▇▇   ▅  ▄▅                                            │          ││    Over Tesla Self-Driving Claims                    │
+ │  AVGO       60     328.75     +2,421   +13.99% ││                       ▆     ▅▁▁▇▇▆▆▂                                          │          ││                                                      │
+ │  JPM        80     339.72     +7,038   +34.94% ││                               ▆    ▅▅▄▂▂                                      │          ││  18h  SA                                      • NEU  │
+ │  ────────────────────────────────────────────  ││                                       ▇                                       │          ││    Tesla Earnings Preview: Grounded Margins And      │
+ │  TOTAL                   103K  +19,265 +23.11% ││                                             ·   ·   ·   ·   ·   ·   ·   ·   · ◀   354.72 ││    Flying Cars (NASDAQ:TSLA)                         │
+ ╰────────────────────────────────────────────────╯│                                                   ▁                         ▆▅│          ││                                                      │
+ ╭─ ECO · sample data ────────────────────────────╮│                                          ▁▁     ▁  ▄▂▄                        │          ││  19h  OBD                                     • NEU  │
+ │  TIME  CTY    EVENT                 ACT   FCST ││                                           ▆▇▃  ▅▅▇▇ ▇ ▅▅▄           ▂ ▃       │          ││    Stock market week ahead: Tesla averaged a 7.8%    │
+ │  08:30  AU  ● Westpac Consumer…    92.1   90.0 ││                                             ▂▂          ▆▆▅▆▄        ▅▅▆▃▄▅▅  │          ││    earnings move                                     │
+ │  11:30  AU  ● RBA Meeting…            —      — ││                                              ▇▅             ▆▆▂▂ ▂            │          ││                                                      │
+ │  13:00  CN  ● GDP YoY Q3           4.9%   4.8% ││                                                               ▇▇▇▃▃▆▆         ┤   350.00 ││  21h  YF                                      • NEU  │
+ │  13:00  CN  ● Industrial Prod…     5.6%   5.0% ││                                                                               │          ││    TSLA, CSIQ Stocks In Focus As China Tightens      │
+ │  13:00  CN  ● Retail Sales YoY     2.9%   3.1% ││                                                                               │          ││    Solar Manufacturing Technology Exports            │
  │  ─── now ────────────────────────────────────  ││                                                                               │          │╰──────────────────────────────────────────────────────╯
  │  17:00  DE  ● PPI MoM                 —  -0.1% ││ █                                                                             │ vol      │╭─ TOP STORIES ────────────────────────────────────────╮
- │  19:00  EZ  ● Current Account         —   €31B ││ █                                                                             │          ││   1 I’m 64 with two sons, but only one…      MW 16h  │
- │  23:30  US  ● Housing Starts          —  1.31M ││ █▅▃▄▄▂▃▃▃▂▃▂▃▂▂▂▃▂▁▃▁▁▁▁▁▁▁▁▁ ▂ ▁▁ ▁▁   ▁▃▂▁ ▂▁▁▁▁▁▁     ▁▁  ▁▂  ▁ ▁▁▁▁  ▁▁▁▃▇│          ││   2 The 10-Year Treasury Is Above 5% for…    YF 16h  │
- │  23:30  US  ● Building Permits        —  1.33M ││ 09:30            11:00       12:00       13:00       14:00       15:00        └───────── ││   3 Dow Jones Futures Loom After S&P 500…    YF 16h  │
- │  ─── tomorrow ───────────────────────────────  │╰──────────────────────────────────────────────────────────────────────────────────────────╯│   4 I’m 63 and diagnosed with lymphoma.…     MW 16h  │
- │  01:00  US  ● Fed's Waller…           —      — │╭─ KEY STATS ──────────────────────────────────────────────────────────────────────────────╮│   5 Bessent warns Zelenskyy to 'be very…   CNBC 16h  │
- │  04:00  US  ● Fed Beige Book          —      — ││  Open 366.19     Prev 362.44     Vol 61.9M    Avg 37.8M    Mkt cap 1.40T    P/E 328.4    ││   6 Meta's $18 billion teen-safety deal is…  YF 16h  │
- │  08:50  JP  ● Trade Balance           — -¥210B ││  Day 349.54 ━━━━━●━━━━━━━━━━━━━━━━━ 369.96    52w 297.38 ━━━━━━●━━━━━━━━━━━━━━━━ 498.83  ││   7 The bloated workweek is coming for…    CNBC 17h  │
+ │  19:00  EZ  ● Current Account         —   €31B ││ █                                                                             │          ││   1 The 10-Year Treasury Is Above 5% for…    YF 16h  │
+ │  23:30  US  ● Housing Starts          —  1.31M ││ █▅▃▄▄▂▃▃▃▂▃▂▃▂▂▂▃▂▁▃▁▁▁▁▁▁▁▁▁ ▂ ▁▁ ▁▁   ▁▃▂▁ ▂▁▁▁▁▁▁     ▁▁  ▁▂  ▁ ▁▁▁▁  ▁▁▁▃▇│          ││   2 Dow Jones Futures Loom After S&P 500…    YF 16h  │
+ │  23:30  US  ● Building Permits        —  1.33M ││ 09:30            11:00       12:00       13:00       14:00       15:00        └───────── ││   3 Meta's $18 billion teen-safety deal is…  YF 16h  │
+ │  ─── tomorrow ───────────────────────────────  │╰──────────────────────────────────────────────────────────────────────────────────────────╯│   4 These surprising stocks could be some…   MW 17h  │
+ │  01:00  US  ● Fed's Waller…           —      — │╭─ KEY STATS ──────────────────────────────────────────────────────────────────────────────╮│   5 HSBC Expects Q3 Earnings and AI Demand…  YF 17h  │
+ │  04:00  US  ● Fed Beige Book          —      — ││  Open 366.19     Prev 362.44     Vol 61.9M    Avg 37.8M    Mkt cap 1.40T    P/E 328.4    ││   6 Why Dell Technologies Stock Took a…      YF 17h  │
+ │  08:50  JP  ● Trade Balance           — -¥210B ││  Day 349.54 ━━━━━●━━━━━━━━━━━━━━━━━ 369.96    52w 297.38 ━━━━━━●━━━━━━━━━━━━━━━━ 498.83  ││   7 Jeffrey Gundlach sees a hidden danger…   YF 17h  │
  ╰────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────╯
  ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
  │  TSLA  ❯ type a command:  NVDA GP 6M  ·  SPX N  ·  TOP  ·  ? help                                                                                                                                  │
  ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
   WATCH   ↑↓ j k ticker  ↑ at top indices  1-5 range  tab panel  a-z command  / cmd w/ j k  ? help  ^P search
-  ● NYSE CLOSED  opens Mon 09:30 ET   TSLA GP                           NY 11:20:10   LDN 16:20   HK 23:20   PER 23:20   SYD 02:20                           yfinance ~15m delayed · 0m ago BTC ● LIVE
+  ● NYSE CLOSED  opens Mon 09:30 ET   TSLA GP                           NY 11:30:50   LDN 16:30   HK 23:30   PER 23:30   SYD 02:30                           yfinance ~15m delayed · 0m ago BTC ● LIVE

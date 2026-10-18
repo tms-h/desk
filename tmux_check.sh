@@ -6,7 +6,8 @@ cd "$(dirname "$0")"
 OUT=shots/tmux; mkdir -p $OUT
 S=deskcheck
 tmux kill-session -t $S 2>/dev/null
-tmux new -d -s $S -x 120 -y 35 "exec .venv/bin/python -m desk $*"
+# launched through the `desk` launcher on PATH, from $HOME, like the user would
+tmux new -d -s $S -c "$HOME" -x 120 -y 35 "exec desk $*"
 sleep "${WAIT:-4}"
 cap() { tmux capture-pane -p -t $S > "$OUT/$1.txt"; echo "== $1"; }
 cap 01-start-120x35
@@ -24,4 +25,8 @@ sleep 0.8; cap 08-resized-200x50
 tmux resize-window -t $S -x 90 -y 28; sleep 0.8; cap 09-resized-90x28
 tmux resize-window -t $S -x 260 -y 70; sleep 0.8; cap 10-resized-260x70
 tmux send-keys -t $S j; sleep 0.6; cap 11-key-after-resizes
+tmux resize-window -t $S -x 200 -y 50; sleep 0.5
+tmux send-keys -t $S C B A Space N Enter; sleep "${NEWS_WAIT:-1}"; cap 12-CBA-N-200x50
+tmux send-keys -t $S N V D A Space N Enter; sleep "${NEWS_WAIT:-1}"; cap 13-NVDA-N-200x50
+tmux resize-window -t $S -x 120 -y 35; sleep 0.8; cap 14-NVDA-chart-120x35
 tmux kill-session -t $S

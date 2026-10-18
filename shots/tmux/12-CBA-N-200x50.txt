@@ -1,0 +1,50 @@
+
+  SPX     -1.09%  │ NDX     -2.50%  │ DJI     -0.34%  │ NKY     +1.39%  │ HSI     +0.52%  │ AS51    +1.00%  │ DXY     -0.16%  │ AUDUSD  +0.44%  │ WTI     +1.07%  │ XAU     +0.26%  │ BTC     -0.57%
+  7,659.44        │ 29,187.55       │ 52,002.41       │ 65,324.29       │ 24,186.83       │ 8,806.70        │ 101.840         │ 0.6949          │ 99.02           │ 4,181.10        │ 81,065
+ ╭─ WATCHLIST ────────────────────────────────────╮╭─ CBA GP ─────────────────────────────────────────────────────────────────────────────────╮╭─ NEWS · CBA ─────────────────────────────────────────╮
+ │  TICKER     LAST     CHG    VOL   1M           ││ CBA AU Equity   CWLTH BANK FPO [CBA]  ·  Financial Services     1D   5D   1M   6M   1Y   ││ ▍ 1d  AD-H                                    • NEU  │
+ │  NVDA     214.13  -1.43%   121M   ▁▂▃▃▃▄▅▆▆▄▂▁ ││ 154.38  -1.77  -1.13%  1D                                 O 156.62   H 156.62   L 154.19 ││ ▍  Commonwealth Bank reports $11 billion fiscal 2026 │
+ │  AAPL     343.46  +0.43%  59.9M   ▃▄▄▄▃▁▁▂▃▅▆▆ ││                                                                                          ││ ▍  cash profit                                       │
+ │  MSFT     529.05  -1.93%  24.8M   ▁▁▁▂▂▂▃▅▅▆▆▆ ││                                                                               │          ││                                                      │
+ │  AMZN     250.00  -1.87%  40.3M   ▃▅▄▂▁▁▂▅▆▆▆▃ ││ ▁                                                                             │          ││   2d  AD-H                                    • NEU  │
+ │  GOOGL    340.59  -2.47%  28.5M   ▄▆▄▁▁▁▁▄▅▆▆▂ ││                                                                               │          ││    Citi keeps AUD 141.00 target for Commonwealth     │
+ │  META     709.33  -3.72%  20.6M   ▁▃▅▆▆▅▅▅▄▅▆▄ ││     ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   · ┤   156.50 ││    Bank stock                                        │
+ │  TSLA     354.72  -2.13%  61.9M   ▃▄▆▆▃▁▃▆▆▆▅▂ ││                                                                               │          ││                                                      │
+ │  AVGO     328.75  -4.52%  29.7M   ▂▄▅▄▃▃▃▆▆▄▃▁ ││ ▁▁                                                                            │          ││   3d  AD-H                                    • NEU  │
+ │  JPM      339.72  +1.25%  8.41M   ▆▆▅▃▃▁▁▁▁▁▂▂ ││  ▆  ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ┤     prev ││    Commonwealth Bank declares AUD 5.05 dividend per  │
+ │  TSM      412.61  -2.28%  16.6M   ▁▂▃▃▄▄▅▆▅▄▂▁ ││   ▄▄                                                                          │          ││    Commonwealth Bank of Australia stock              │
+ │  BHP       60.03  +3.50%  11.6M   ▁▁▄▄▂▁▃▆▆▅▄▁ ││     ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   · ┤   156.00 ││                                                      │
+ │  CBA      154.38  -1.13%  2.61M   ▆▆▄▂▁▁▂▃▁▁▃▅ ││                                                                               │          ││   3d  MARK                                    • NEU  │
+ ╰────────────────────────────────────────────────╯│                  ▆                                                            │          ││    CommBank FX Barometer: Corporates hold the line   │
+ ╭─ PORTFOLIO ────────────────────────────────────╮│                 ▁                                                             │          ││    on hedging                                        │
+ │  TICKER    QTY       LAST        P&L         % ││       ▂        ▇▆   ▇  ▂                                                      │          ││                                                      │
+ │  NVDA      120     214.13     +8,644   +50.69% ││     ·   ·   ·    ▅▅▅    ·   ·   ·   ·   · ▁ ·   ·   ·   ·   ·   ▅   ·   ·   · ┤   155.50 ││   3d  AD-H                                    • NEU  │
+ │  MSFT       40     529.05     +4,300   +25.50% ││    ▄▄                                    ▃▁▁▄                  ▂    ▃ ▁       │          ││    Commonwealth Bank reports $11 billion FY26 cash   │
+ │  TSLA       25     354.72     -3,137   -26.13% ││               ▃▃                       ▂▃▃ ▆                 ▇     ▃▃▇▅▅      │          ││    profit: stock pre-market at EUR 96.00             │
+ │  AVGO       60     328.75     +2,421   +13.99% ││                                      ▁                      ▃▃▇▇▆▆▅▅   ▆▆▆    │          ││                                                      │
+ │  JPM        80     339.72     +7,038   +34.94% ││     ▅▅▅▇            ▇▇▄             ▁▁▇▇     ▄▄▇          ▁▅▅            ▅▅▄  │          ││   3d  THEB                                    • NEU  │
+ │  ────────────────────────────────────────────  ││         ·   ·          ▅▅▇  ·   ·   ▆           ·   ·   ·▇▆                   ┤   155.00 ││    Commonwealth Bank Shares Catch A Bid: Is Momentum │
+ │  TOTAL                   103K  +19,265 +23.11% ││             ▃▃           ▅▅▆  ▄                ▇▇▃      ▃▃                    │          ││    Shifting?                                         │
+ ╰────────────────────────────────────────────────╯│        ▂▂                  ▂▂     ▅▅                   ▂▂                     │          ││                                                      │
+ ╭─ ECO · sample data ────────────────────────────╮│                             ▇▇   ▄▄              ▅▅▃▃                         │          ││   3d  MARK                                    • NEU  │
+ │  TIME  CTY    EVENT                 ACT   FCST ││            ▄▄                 ▃▃▇▇                    ▂▂                      ┤   154.50 ││    Commonwealth Bank Announces Management Changes    │
+ │  08:30  AU  ● Westpac Consumer…    92.1   90.0 ││                                                                               │          ││                                                      │
+ │  11:30  AU  ● RBA Meeting…            —      — ││          ▂▂▂                                         ▅                      ▇▇◀   154.38 ││   3d  COMM                                    ▼ NEG  │
+ │  13:00  CN  ● GDP YoY Q3           4.9%   4.8% ││           ▇                                                                   │          ││    Jobs fell in September, but CBA still expects     │
+ │  13:00  CN  ● Industrial Prod…     5.6%   5.0% ││                                                                               │          ││    rates on hold in November                         │
+ │  13:00  CN  ● Retail Sales YoY     2.9%   3.1% ││                                                                               ┤   154.00 ││                                                      │
+ │  ─── now ────────────────────────────────────  ││                                                                               │          │╰──────────────────────────────────────────────────────╯
+ │  17:00  DE  ● PPI MoM                 —  -0.1% ││                                                                              █│ vol      │╭─ TOP STORIES ────────────────────────────────────────╮
+ │  19:00  EZ  ● Current Account         —   €31B ││                                                                              █│          ││   1 The 10-Year Treasury Is Above 5% for…    YF 16h  │
+ │  23:30  US  ● Housing Starts          —  1.31M ││                                                                              █│          ││   2 Dow Jones Futures Loom After S&P 500…    YF 16h  │
+ │  23:30  US  ● Building Permits        —  1.33M ││ 10:00       11:00        12:00        13:00        14:00        15:00         └───────── ││   3 Meta's $18 billion teen-safety deal is…  YF 16h  │
+ │  ─── tomorrow ───────────────────────────────  │╰──────────────────────────────────────────────────────────────────────────────────────────╯│   4 These surprising stocks could be some…   MW 17h  │
+ │  01:00  US  ● Fed's Waller…           —      — │╭─ KEY STATS ──────────────────────────────────────────────────────────────────────────────╮│   5 HSBC Expects Q3 Earnings and AI Demand…  YF 17h  │
+ │  04:00  US  ● Fed Beige Book          —      — ││  Open 156.62     Prev 156.15     Vol 2.61M     Avg 2.05M     Mkt cap 258B    P/E 23.7    ││   6 Why Dell Technologies Stock Took a…      YF 17h  │
+ │  08:50  JP  ● Trade Balance           — -¥210B ││  Day 154.19 ━●━━━━━━━━━━━━━━━━━━━━━ 156.62    52w 146.98 ━━━━●━━━━━━━━━━━━━━━━━━ 185.59  ││   7 Jeffrey Gundlach sees a hidden danger…   YF 17h  │
+ ╰────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────╯
+ ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+ │  CBA  ❯ type a command:  NVDA GP 6M  ·  SPX N  ·  TOP  ·  ? help                                                                                                                                   │
+ ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  NEWS   ↑↓ j k story  ⏎ read  esc back  tab panel  ? help  ^P search
+  ● NYSE CLOSED  opens Mon 09:30 ET                                NY 11:30:58   LDN 16:30   HK 23:30   PER 23:30   SYD 02:30                                yfinance ~15m delayed · 0m ago BTC ● LIVE
