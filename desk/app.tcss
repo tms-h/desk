@@ -104,3 +104,26 @@ PaletteScreen { align: center top; background: #0b0d11 60%; }
 #pal-rule { height: 1; color: #222833; }
 #pal-list { height: 12; }
 #pal-foot { height: 1; }
+
+/* research screens (OMON, SKEW, ...) */
+#rs-head { height: 1; margin: 1 1 0 1; }
+#rs-panel {
+    height: 1fr;
+    margin: 0 1;
+    border: round #222833;
+    border-title-color: #f2a541;
+    border-title-style: bold;
+    border-subtitle-color: #5a6372;
+    background: #0f1217;
+    padding: 0 1;
+}
+#rs-panel:focus-within { border: round #f2a541 70%; }
+#omon, #skew { width: 1fr; height: 1fr; }
+#rs-cmdbar { height: 1; margin: 0 1; background: #0b0d11; }
+#rs-loaded { width: auto; padding: 0 0 0 1; }
+#rs-cmd { width: 1fr; border: none; height: 1; padding: 0 1; background: #0b0d11; color: #d7dce4; }
+#rs-cmd:focus { border: none; }
+#rs-cmd > .input--placeholder { color: #5a6372; }
+#rs-cmd > .input--cursor { background: #f2a541; color: #0b0d11; }
+#rs-hints { height: 1; margin: 0 1; }
+#rs-status { height: 1; margin: 0 1; }

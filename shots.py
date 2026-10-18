@@ -11,7 +11,7 @@ OUT = Path(__file__).parent / "shots"
 SIZES = [(80, 24), (100, 30), (120, 35), (160, 45), (200, 50), (260, 70), (240, 28), (90, 60)]
 
 
-async def shoot(w: int, h: int, name: str, keys=(), typed: str = "", after=()) -> Path:
+async def shoot(w: int, h: int, name: str, keys=(), typed: str = "", after=(), wait: float = 0.4, post=()) -> Path:
     live = "--live" in sys.argv
     app = DeskApp(tick=False, demo=not live)
     async with app.run_test(size=(w, h)) as pilot:
@@ -24,7 +24,10 @@ async def shoot(w: int, h: int, name: str, keys=(), typed: str = "", after=()) -
         for k in after:
             await pilot.pause(0.05)
             await pilot.press(k)
-        await pilot.pause(0.4)
+        await pilot.pause(wait)
+        for k in post:
+            await pilot.press(k)
+            await pilot.pause(0.3)
         svg = app.save_screenshot(filename=f"{name}.svg", path=str(OUT))
     png = OUT / f"{name}.png"
     # rsvg drops leading NBSPs and lacks Fira Code: normalise before converting
@@ -44,6 +47,14 @@ async def main() -> None:
     sizes = [s for s in SIZES if not only or f"{s[0]}x{s[1]}" in only]
     pngs = []
     prefix = "live" if "--live" in sys.argv else "desk"
+    if "--cmd" in sys.argv:  # e.g. --cmd "NVDA OMON" [--post right_square_bracket] 200x50 120x35
+        cmd = sys.argv[sys.argv.index("--cmd") + 1]
+        post = sys.argv[sys.argv.index("--post") + 1].split(",") if "--post" in sys.argv else []
+        tag = sys.argv[sys.argv.index("--tag") + 1] if "--tag" in sys.argv else cmd.split()[-1].lower()
+        for w, h in [s for s in sizes if f"{s[0]}x{s[1]}" in only] or [(200, 50), (120, 35)]:
+            await shoot(w, h, f"{prefix}-{tag}-{w}x{h}", typed=cmd.lower(), after=["enter"],
+                        wait=25 if "--live" in sys.argv else 0.6, post=post)
+        return
     for w, h in sizes:
         pngs.append(await shoot(w, h, f"{prefix}-{w}x{h}"))
     if "--extra" in sys.argv:

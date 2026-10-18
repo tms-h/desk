@@ -21,6 +21,9 @@ from textual.widgets import Input, Static
 from . import data as D
 from . import live as L
 from . import palette as P
+from .research import OmonScreen, ResearchScreen, SkewScreen
+
+RESEARCH_SCREENS = {"OMON": OmonScreen, "SKEW": SkewScreen}
 from .widgets import (
     ChartHeader,
     Completions,
@@ -51,11 +54,13 @@ FUNCS = {
     "WEI": "world equity indices",
     "ECO": "economic calendar",
     "PORT": "portfolio",
+    "OMON": "options monitor: chain with IV and greeks",
+    "SKEW": "IV smile and term structure",
     "ADD": "add the loaded security to the watchlist (saved)",
     "RM": "remove the loaded security from the watchlist (saved)",
     "HELP": "all keys and commands",
 }
-SEC_FUNCS = ("GP", "N", "DES")
+SEC_FUNCS = ("GP", "N", "DES", "OMON", "SKEW")
 
 ET = ZoneInfo("America/New_York")
 CLOCKS = [("NY", ET), ("LDN", ZoneInfo("Europe/London")), ("HK", ZoneInfo("Asia/Hong_Kong")),
@@ -114,6 +119,7 @@ class StatusLine(Static):
     def flash(self, msg: str) -> None:
         self.message = msg
         self.message_until = time.monotonic() + 4
+        self.app._flash_msg = (msg, self.message_until)  # research screens show it too
         self.refresh()
 
     def render(self) -> Text:
@@ -347,6 +353,7 @@ def help_body() -> Text:
     row("[  ]", "previous / next view (narrow layouts)")
     row("ctrl+p", "fuzzy search every ticker and function")
     row("?", "this help")
+    row("OMON SKEW", "full-screen research: esc back, tab swaps, [ ] expiry")
     row("esc", "clear command, back to the watchlist")
     row("ctrl+q", "quit")
     head("Lists (watchlist, portfolio, news)")
@@ -643,7 +650,7 @@ class DeskApp(App):
         view = [("[ ]", "view")] if self.views else []
         if isinstance(f, Input):
             mode, h = "CMD", [("⏎", "run"), ("tab", "complete"), ("↑↓", "pick"), ("esc", "cancel"),
-                              ("GP N DES TOP WEI", "functions")]
+                              ("GP N DES OMON SKEW TOP", "functions")]
         elif isinstance(f, TopStrip):
             mode, h = "MARKETS", [("←→ h l", "index"), ("↓ ⏎", "watchlist"), ("1-5", "range"),
                                   ("N⏎", "its news"), ("TOP⏎", "top news")] + view + tail
@@ -776,8 +783,8 @@ class DeskApp(App):
 
     def on_key(self, ev: events.Key) -> None:
         f = self.focused
-        if isinstance(f, Input) or isinstance(self.screen, ModalScreen):
-            return
+        if isinstance(f, Input) or isinstance(self.screen, (ModalScreen, ResearchScreen)):
+            return  # research screens route their own keys
         ch = ev.character
         cmd = self.query_one("#cmd", Input)
         if cmd.value:
@@ -964,6 +971,11 @@ class DeskApp(App):
             eco = EcoCalendar(id="eco-modal")
             eco.styles.height = len(D.ECO) + 1
             self.push_screen(FuncScreen("ECO · economic calendar", eco, width=72))
+        elif func in RESEARCH_SCREENS:
+            if self.sec.kind != "equity" and self.sec.yahoo not in ("^GSPC", "^NDX"):
+                status.flash(f"{self.sec.ticker} has no listed options here (stocks, ETFs, SPX, NDX)")
+                return True
+            self.open_research(func, self.sec)
         elif func == "ADD":
             self.watch_add(self.sec)
             return True
@@ -980,6 +992,34 @@ class DeskApp(App):
         return True
 
     # -------- any symbol: lookup, on-the-fly securities, Yahoo search, watchlist edits
+
+    def open_research(self, func: str, sec: D.Security, switch: bool = False) -> None:
+        scr = RESEARCH_SCREENS[func](sec)
+        if isinstance(self.screen, ResearchScreen):
+            self.switch_screen(scr)
+        else:
+            self.query_one("#cmd", Input).value = ""
+            self.action_focus_list()  # what esc comes back to (not the command bar)
+            self.push_screen(scr)
+
+    def run_from_research(self, raw: str) -> None:
+        """A command typed on a research screen. Another research function swaps screens in place;
+        anything else goes back to the dashboard and runs there."""
+        toks = raw.upper().split()
+        if toks and toks[-1] in RESEARCH_SCREENS and len(toks) <= 2:
+            sec = self.sec
+            if len(toks) == 2:
+                sec = self.resolve(toks[0]) or (self.ensure_security(toks[0])
+                                                 if self.looks_like_symbol(toks[0], []) else None)
+                if sec is None:
+                    self.screen.flash(f"unknown symbol {toks[0]}")
+                    return
+                self.load_security(sec)
+            self.switch_screen(RESEARCH_SCREENS[toks[-1]](sec))
+            return
+        while isinstance(self.screen, ResearchScreen):
+            self.pop_screen()
+        self.call_after_refresh(self.run_command, raw)
 
     def code_for(self, symbol: str) -> str:
         sym = symbol.upper()

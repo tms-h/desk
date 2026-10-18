@@ -16,3 +16,6 @@ UP_FILL = "#123a2a"
 DOWN_FILL = "#3d1a1f"
 VOL = "#323a47"
 SELECT_BG = "#1b2130"
+CALL = "#5fb3f9"  # options: calls blue, puts violet (green/red stay reserved for moves)
+PUT = "#c792ea"
+ITM_BG = "#131821"
