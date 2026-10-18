@@ -70,6 +70,43 @@ def _price_fmt(v: float, ref: float, span: float = 1.0) -> str:
     return f"{v:,.2f}"
 
 
+class _Row:
+    """Builds one line, merging adjacent cells that share a style into a single span."""
+
+    __slots__ = ("text", "buf", "style")
+
+    def __init__(self) -> None:
+        self.text = Text()
+        self.buf: list[str] = []
+        self.style: Style | None = None
+
+    def add(self, s: str, style: Style) -> None:
+        if style is not self.style:
+            self.flush()
+            self.style = style
+        self.buf.append(s)
+
+    def flush(self) -> Text:
+        if self.buf:
+            self.text.append("".join(self.buf), self.style)
+            self.buf = []
+        return self.text
+
+
+_STYLE_CACHE: dict[tuple, Style] = {}
+
+
+def _st(color: str | None = None, bg: str | None = None, bold: bool = False) -> Style:
+    key = (color, bg, bold)
+    st = _STYLE_CACHE.get(key)
+    if st is None:
+        st = _STYLE_CACHE[key] = Style(color=color, bgcolor=bg, bold=bold)
+    return st
+
+
+FILL_LEVELS = 6
+
+
 def render_chart(
     width: int,
     height: int,
@@ -79,118 +116,107 @@ def render_chart(
     tf: str,
     ref_line: float | None,
 ) -> Text:
-    """Render a braille area chart with right-hand price axis, volume and time axis."""
+    """Solid area chart: an eighth-block ridge in the line colour over a fading fill.
+
+    Cells are merged into runs of identical style, so a frame is a few spans per row
+    rather than one per cell (this is what keeps big terminals responsive)."""
     axis_w = 10
-    vol_rows = 3 if height >= 16 else 2
+    vol_rows = 3 if height >= 16 else 2 if height >= 10 else 0
     pw = max(10, width - axis_w)
-    ph = max(4, height - vol_rows - 2)  # -1 time axis, -1 gap above volume
+    ph = max(3, height - vol_rows - (2 if vol_rows else 1))
 
     up = prices[-1] >= prices[0]
     line_col = P.UP if up else P.DOWN
     fill_top = P.UP_FILL if up else P.DOWN_FILL
+    bg = P.PANEL
+    ridge2 = _lerp_hex(line_col, bg, 0.55)
+    fills = [_lerp_hex(fill_top, bg, min(1.0, 0.1 + k / FILL_LEVELS)) for k in range(FILL_LEVELS)]
 
     lo, hi = min(prices), max(prices)
     if ref_line is not None:
         lo, hi = min(lo, ref_line), max(hi, ref_line)
-    pad = (hi - lo) * 0.08 or hi * 0.01
+    pad = (hi - lo) * 0.08 or abs(hi) * 0.01 or 1.0
     lo, hi = lo - pad, hi + pad
+    span = hi - lo
 
-    sub_w, sub_h = pw * 2, ph * 4
-    ys = _resample(prices, sub_w)
+    sub_h = ph * 8
+    ys = _resample(prices, pw)
 
-    def to_sub(v: float) -> int:
-        return int(round((hi - v) / (hi - lo) * (sub_h - 1)))
+    def to_sub(v: float) -> int:  # 0 = bottom, sub_h = top, in eighths of a cell
+        return max(1, min(sub_h, int(round((v - lo) / span * sub_h))))
 
-    sy = [to_sub(v) for v in ys]
-    grid = [[0] * pw for _ in range(ph)]
-    top_row = [ph] * pw  # first row (cell) touched by the line in each column
-    for x in range(sub_w):
-        y0 = sy[x]
-        y1 = sy[x - 1] if x > 0 else y0
-        a, b = sorted((y0, y1))
-        if b - a > 1:  # connect steep moves without doubling
-            a = a + 1 if y0 > y1 else a
-            b = b - 1 if y0 < y1 else b
-        for y in range(a, b + 1):
-            r, c = divmod(y, 4)
-            grid[r][x // 2] |= _DOT[c][x % 2]
-        cell = x // 2
-        top_row[cell] = min(top_row[cell], y0 // 4)
+    heights = [to_sub(v) for v in ys]
 
-    # price axis ticks
     ticks = _nice_ticks(lo, hi, max(2, ph // 4))
-    tick_rows = {}
+    tick_rows: dict[int, float] = {}
     for t in ticks:
-        r = to_sub(t) // 4
-        if 0 <= r < ph:
-            tick_rows[r] = t
-    last_row = to_sub(prices[-1]) // 4
-    ref_row = to_sub(ref_line) // 4 if ref_line is not None else None
+        r = ph - 1 - min(ph - 1, int((t - lo) / span * ph))
+        tick_rows[r] = t
+    last_row = ph - 1 - min(ph - 1, int((prices[-1] - lo) / span * ph))
+    ref_row = ph - 1 - min(ph - 1, int((ref_line - lo) / span * ph)) if ref_line is not None else None
 
-    bg = P.PANEL
+    s_grid, s_dim, s_muted = _st(P.GRID), _st(P.DIM), _st(P.MUTED)
+    s_ridge, s_ridge2 = _st(line_col), _st(ridge2)
+    s_blank = _st()
     out = Text(no_wrap=True, overflow="crop")
-    grid_style = Style(color=P.GRID)
     for r in range(ph):
-        row = Text()
+        cell_bottom = (ph - 1 - r) * 8  # eighths below this cell
+        row = _Row()
         for c in range(pw):
-            bits = grid[r][c]
-            below = r > top_row[c]
-            fill = None
-            if below:
-                depth = (r - top_row[c]) / max(1, ph - top_row[c])
-                fill = _lerp_hex(fill_top, bg, min(1.0, 0.15 + depth * 1.1))
-            if bits:
-                row.append(chr(0x2800 + bits), Style(color=line_col, bgcolor=fill))
-            elif r == ref_row:
-                row.append("╌" if c % 2 == 0 else " ", Style(color=P.DIM, bgcolor=fill))
-            elif r in tick_rows and c % 4 == 0:
-                row.append("·", Style(color=P.GRID, bgcolor=fill))
+            hgt = heights[c]
+            inside = hgt - cell_bottom  # how many eighths of this cell are filled
+            if inside <= 0:  # above the area
+                if r == ref_row:
+                    row.add("╌" if c % 2 == 0 else " ", s_dim)
+                elif r in tick_rows and c % 4 == 0:
+                    row.add("·", s_grid)
+                else:
+                    row.add(" ", s_blank)
+            elif inside < 8:  # ridge cell: partial block in the line colour
+                row.add(_EIGHTHS[inside], s_ridge)
             else:
-                row.append(" ", Style(bgcolor=fill) if fill else grid_style)
-        # axis
+                depth = (inside - 8) // 8  # full cells below the ridge
+                if depth == 0:
+                    row.add("█", s_ridge if inside == 8 else s_ridge2)
+                else:
+                    lvl = min(FILL_LEVELS - 1, (depth - 1) * FILL_LEVELS // max(1, ph // 2))
+                    row.add(" ", _st(None, fills[lvl]))
+        line = row.flush()
         if r == last_row:
-            label = f" {_price_fmt(prices[-1], hi, hi - lo):>{axis_w - 2}} "
-            row.append("◀", Style(color=line_col))
-            row.append(label[: axis_w - 1], Style(color=P.BG, bgcolor=line_col, bold=True))
-        elif r in tick_rows and abs(r - last_row) > 0:
-            row.append("┤ ", Style(color=P.GRID))
-            row.append(f"{_price_fmt(tick_rows[r], hi, hi - lo):>{axis_w - 2}}", Style(color=P.MUTED))
+            line.append("◀", _st(line_col))
+            line.append(f" {_price_fmt(prices[-1], hi, span):>{axis_w - 2}}"[: axis_w - 1], _st(P.BG, line_col, True))
+        elif r in tick_rows:
+            line.append("┤ ", s_grid)
+            line.append(f"{_price_fmt(tick_rows[r], hi, span):>{axis_w - 2}}", s_muted)
         elif r == ref_row:
-            row.append("┤ ", Style(color=P.GRID))
-            row.append(f"{'prev':>{axis_w - 2}}", Style(color=P.DIM))
+            line.append("┤ ", s_grid)
+            line.append(f"{'prev':>{axis_w - 2}}", s_dim)
         else:
-            row.append("│", Style(color=P.GRID))
-            row.append(" " * (axis_w - 1))
-        out.append_text(row)
+            line.append("│" + " " * (axis_w - 1), s_grid)
+        out.append_text(line)
         out.append("\n")
 
-    # gap line
-    out.append(" " * pw + "│" + "\n", Style(color=P.GRID))
+    if vol_rows:
+        out.append(" " * pw + "│\n", s_grid)
+        vb = _bucket(volumes, pw)
+        vmax = max(vb) or 1
+        s_vol = _st(P.VOL)
+        for vr in range(vol_rows):
+            level_top = (vol_rows - vr) * 8
+            bars = "".join(_EIGHTHS[int(max(0, min(8, v / vmax * vol_rows * 8 - (level_top - 8))))] for v in vb)
+            out.append(bars, s_vol)
+            out.append("│", s_grid)
+            if vr == 0:
+                out.append(" vol", s_dim)
+            out.append("\n")
 
-    # volume bars
-    vb = _bucket(volumes, pw)
-    vmax = max(vb) or 1
-    for vr in range(vol_rows):
-        row = Text()
-        level_top = (vol_rows - vr) * 8
-        for c in range(pw):
-            h = vb[c] / vmax * vol_rows * 8
-            k = int(max(0, min(8, h - (level_top - 8))))
-            row.append(_EIGHTHS[k], Style(color=P.VOL))
-        row.append("│", Style(color=P.GRID))
-        if vr == 0:
-            row.append(" vol", Style(color=P.DIM))
-        out.append_text(row)
-        out.append("\n")
-
-    # time axis
     labels = _time_labels(times, tf, pw)
     axis = [" "] * pw
     for pos, lab in labels:
         if pos + len(lab) <= pw and all(ch == " " for ch in axis[max(0, pos - 1) : pos + len(lab) + 1]):
             axis[pos : pos + len(lab)] = list(lab)
-    out.append("".join(axis), Style(color=P.MUTED))
-    out.append("└" + "─" * (axis_w - 1), Style(color=P.GRID))
+    out.append("".join(axis), s_muted)
+    out.append("└" + "─" * (axis_w - 1), s_grid)
     return out
 
 

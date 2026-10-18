@@ -1,0 +1,35 @@
+
+  SPX 6,412    +0.42% │  NDX 23,119   +0.81% │  DJI 45,206   -0.12% │  NKY 41,855   +1.02% │  HSI 26,341   -0.64%
+  AS51 8,912   +0.23% │  DXY 98.227   -0.17% │  AUD 0.6587   +0.31% │  WTI 61.84    -1.42% │  XAU 3,922    +0.57%
+ ╭─ WATCHLIST ────────────────────────╮╭─ GP │ NEWS · SPX   [ ] ──────────────────────────────────────────────────────╮
+ │  TICKER     LAST     CHG   1M      ││ ▍ 2m  BBG                                                             ▲ POS  │
+ │  NVDA     183.27  +2.23%   ▃▅▆▅▃▂▁ ││ ▍  S&P 500 edges toward record as megacap tech offsets bank weakness         │
+ │  AAPL     247.10  -0.44%   ▆▆▆▃▁▂▅ ││                                                                              │
+ │  MSFT     513.58  +0.58%   ▂▂▁▁▆▆▄ ││  11m  RTRS                                                            ▲ POS  │
+ │  AMZN     221.28  +1.15%   ▁▁▁▃▄▄▆ ││    Treasury 10-year yield falls to 4.02% after soft retail sales print       │
+ │  GOOGL    251.22  -1.01%   ▁▂▄▆▆▃▅ ││                                                                              │
+ │  META     712.88  +0.19%   ▁▂▄▄▄▅▆ ││  26m  WSJ                                                             ▲ POS  │
+ │  TSLA     439.05  -3.04%   ▂▁▁▂▄▆▆ ││    Fed funds futures now price 80% chance of December cut                    │
+ │  AVGO     349.33  +1.74%   ▁▁▁▁▁▅▆ ││                                                                              │
+ │  JPM      302.43  +0.09%   ▆▄▂▂▁▁▂ ││  39m  DJ                                                              • NEU  │
+ │  TSM      296.15  +2.88%   ▆▆▆▆▂▁▃ ││    VIX slips below 15 as dealers' gamma turns positive                       │
+ │  BHP       42.18  -0.71%   ▆▆▅▃▁▁▁ ││                                                                              │
+ │  CBA      171.62  +0.35%   ▃▄▅▆▆▃▁ ││   1h  FT                                                              ▼ NEG  │
+ ╰────────────────────────────────────╯│    Equity breadth narrows: top 10 stocks now 39% of S&P 500 weight           │
+ ╭─ PORTFOLIO ────────────────────────╮│                                                                              │
+ │  TICKER      LAST      P&L       % ││   1h  CNBC                                                            ▼ NEG  │
+ │  NVDA      183.27   +4,940 +28.97% ││    Small caps lag again as Russell 2000 falls 0.9%                           │
+ │  MSFT      513.58   +3,681 +21.83% ││                                                                              │
+ │  TSLA      439.05   -1,029  -8.57% ││   1h  BBG                                                             ▲ POS  │
+ │  AVGO      349.33   +3,656 +21.13% ││    Buyback blackout window ends for most S&P 500 companies next week         │
+ │  JPM       302.43   +4,054 +20.13% ││                                                                              │
+ │  ────────────────────────────────  ││   2h  RTRS                                                            ▲ POS  │
+ │  TOTAL      98.7K  +15,303 +18.36% ││    Strategists lift year-end S&P 500 targets to as high as 7,000             │
+ │                                    ││                                                                              │
+ │                                    ││                                                                              │
+ ╰────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────╯
+ ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+ │  SPX  ❯ type a command:  NVDA GP 6M  ·  SPX N  ·  TOP  ·  ? help                                                   │
+ ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  NEWS   ↑↓ j k story  ⏎ read  esc back  [ ] view  tab panel  ? help  ^P search
+  ● NYSE CLOSED  opens Mon 09:30 ET   SPX N         NY 11:15:00   HK 23:15   PER 23:15         SIMULATED · 15m delayed

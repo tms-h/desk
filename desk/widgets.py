@@ -103,12 +103,18 @@ class TopStrip(Widget, can_focus=True):
     def action_leave(self) -> None:
         self.app.action_focus_list()
 
-    def on_focus(self) -> None:
+    def enter(self) -> None:
+        """Explicit move into the strip (↑ from the list): load the strip's current index."""
         cur = self.app.sec
         if cur in self.idx:
-            self.cursor = self.idx.index(cur)
+            self.set_reactive(TopStrip.cursor, self.idx.index(cur))
         else:
             self.post_message(Pick(self.idx[self.cursor]))
+        self.focus()
+
+    def on_focus(self) -> None:
+        # Focus can also land here by itself (e.g. after a layout change); never change
+        # the loaded security on plain focus.
         self.refresh()
 
     def on_blur(self) -> None:

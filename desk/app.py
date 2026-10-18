@@ -431,12 +431,27 @@ class DeskApp(App):
         self._apply_layout()
         self.action_focus_list()
         if self.tick:
-            self.set_interval(0.9, self._tick)
+            self.set_interval(2.0, self._tick)
+        # Resize events go to the Screen, not the App, so poll the size and re-run the
+        # breakpoint layout once it settles (debounced: a compositor resize is a burst).
+        self._laid_out_for = self.size
+        self._pending_size = None
+        self.set_interval(0.15, self._check_size)
 
-    def on_resize(self, _ev: events.Resize) -> None:
+    def _check_size(self) -> None:
+        size = self.size
+        if size == self._laid_out_for:
+            self._pending_size = None
+            return
+        if size != self._pending_size:  # still changing: wait one more beat
+            self._pending_size = size
+            return
+        self._laid_out_for = size
+        self._pending_size = None
         self._apply_layout()
 
     def _apply_layout(self) -> None:
+        prev_focus = self.focused
         W, H = self.size
         mode = "wide" if W >= 140 else "mid" if W >= 100 else "narrow"
         short = H < 32
@@ -517,6 +532,20 @@ class DeskApp(App):
         comp.styles.margin = (0, 0, (1 if short else 3) + 2 - (0 if short else 1), 2)
         self._titles()
         self._hints()
+        self.call_after_refresh(self._fix_focus, prev_focus)
+
+    @staticmethod
+    def _hidden(w) -> bool:
+        return w is None or any(not getattr(n, "display", True) for n in w.ancestors_with_self)
+
+    def _fix_focus(self, prev) -> None:
+        """If a layout change hid the focused panel, put focus back on the list (not wherever
+        Textual's fallback landed, e.g. the market strip or the command bar)."""
+        cmd = self.query_one("#cmd", Input)
+        if self.focused is cmd and cmd.value:
+            return
+        if self._hidden(prev) or self._hidden(self.focused):
+            self.action_focus_list()
 
     def _tab_title(self, active: str, label: str) -> str:
         if active not in self.views:
@@ -600,7 +629,7 @@ class DeskApp(App):
             self.query_one(Watchlist).focus()
 
     def action_focus_strip(self) -> None:
-        self.query_one(TopStrip).focus()
+        self.query_one(TopStrip).enter()
 
     def action_home(self) -> None:
         self.query_one("#cmd", Input).value = ""
@@ -673,9 +702,27 @@ class DeskApp(App):
         if isinstance(f, Input) or isinstance(self.screen, ModalScreen):
             return
         ch = ev.character
+        cmd = self.query_one("#cmd", Input)
+        if cmd.value:
+            # Typing faster than focus moves: keep feeding the command bar until it has focus.
+            if ev.key == "enter":
+                ev.stop()
+                cmd.focus()
+                self.post_message(Input.Submitted(cmd, cmd.value))
+                return
+            if ev.key == "backspace":
+                ev.stop()
+                cmd.focus()
+                cmd.action_delete_left()
+                return
+            if ch and ch.isprintable():
+                ev.stop()
+                ev.prevent_default()
+                cmd.focus()
+                cmd.insert_text_at_cursor(ch.upper())
+                return
         if not ch:
             return
-        cmd = self.query_one("#cmd", Input)
         if not cmd.value:
             if isinstance(f, (CursorList, WatchStrip)) and ch in "jk":
                 f.action_move(1 if ch == "j" else -1)
@@ -819,7 +866,8 @@ class DeskApp(App):
 
     def _tick(self) -> None:
         watch = self.query_one(Watchlist)
-        for s in self.rng.sample(self.secs + self.idx, 4):
+        ticked = self.rng.sample(self.secs + self.idx, 4)
+        for s in ticked:
             prev = s.prev_close
             new = s.last * (1 + self.rng.gauss(0, s.daily_vol * 0.03))
             d = 1 if new >= s.last else -1
@@ -830,8 +878,11 @@ class DeskApp(App):
             watch.flash[s.ticker] = (time.monotonic(), d)
         watch.refresh()
         self.set_timer(0.75, watch.refresh)
-        for wid in ("#chart-head", "#chart", "#stats", "#strip", "#wstrip", "#port"):
+        for wid in ("#strip", "#wstrip", "#port"):
             self.query_one(wid).refresh()
+        if self.sec in ticked:  # only redraw the chart when its own price moved
+            for wid in ("#chart-head", "#chart", "#stats"):
+                self.query_one(wid).refresh()
 
 
 def main() -> None:
