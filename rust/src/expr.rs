@@ -273,7 +273,7 @@ pub fn parse_alert(text: &str) -> Result<Alert, ExprError> {
     static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
     let re = RE.get_or_init(|| regex::Regex::new(r"^\s*(.+?)\s*(>=|<=|>|<)\s*(-?\d+(?:\.\d+)?)\s*(%?)\s*$").unwrap());
     let up = text.to_uppercase();
-    let m = re.captures(&up).ok_or("use: ALRT <ticker or expression> [IV30] <|> <level>")?;
+    let m = re.captures(&up).ok_or("use: ALRT NVDA > 220  ·  ALRT NVDA/AMD < 0.4  ·  ALRT NVDA IV30 > 45")?;
     let (mut lhs, op) = (m[1].to_string(), m[2].to_string());
     let mut level: f64 = m[3].parse().map_err(|_| "bad level")?;
     let mut field = "PX".to_string();
@@ -315,6 +315,44 @@ pub fn alert_text(a: &Alert) -> String {
     let iv = a.field == "IV30";
     let lvl = if iv { a.level * 100.0 } else { a.level };
     format!("{}{} {} {}", a.expr, if iv { " IV30" } else { "" }, a.op, fmt_g(lvl))
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum AlrtCmd {
+    List,
+    Del(usize),
+    Clear,
+    Add(Alert),
+    Error(String),
+}
+
+/// ALRT -> List, ALRT DEL n / RM n (1-based, as listed) -> Del, ALRT CLEAR -> Clear, ALRT NVDA > 220 -> Add.
+pub fn parse_alrt_command(raw: &str) -> AlrtCmd {
+    let up = raw.to_uppercase();
+    let mut toks: Vec<&str> = up.split_whitespace().collect();
+    if toks.first() == Some(&"ALRT") {
+        toks.remove(0);
+    }
+    match toks.as_slice() {
+        [] => AlrtCmd::List,
+        ["DEL" | "RM", rest @ ..] => match rest {
+            [n] if n.chars().all(|c| c.is_ascii_digit()) && n.parse::<usize>().is_ok_and(|n| n >= 1) => AlrtCmd::Del(n.parse().unwrap()),
+            _ => AlrtCmd::Error("use: ALRT DEL <number from the list>".into()),
+        },
+        ["CLEAR"] => AlrtCmd::Clear,
+        _ => match parse_alert(&toks.join(" ")) {
+            Ok(a) => AlrtCmd::Add(a),
+            Err(e) => AlrtCmd::Error(e),
+        },
+    }
+}
+
+/// Where value sits against the level on a track of level ± span (fraction of |level|): 0 left end,
+/// 0.5 the level, 1 right end; None when unknown.
+pub fn alert_gauge(value: Option<f64>, level: f64, span: f64) -> Option<f64> {
+    let v = value?;
+    let width = if level.abs() * span != 0.0 { level.abs() * span } else { span };
+    Some((0.5 + (v - level) / (2.0 * width)).clamp(0.0, 1.0))
 }
 
 pub fn holds(value: f64, op: &str, level: f64) -> bool {
@@ -478,6 +516,27 @@ mod tests {
         for c in v["holds"].as_array().unwrap() {
             let got = holds(c["value"].as_f64().unwrap(), c["op"].as_str().unwrap(), c["level"].as_f64().unwrap());
             assert_eq!(got, c["out"].as_bool().unwrap(), "{c}");
+        }
+        for c in v["parse_alrt_command"].as_array().unwrap() {
+            let got = parse_alrt_command(c["raw"].as_str().unwrap());
+            let o = &c["out"];
+            let ok = match (&got, o[0].as_str().unwrap()) {
+                (AlrtCmd::List, "list") | (AlrtCmd::Clear, "clear") => true,
+                (AlrtCmd::Del(n), "del") => *n as u64 == o[1].as_u64().unwrap(),
+                (AlrtCmd::Error(e), "error") => e == o[1].as_str().unwrap(),
+                (AlrtCmd::Add(a), "add") => {
+                    a.expr == o[1]["expr"].as_str().unwrap()
+                        && a.field == o[1]["field"].as_str().unwrap()
+                        && a.op == o[1]["op"].as_str().unwrap()
+                        && close(Some(a.level), opt(&o[1]["level"]))
+                }
+                _ => false,
+            };
+            assert!(ok, "{c} got {got:?}");
+        }
+        for c in v["alert_gauge"].as_array().unwrap() {
+            let got = alert_gauge(opt(&c["value"]), c["level"].as_f64().unwrap(), 0.10);
+            assert!(close(got, opt(&c["out"])), "{c} got {got:?}");
         }
         for c in v["step"].as_array().unwrap() {
             let (op, level) = (c["op"].as_str().unwrap(), c["level"].as_f64().unwrap());
