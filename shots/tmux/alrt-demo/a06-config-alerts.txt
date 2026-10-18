@@ -1,0 +1,35 @@
+[[alert]]
+expr = "NVDA"
+op = ">"
+level = 183.42
+
+[[alert]]
+expr = "NVDA"
+op = "<"
+level = 183.42
+
+[[alert]]
+expr = "NVDA/AVGO"
+op = "<"
+level = 0.5
+
+[[alert]]
+expr = "2*AAPL-MSFT"
+op = "<="
+level = -20.0
+
+[[alert]]
+expr = "NVDA"
+field = "IV30"
+op = ">"
+level = 0.45
+--
+[[alert]]
+expr = "SPX"
+op = ">"
+level = 6412.0
+
+[[alert]]
+expr = "SPX"
+op = "<"
+level = 6412.0

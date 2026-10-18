@@ -72,19 +72,19 @@
   {
    "text": "NVDA",
    "out": {
-    "error": "use: ALRT <ticker or expression> [IV30] <|> <level>"
+    "error": "use: ALRT NVDA > 220  \u00b7  ALRT NVDA/AMD < 0.4  \u00b7  ALRT NVDA IV30 > 45"
    }
   },
   {
    "text": "NVDA > x",
    "out": {
-    "error": "use: ALRT <ticker or expression> [IV30] <|> <level>"
+    "error": "use: ALRT NVDA > 220  \u00b7  ALRT NVDA/AMD < 0.4  \u00b7  ALRT NVDA IV30 > 45"
    }
   },
   {
    "text": "NVDA = 3",
    "out": {
-    "error": "use: ALRT <ticker or expression> [IV30] <|> <level>"
+    "error": "use: ALRT NVDA > 220  \u00b7  ALRT NVDA/AMD < 0.4  \u00b7  ALRT NVDA IV30 > 45"
    }
   }
  ],
@@ -225,6 +225,142 @@
    "op": "<=",
    "level": 1.0,
    "out": false
+  }
+ ],
+ "parse_alrt_command": [
+  {
+   "raw": "ALRT",
+   "out": [
+    "list"
+   ]
+  },
+  {
+   "raw": "ALRT DEL 2",
+   "out": [
+    "del",
+    2
+   ]
+  },
+  {
+   "raw": "ALRT RM 1",
+   "out": [
+    "del",
+    1
+   ]
+  },
+  {
+   "raw": "ALRT DEL",
+   "out": [
+    "error",
+    "use: ALRT DEL <number from the list>"
+   ]
+  },
+  {
+   "raw": "ALRT DEL 0",
+   "out": [
+    "error",
+    "use: ALRT DEL <number from the list>"
+   ]
+  },
+  {
+   "raw": "ALRT DEL X",
+   "out": [
+    "error",
+    "use: ALRT DEL <number from the list>"
+   ]
+  },
+  {
+   "raw": "ALRT CLEAR",
+   "out": [
+    "clear"
+   ]
+  },
+  {
+   "raw": "ALRT NVDA > 220",
+   "out": [
+    "add",
+    {
+     "expr": "NVDA",
+     "field": "PX",
+     "op": ">",
+     "level": 220.0
+    }
+   ]
+  },
+  {
+   "raw": "alrt nvda iv30 > 45",
+   "out": [
+    "add",
+    {
+     "expr": "NVDA",
+     "field": "IV30",
+     "op": ">",
+     "level": 0.45
+    }
+   ]
+  },
+  {
+   "raw": "ALRT NVDA",
+   "out": [
+    "error",
+    "use: ALRT NVDA > 220  \u00b7  ALRT NVDA/AMD < 0.4  \u00b7  ALRT NVDA IV30 > 45"
+   ]
+  },
+  {
+   "raw": "ALRT T - V < -300",
+   "out": [
+    "add",
+    {
+     "expr": "T - V",
+     "field": "PX",
+     "op": "<",
+     "level": -300.0
+    }
+   ]
+  }
+ ],
+ "alert_gauge": [
+  {
+   "value": 214.13,
+   "op": ">",
+   "level": 220.0,
+   "out": 0.36659090909090897
+  },
+  {
+   "value": 220.0,
+   "op": ">",
+   "level": 220.0,
+   "out": 0.5
+  },
+  {
+   "value": 250.0,
+   "op": ">",
+   "level": 220.0,
+   "out": 1.0
+  },
+  {
+   "value": 0.405,
+   "op": "<",
+   "level": 0.4,
+   "out": 0.5625
+  },
+  {
+   "value": null,
+   "op": ">",
+   "level": 1.0,
+   "out": null
+  },
+  {
+   "value": -342.86,
+   "op": "<=",
+   "level": -300.0,
+   "out": 0.0
+  },
+  {
+   "value": 0.5,
+   "op": ">",
+   "level": 0.0,
+   "out": 1.0
   }
  ],
  "step": [

@@ -7,6 +7,13 @@
     expr = "NVDA/AMD"
     op = "<"
     level = 0.4
+    fired = "2026-10-19 13:05"      # last time it fired (shown in ALRT)
+
+    [[alert]]
+    expr = "NVDA"
+    field = "IV30"                  # PX (default) or IV30 (level as a fraction: 0.45 = 45 vol)
+    op = ">"
+    level = 0.45
 
 Writes replace only these tables and keep the rest of the file as written."""
 
@@ -65,7 +72,10 @@ def load_alerts() -> list[dict]:
     out = []
     for a in _read().get("alert", []):
         try:
-            out.append({"expr": str(a["expr"]), "op": str(a["op"]), "level": float(a["level"]),
+            field = str(a.get("field", "PX")).upper()
+            if field not in ("PX", "IV30") or str(a["op"]) not in (">", "<", ">=", "<="):
+                continue
+            out.append({"expr": str(a["expr"]), "field": field, "op": str(a["op"]), "level": float(a["level"]),
                         "fired": str(a.get("fired", ""))})
         except (KeyError, TypeError, ValueError):
             continue
@@ -75,7 +85,10 @@ def load_alerts() -> list[dict]:
 def save_alerts(alerts: list[dict]) -> None:
     blocks = []
     for a in alerts:
-        b = f"[[alert]]\nexpr = {_q(a['expr'])}\nop = {_q(a['op'])}\nlevel = {a['level']!r}"
+        b = f"[[alert]]\nexpr = {_q(a['expr'])}"
+        if a.get("field", "PX") != "PX":
+            b += f"\nfield = {_q(a['field'])}"
+        b += f"\nop = {_q(a['op'])}\nlevel = {float(a['level'])!r}"
         if a.get("fired"):
             b += f"\nfired = {_q(a['fired'])}"
         blocks.append(b)

@@ -1,0 +1,25 @@
+[[alert]]
+expr = "NVDA"
+op = ">"
+level = 214.13
+
+[[alert]]
+expr = "NVDA"
+op = "<"
+level = 214.13
+
+[[alert]]
+expr = "NVDA/AMD"
+op = "<"
+level = 0.4
+
+[[alert]]
+expr = "2*XLK-QQQ"
+op = "<="
+level = -350.0
+
+[[alert]]
+expr = "NVDA"
+field = "IV30"
+op = ">"
+level = 0.45

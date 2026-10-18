@@ -212,7 +212,7 @@ def parse_alert(text: str) -> dict:
     'NVDA/AMD < 0.4' -> expr 'NVDA/AMD'."""
     m = _ALERT.match(text.upper())
     if not m:
-        raise ExprError("use: ALRT <ticker or expression> [IV30] <|> <level>")
+        raise ExprError("use: ALRT NVDA > 220  ·  ALRT NVDA/AMD < 0.4  ·  ALRT NVDA IV30 > 45")
     lhs, op, level = m.group(1), m.group(2), float(m.group(3))
     field = "PX"
     parts = lhs.split()
@@ -248,3 +248,33 @@ def step(armed: bool | None, value: float | None, op: str, level: float) -> tupl
     if now and armed:
         return True, False
     return False, armed if now else True
+
+
+def parse_alrt_command(raw: str) -> tuple:
+    """An ALRT command:  ('list',)  ALRT       ('del', n)  ALRT DEL n (1-based, as listed)
+    ('clear',)  ALRT CLEAR       ('add', alert)  ALRT NVDA > 220       ('error', message)."""
+    toks = raw.upper().split()
+    if toks[:1] == ["ALRT"]:
+        toks = toks[1:]
+    if not toks:
+        return ("list",)
+    if toks[0] in ("DEL", "RM"):
+        if len(toks) == 2 and toks[1].isdigit() and int(toks[1]) >= 1:
+            return ("del", int(toks[1]))
+        return ("error", "use: ALRT DEL <number from the list>")
+    if toks == ["CLEAR"]:
+        return ("clear",)
+    try:
+        return ("add", parse_alert(" ".join(toks)))
+    except ExprError as e:
+        return ("error", str(e))
+
+
+def alert_gauge(value: float | None, op: str, level: float, span: float = 0.10) -> float | None:
+    """Where value sits against the level on a track of level ± span (as a fraction of |level|),
+    0 = left end, 0.5 = the level, 1 = right end; None when unknown. The firing side is right of
+    the level for > and >=, left for < and <=."""
+    if value is None:
+        return None
+    width = abs(level) * span or span
+    return max(0.0, min(1.0, 0.5 + (value - level) / (2 * width)))

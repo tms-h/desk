@@ -116,6 +116,7 @@ def render_chart(
     times: list[datetime],
     tf: str,
     ref_line: float | None,
+    ref_label: str = "prev",
 ) -> Text:
     """Area chart: a thin, connected eighth-block line over a dim fill that fades by row.
 
@@ -199,7 +200,7 @@ def render_chart(
             line.append(f"{_price_fmt(tick_rows[r], hi, span):>{axis_w - 2}}", s_muted)
         elif r == ref_row:
             line.append("┤ ", s_grid)
-            line.append(f"{'prev':>{axis_w - 2}}", s_dim)
+            line.append(f"{ref_label:>{axis_w - 2}}", s_dim)
         else:
             line.append("│" + " " * (axis_w - 1), s_grid)
         out.append_text(line)

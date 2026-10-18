@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import random
 import time
 from datetime import datetime, timedelta
@@ -23,6 +24,7 @@ from . import live as L
 from . import palette as P
 from . import expr as E
 from . import sources as S
+from .alerts import AlertsScreen
 from .research import OmonScreen, ResearchScreen, SkewScreen
 
 from .research_fund import AnrScreen, DesScreen, EeScreen, FaScreen, HivgScreen
@@ -66,6 +68,7 @@ FUNCS = {
     "FA": "financial statements: income, balance sheet, cash flow",
     "EE": "earnings estimates and surprises",
     "ANR": "analyst ratings and price targets",
+    "ALRT": "alerts: ALRT NVDA > 220, ALRT NVDA/AMD < 0.4, ALRT NVDA IV30 > 45; ALRT lists, ALRT DEL n",
     "LP": "launchpad: tile 2-4 views (LP SAVE name, LP name, LP ADD NVDA HIVG, LP CLOSE)",
     "ADD": "add the loaded security to the watchlist (saved)",
     "RM": "remove the loaded security from the watchlist (saved)",
@@ -382,6 +385,7 @@ def help_body() -> Text:
     row("OMON SKEW", "full-screen research: esc back, tab swaps, [ ] expiry")
     row("HIVG", "implied vs realised vol (tab: SKEW)")
     row("GP A/B", "expression chart: GP NVDA/AMD, GP SPY-IVV, GP 2*XLK-QQQ (z vs 1Y)")
+    row("ALRT", "alerts: ALRT NVDA > 220 · NVDA/AMD < 0.4 · NVDA IV30 > 45; ALRT lists, DEL n")
     row("LP", "launchpad: 2-4 views tiled, ctrl+arrows move, LP SAVE name / LP name")
     row("DES FA", "fundamentals; FA: [ ] statement, p annual/quarterly")
     row("EE ANR", "estimates; analyst ratings and targets (tab swaps)")
@@ -459,6 +463,13 @@ class DeskApp(App):
         self.demo = demo
         self.extra: list[D.Security] = []  # portfolio names not on the watchlist
         self.exprs: dict[str, D.Security] = {}  # GP NVDA/AMD and friends, by canonical text
+        from . import store as _store
+
+        self.alerts: list[dict] = _store.load_alerts()  # ALRT rules, saved in config.toml
+        self._armed: dict[str, bool | None] = {}  # per rule text: True = fires on the next crossing
+        self._alert_val: dict[str, float | None] = {}
+        self._iv30: dict[str, tuple[float, float | None]] = {}  # symbol -> (monotonic time, atm 30d IV)
+        self._iv30_inflight: set[str] = set()
         if demo:
             self.secs, self.idx = D.load()
         else:
@@ -682,7 +693,7 @@ class DeskApp(App):
         view = [("[ ]", "view")] if self.views else []
         if isinstance(f, Input):
             mode, h = "CMD", [("⏎", "run"), ("tab", "complete"), ("↑↓", "pick"), ("esc", "cancel"),
-                              ("GP N DES FA EE ANR OMON SKEW HIVG LP TOP", "functions")]
+                              ("GP N DES FA EE ANR OMON SKEW HIVG LP ALRT TOP", "functions")]
         elif isinstance(f, TopStrip):
             mode, h = "MARKETS", [("←→ h l", "index"), ("↓ ⏎", "watchlist"), ("1-5", "range"),
                                   ("N⏎", "its news"), ("TOP⏎", "top news")] + view + tail
@@ -815,7 +826,7 @@ class DeskApp(App):
 
     def on_key(self, ev: events.Key) -> None:
         f = self.focused
-        if isinstance(f, Input) or isinstance(self.screen, (ModalScreen, ResearchScreen)):
+        if isinstance(f, Input) or isinstance(self.screen, (ModalScreen, ResearchScreen, AlertsScreen)):
             return  # research screens route their own keys
         ch = ev.character
         cmd = self.query_one("#cmd", Input)
@@ -963,6 +974,11 @@ class DeskApp(App):
             toks = toks[1:]
         if toks[0] == "LP":
             self.open_launchpad(raw)
+            return True
+        if toks[0] == "ALRT":
+            msg = self.alert_command(raw)
+            if msg:
+                status.flash(msg)
             return True
         legs = [t for t in toks if t != "GP" and t not in D.TIMEFRAMES]
         if legs and any(c in "".join(legs) for c in "/*+()") and not E.is_expression(" ".join(legs)):
@@ -1158,6 +1174,169 @@ class DeskApp(App):
             s.z = E.zscore(s.series.get("1Y") or [])
         return s
 
+    # -------- alerts (ALRT)
+
+    def alert_command(self, raw: str) -> str:
+        """Run an ALRT command; returns the message to flash."""
+        from . import store
+
+        op = E.parse_alrt_command(raw)
+        msg = ""
+        if op[0] == "error":
+            return op[1]
+        if op[0] == "add":
+            a = op[1]
+            a["fired"] = ""
+            if a["field"] == "PX" and self.alert_security(a) is None:
+                return f"unknown symbol in {a['expr']}"
+            if a["field"] == "IV30" and self.resolve(a["expr"]) is None and not self.looks_like_symbol(a["expr"], []):
+                return f"unknown symbol {a['expr']}"
+            text = E.alert_text(a)
+            if any(E.alert_text(b) == text for b in self.alerts):
+                msg = f"already set: {text}"
+            else:
+                self.alerts.append(a)
+                store.save_alerts(self.alerts)
+                self.check_alerts()
+                msg = f"alert set: {text}  ·  fires once per crossing"
+        elif op[0] == "del":
+            if not 1 <= op[1] <= len(self.alerts):
+                return f"no alert {op[1]}  ·  {len(self.alerts)} set"
+            a = self.alerts.pop(op[1] - 1)
+            self._armed.pop(E.alert_text(a), None)
+            store.save_alerts(self.alerts)
+            msg = f"deleted: {E.alert_text(a)}"
+        elif op[0] == "clear":
+            n = len(self.alerts)
+            self.alerts.clear()
+            self._armed.clear()
+            store.save_alerts(self.alerts)
+            msg = f"deleted {n} alerts"
+        self.open_alerts()
+        return msg
+
+    def open_alerts(self) -> None:
+        if isinstance(self.screen, AlertsScreen):
+            self.screen.repaint()
+            return
+        self.query_one("#cmd", Input).value = ""
+        self.action_focus_list()
+        self.push_screen(AlertsScreen())
+
+    def alert_security(self, a: dict) -> D.Security | None:
+        """The security (or expression) whose last price a PX rule watches."""
+        try:
+            if E.is_expression(a["expr"]):
+                return self.ensure_expression(a["expr"])
+        except E.ExprError:
+            return None
+        sym = a["expr"]
+        return self.resolve(sym) or (self.ensure_security(sym) if self.looks_like_symbol(sym, []) else None)
+
+    def alert_value(self, a: dict) -> float | None:
+        if a["field"] == "IV30":
+            return self._iv30_value(a["expr"])
+        s = self.alert_security(a)
+        return s.last if s is not None and (s.has_quote or self.demo) else None
+
+    def alert_state(self, a: dict) -> tuple[float | None, bool | None]:
+        """(current value, armed) as of the last check."""
+        k = E.alert_text(a)
+        return self._alert_val.get(k), self._armed.get(k)
+
+    def alert_history(self, a: dict) -> tuple[list[float], list, str]:
+        """What the ALRT screen charts under the selected rule: 6M of the price or expression, or
+        the recorded IV30 history."""
+        if a["field"] == "IV30":
+            from datetime import date as _date
+
+            from . import record as R
+
+            if self.demo:
+                rnd = random.Random(a["expr"])
+                days = [datetime.now() - timedelta(days=60 - i) for i in range(60)]
+                return [0.4 + 0.04 * math.sin(i / 7) + rnd.gauss(0, 0.005) for i in range(60)], days, "6M"
+            s = self.resolve(a["expr"])
+            rows = [(d, v) for d, v, _ in R.history(s.yahoo if s else a["expr"]) if v]
+            return ([v for _, v in rows], [datetime.combine(_date.fromisoformat(d), datetime.min.time())
+                                           for d, _ in rows], "1Y")
+        s = self.alert_security(a)
+        if s is None:
+            return [], [], "6M"
+        if not self.demo:
+            self._want_history(s, "6M")
+        return list(s.series.get("6M") or []), list(s.times.get("6M") or []), "6M"
+
+    def _iv30_value(self, sym: str) -> float | None:
+        if self.demo:
+            v = self._iv30.get(sym, (0, 0.40 + random.Random(sym).uniform(-0.05, 0.05)))[1]
+            v = max(0.05, v + self.rng.gauss(0, 0.002))
+            self._iv30[sym] = (time.monotonic(), v)
+            return v
+        got = self._iv30.get(sym)
+        if (got is None or time.monotonic() - got[0] > 300) and sym not in self._iv30_inflight:
+            self._iv30_inflight.add(sym)
+            s = self.resolve(sym)
+            self._fetch_iv30(sym, s.yahoo if s is not None and s.yahoo else sym)
+        return got[1] if got else None
+
+    @work(thread=True, group="iv30")
+    def _fetch_iv30(self, sym: str, yahoo: str) -> None:
+        from . import record as R
+
+        try:
+            snap = R.snapshot({"^GSPC": "^SPX"}.get(yahoo, yahoo))
+            v = snap["atm30"] if snap else None
+        except Exception:
+            v = None
+        self.call_from_thread(self._apply_iv30, sym, v)
+
+    def _apply_iv30(self, sym: str, v: float | None) -> None:
+        self._iv30_inflight.discard(sym)
+        old = self._iv30.get(sym)
+        self._iv30[sym] = (time.monotonic(), v if v is not None else (old[1] if old else None))
+        self.check_alerts()
+
+    def check_alerts(self) -> None:
+        """One check of every rule against the latest values: notify-send once per crossing."""
+        for a in list(self.alerts):
+            k = E.alert_text(a)
+            v = self.alert_value(a)
+            self._alert_val[k] = v
+            fire, self._armed[k] = E.step(self._armed.get(k), v, a["op"], a["level"])
+            if fire:
+                self._fire(a, v)
+        if isinstance(self.screen, AlertsScreen):
+            self.screen.repaint()
+
+    def _fire(self, a: dict, v: float) -> None:
+        import os
+        import subprocess
+
+        from . import store
+
+        text = E.alert_text(a)
+        now = v * 100 if a["field"] == "IV30" else v
+        body = f"now {now:,.4g}  ·  {datetime.now().strftime('%H:%M')}"
+        log = os.environ.get("DESK_NOTIFY_LOG")  # tests: write the notification here instead
+        try:
+            if log:
+                with open(log, "a") as f:
+                    f.write(f"desk · {text}\t{body}\n")
+            else:
+                subprocess.Popen(["notify-send", "-a", "desk", "-u", "critical", f"desk · {text}", body],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError:
+            pass
+        a["fired"] = datetime.now().strftime("%Y-%m-%d %H:%M")
+        store.save_alerts(self.alerts)
+        msg = f"ALERT {text}  ·  {body}"
+        scr = self.screen
+        if hasattr(scr, "flash") and scr is not self.screen_stack[0]:
+            scr.flash(msg)
+        else:
+            self.query_one(StatusLine).flash(msg)
+
     def _expr_quote(self, s: D.Security) -> None:
         last = E.evaluate(s.expr_node, {sym: leg.last for sym, leg in s.legs})
         prev = E.evaluate(s.expr_node, {sym: leg.prev_close for sym, leg in s.legs})
@@ -1313,6 +1492,7 @@ class DeskApp(App):
             self._expr_quote(ex)
         self._notes()
         self._refresh_all()
+        self.check_alerts()
 
     def _refresh_all(self) -> None:
         for wid in ("#strip", "#wstrip", "#watch", "#port", "#chart-head", "#chart", "#stats", "#status"):
@@ -1522,6 +1702,10 @@ class DeskApp(App):
         self.set_timer(0.75, watch.refresh)
         for wid in ("#strip", "#wstrip", "#port"):
             self.query_one(wid).refresh()
+        for ex in self.exprs.values():
+            self._expr_quote(ex)
+        if self.alerts:
+            self.check_alerts()
         if self.sec in ticked:  # only redraw the chart when its own price moved
             for wid in ("#chart-head", "#chart", "#stats"):
                 self.query_one(wid).refresh()

@@ -84,6 +84,13 @@ def alrt() -> dict:
                          [r["out"] for r in out["parse_alert"] if "error" not in r["out"]]]
     out["holds"] = [{"value": v, "op": op, "level": 1.0, "out": E.holds(v, op, 1.0)}
                     for op in (">", "<", ">=", "<=") for v in (0.5, 1.0, 1.5)]
+    cmds = ["ALRT", "ALRT DEL 2", "ALRT RM 1", "ALRT DEL", "ALRT DEL 0", "ALRT DEL X", "ALRT CLEAR",
+            "ALRT NVDA > 220", "alrt nvda iv30 > 45", "ALRT NVDA", "ALRT T - V < -300"]
+    out["parse_alrt_command"] = [{"raw": c, "out": list(E.parse_alrt_command(c))} for c in cmds]
+    out["alert_gauge"] = [{"value": v, "op": op, "level": lv, "out": E.alert_gauge(v, op, lv)}
+                          for v, op, lv in [(214.13, ">", 220.0), (220.0, ">", 220.0), (250.0, ">", 220.0),
+                                            (0.405, "<", 0.4), (None, ">", 1.0), (-342.86, "<=", -300.0),
+                                            (0.5, ">", 0.0)]]
     # A price path checked against 'X > 10': each step feeds the armed state into the next one.
     path = [9.0, 11.0, 12.0, None, 9.5, 10.5, 10.5, 8.0]
     for start in (None, True, False):

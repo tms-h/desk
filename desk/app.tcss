@@ -131,6 +131,7 @@ PaletteScreen { align: center top; background: #0b0d11 60%; }
 /* launchpad (LP) */
 #lp-title { height: 1; margin: 1 1 0 1; }
 #lp-grid { height: 1fr; margin: 0 1; }
+#al-body { height: 1fr; margin: 1 1 0 1; }
 .lp-row { height: 1fr; }
 .lp-col { width: 1fr; height: 1fr; }
 .lp-panel { width: 1fr; height: 1fr; border: round #222833; background: #0f1217; padding: 0 1; }
