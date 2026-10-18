@@ -1,0 +1,127 @@
+//! desk-rs: a Bloomberg-style terminal. One UI thread renders; input and data arrive over a channel.
+mod app;
+mod chart;
+mod demo;
+mod model;
+mod theme;
+mod ui;
+
+use crossterm::event::{self, Event, KeyEventKind};
+use std::io::Write;
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+pub enum Msg {
+    Input(Event),
+}
+
+struct Perf {
+    file: Option<std::fs::File>,
+}
+impl Perf {
+    fn log(&mut self, line: String) {
+        if let Some(f) = &mut self.file {
+            let _ = writeln!(f, "{line}");
+        }
+    }
+}
+
+fn main() -> anyhow::Result<()> {
+    let t0 = Instant::now();
+    let args: Vec<String> = std::env::args().collect();
+    let demo_mode = args.iter().any(|a| a == "--demo");
+    let perf_path = args.iter().position(|a| a == "--perf").and_then(|i| args.get(i + 1)).cloned();
+    if args.iter().any(|a| a == "-h" || a == "--help") {
+        println!("desk-rs [--demo] [--perf FILE]\n  --demo   fake data, no network\n  --perf   log first-frame and per-key frame times (µs)");
+        return Ok(());
+    }
+    let _ = demo_mode; // live mode arrives with milestone 2; demo data for now
+    let mut perf = Perf { file: perf_path.and_then(|p| std::fs::File::create(p).ok()) };
+
+    let mut terminal = ratatui::init();
+    let size = terminal.size()?;
+    let mut app = app::App::new_demo(size.width, size.height);
+
+    let (tx, rx) = mpsc::channel::<Msg>();
+    {
+        let tx = tx.clone();
+        std::thread::spawn(move || {
+            while let Ok(ev) = event::read() {
+                if tx.send(Msg::Input(ev)).is_err() {
+                    break;
+                }
+            }
+        });
+    }
+
+    terminal.draw(|f| ui::draw(f, &mut app))?;
+    perf.log(format!("first_frame_us {}", t0.elapsed().as_micros()));
+
+    let tick = Duration::from_secs(2);
+    let mut next_tick = Instant::now() + tick;
+    let mut next_clock = Instant::now() + Duration::from_millis(250);
+    let res = (|| -> anyhow::Result<()> {
+        loop {
+            let wait = next_tick.min(next_clock).saturating_duration_since(Instant::now());
+            let first = match rx.recv_timeout(wait) {
+                Ok(m) => Some(m),
+                Err(mpsc::RecvTimeoutError::Timeout) => None,
+                Err(_) => break,
+            };
+            let started = Instant::now();
+            let mut key_label: Option<String> = None;
+            let mut dirty = false;
+            // drain everything pending so a burst (typing, resize drag) costs one frame
+            let mut pending: Vec<Msg> = first.into_iter().collect();
+            while let Ok(m) = rx.try_recv() {
+                pending.push(m);
+            }
+            for m in pending {
+                match m {
+                    Msg::Input(Event::Key(k)) if k.kind != KeyEventKind::Release => {
+                        app.on_key(k);
+                        key_label.get_or_insert_with(|| format!("{:?}", k.code));
+                        dirty = true;
+                    }
+                    Msg::Input(Event::Resize(w, h)) => {
+                        app.resize(w, h);
+                        key_label.get_or_insert_with(|| format!("resize {w}x{h}"));
+                        dirty = true;
+                    }
+                    Msg::Input(_) => {}
+                }
+            }
+            if app.quit {
+                break;
+            }
+            let now = Instant::now();
+            if now >= next_tick {
+                if app.demo {
+                    app.demo_tick();
+                }
+                next_tick = now + tick;
+                dirty = true;
+            }
+            if now >= next_clock {
+                next_clock = now + Duration::from_millis(250);
+                dirty = true; // clock, flash fade, status message expiry
+            }
+            if dirty {
+                let size = terminal.size()?;
+                if app.shape.mode != app::Shape::of(size.width, size.height).mode
+                    || app.shape.short != app::Shape::of(size.width, size.height).short
+                    || app.shape.stack != app::Shape::of(size.width, size.height).stack
+                {
+                    app.resize(size.width, size.height);
+                }
+                terminal.draw(|f| ui::draw(f, &mut app))?;
+                if let Some(k) = key_label {
+                    perf.log(format!("event {k} us {}", started.elapsed().as_micros()));
+                }
+            }
+        }
+        Ok(())
+    })();
+    ratatui::restore();
+    res
+}

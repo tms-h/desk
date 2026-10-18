@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Real-pty check in detached tmux: keys, typing, palette, help, resize bursts. Captures + perf log.
+set -u
+here="$(cd "$(dirname "$0")/.." && pwd)"
+OUT="${OUT:-$here/shots/check}"; mkdir -p "$OUT"; rm -f "$OUT"/*.ans
+BIN="${BIN:-$here/target/release/desk-rs}"
+PERF="$OUT/perf.log"
+S=deskrs-check
+tmux kill-session -t $S 2>/dev/null
+tmux new -d -s $S -x 120 -y 35 -e COLORTERM=truecolor "exec $BIN ${ARGS:---demo} --perf $PERF"
+sleep "${WAIT:-0.8}"
+n=0
+cap() { n=$((n+1)); f=$(printf "%02d-%s" $n "$1"); tmux capture-pane -p -e -N -t $S > "$OUT/$f.ans"; echo "$f $(tmux display -p -t $S '#{window_width}x#{window_height}')" >> "$OUT/index.txt"; }
+type() { for ((i=0;i<${#1};i++)); do c="${1:i:1}"; [[ $c == " " ]] && c=Space; tmux send-keys -t $S "$c"; sleep 0.03; done; }
+: > "$OUT/index.txt"
+cap start
+tmux send-keys -t $S j; sleep 0.2; tmux send-keys -t $S j; sleep 0.3; cap after-jj
+tmux send-keys -t $S k; sleep 0.3; cap after-k
+type "SPX N"; tmux send-keys -t $S Enter; sleep 0.4; cap SPX-N
+tmux send-keys -t $S Escape; sleep 0.2
+tmux send-keys -t $S '?'; sleep 0.4; cap help
+tmux send-keys -t $S Escape; sleep 0.2
+tmux send-keys -t $S C-p; sleep 0.3; type tsl; sleep 0.3; cap palette-tsl
+tmux send-keys -t $S Enter; sleep 0.4; cap palette-ran
+type "NVDA "; sleep 0.3; cap complete-nvda
+tmux send-keys -t $S Escape; sleep 0.2
+for w in 130 150 170 190 200; do tmux resize-window -t $S -x $w -y 50; sleep 0.03; done
+sleep 0.4; cap resized-200x50
+tmux resize-window -t $S -x 90 -y 28; sleep 0.4; cap resized-90x28
+tmux resize-window -t $S -x 260 -y 70; sleep 0.4; cap resized-260x70
+tmux send-keys -t $S j; sleep 0.3; cap key-after-resizes
+tmux resize-window -t $S -x 80 -y 24; sleep 0.4; cap resized-80x24
+tmux send-keys -t $S ']'; sleep 0.3; cap view-N-80x24
+tmux send-keys -t $S ']'; sleep 0.3; cap view-PORT-80x24
+tmux resize-window -t $S -x 200 -y 50; sleep 0.3
+for k in 2 3 4 5 1; do tmux send-keys -t $S $k; sleep 0.15; done; cap tf-cycle
+for i in $(seq 1 30); do tmux send-keys -t $S j; sleep 0.05; tmux send-keys -t $S k; sleep 0.05; done
+tmux send-keys -t $S C-q; sleep 0.3
+tmux kill-session -t $S 2>/dev/null
+echo "captures in $OUT"

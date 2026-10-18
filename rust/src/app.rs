@@ -1,0 +1,810 @@
+//! App state, keys and commands. Rendering lives in ui.rs; network in live.rs (never called here).
+use crate::demo;
+use crate::model::*;
+use crate::ui::Ln;
+use chrono::Local;
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
+
+pub const FUNCS: &[(&str, &str)] = &[
+    ("GP", "price graph"),
+    ("N", "news for the loaded security"),
+    ("DES", "description"),
+    ("TOP", "top market news"),
+    ("WEI", "world equity indices"),
+    ("ECO", "economic calendar"),
+    ("PORT", "portfolio"),
+    ("OMON", "options monitor: chain with IV and greeks"),
+    ("SKEW", "IV smile and term structure"),
+    ("ADD", "add the loaded security to the watchlist (saved)"),
+    ("RM", "remove the loaded security from the watchlist (saved)"),
+    ("HELP", "all keys and commands"),
+];
+const SEC_FUNCS: &[&str] = &["GP", "N", "DES", "OMON", "SKEW"];
+/// Bloomberg yellow keys and country codes after a ticker: `NVDA US Equity GP`.
+const MARKET_KEYS: &[&str] = &["EQUITY", "INDEX", "CURNCY", "COMDTY", "GOVT", "CORP", "US", "AU", "HK", "JP", "LN"];
+
+fn is_func(t: &str) -> bool {
+    FUNCS.iter().any(|(k, _)| *k == t)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Focus {
+    Strip,
+    Watch,
+    WStrip,
+    Port,
+    News,
+    Cmd,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum View {
+    GP,
+    N,
+    Port,
+}
+impl View {
+    pub fn label(self) -> &'static str {
+        match self {
+            View::GP => "GP",
+            View::N => "N",
+            View::Port => "PORT",
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Mode {
+    Wide,
+    Mid,
+    Narrow,
+}
+
+/// Size-dependent layout decisions, recomputed from the terminal size.
+#[derive(Clone, Debug)]
+pub struct Shape {
+    pub mode: Mode,
+    pub short: bool,
+    pub stack: bool,
+    pub views: Vec<View>,
+}
+
+impl Shape {
+    pub fn of(w: u16, h: u16) -> Shape {
+        let mode = if w >= 140 { Mode::Wide } else if w >= 100 { Mode::Mid } else { Mode::Narrow };
+        let short = h < 32;
+        let chrome = 2 + if short { 0 } else { 1 } + if mode == Mode::Narrow { 1 } else { 0 } + if short { 1 } else { 3 } + 2;
+        let main_h = h as i32 - chrome;
+        let stack = mode != Mode::Wide && main_h >= 40;
+        let views = match mode {
+            Mode::Wide => vec![],
+            Mode::Mid if stack => vec![],
+            Mode::Mid => vec![View::GP, View::N],
+            Mode::Narrow if stack => vec![View::GP, View::Port],
+            Mode::Narrow => vec![View::GP, View::N, View::Port],
+        };
+        Shape { mode, short, stack, views }
+    }
+}
+
+pub enum Modal {
+    Func { title: String, body: Vec<Ln>, width: u16, scroll: usize },
+    Palette(Palette),
+}
+
+pub struct Palette {
+    pub input: String,
+    pub rows: Vec<(String, String, Vec<usize>, Vec<usize>)>,
+    pub cursor: usize,
+}
+
+pub struct ListState {
+    pub cursor: usize,
+    pub top: usize,
+}
+impl ListState {
+    pub fn new() -> Self {
+        ListState { cursor: 0, top: 0 }
+    }
+    /// Scroll so the cursor is visible; returns the visible index range.
+    pub fn window(&mut self, count: usize, visible: usize) -> std::ops::Range<usize> {
+        let visible = visible.max(1);
+        if self.cursor < self.top {
+            self.top = self.cursor;
+        } else if self.cursor >= self.top + visible {
+            self.top = self.cursor + 1 - visible;
+        }
+        self.top = self.top.min(count.saturating_sub(visible));
+        self.top..count.min(self.top + visible)
+    }
+}
+
+pub struct App {
+    pub demo: bool,
+    pub all: Vec<Security>,
+    pub watch: Vec<usize>,
+    pub idx: Vec<usize>,
+    pub sel: usize,
+    pub tf: Tf,
+    pub focus: Focus,
+    pub strip_cursor: usize,
+    pub wl: ListState,
+    pub pl: ListState,
+    pub nl: ListState,
+    pub news: Vec<NewsItem>,
+    pub news_top_mode: bool,
+    pub news_empty: String,
+    pub top_stories: Vec<NewsItem>,
+    pub portfolio: Vec<Position>,
+    pub cmd: String,
+    pub completions: Vec<(String, String, Vec<usize>)>,
+    pub comp_cursor: usize,
+    pub view: View,
+    pub shape: Shape,
+    pub status_msg: Option<(String, Instant)>,
+    pub flash: HashMap<String, (Instant, i8)>,
+    pub modal: Option<Modal>,
+    pub quit: bool,
+    pub rng: demo::Rng,
+    pub now: chrono::NaiveDateTime,
+    pub chart_note: String,
+    pub news_note: String,
+    pub watch_note: String,
+}
+
+impl App {
+    pub fn new_demo(w: u16, h: u16) -> App {
+        let (secs, idx) = demo::load();
+        let n = secs.len();
+        let mut all = secs;
+        all.extend(idx);
+        let mut app = App {
+            demo: true,
+            watch: (0..n).collect(),
+            idx: (n..all.len()).collect(),
+            all,
+            sel: 0,
+            tf: Tf::D1,
+            focus: Focus::Watch,
+            strip_cursor: 0,
+            wl: ListState::new(),
+            pl: ListState::new(),
+            nl: ListState::new(),
+            news: vec![],
+            news_top_mode: false,
+            news_empty: String::new(),
+            top_stories: demo::top_stories(),
+            portfolio: demo::portfolio(),
+            cmd: String::new(),
+            completions: vec![],
+            comp_cursor: 0,
+            view: View::GP,
+            shape: Shape::of(w, h),
+            status_msg: None,
+            flash: HashMap::new(),
+            modal: None,
+            quit: false,
+            rng: demo::Rng::new(1),
+            now: Local::now().naive_local(),
+            chart_note: String::new(),
+            news_note: String::new(),
+            watch_note: String::new(),
+        };
+        app.load_security(0);
+        app.focus_list();
+        app
+    }
+
+    pub fn sec(&self) -> &Security {
+        &self.all[self.sel]
+    }
+
+    pub fn find(&self, ticker: &str) -> Option<usize> {
+        let t = ticker.to_uppercase();
+        self.all
+            .iter()
+            .position(|s| s.ticker == t)
+            .or_else(|| self.all.iter().position(|s| !s.yahoo.is_empty() && s.yahoo.to_uppercase() == t))
+    }
+
+    pub fn resize(&mut self, w: u16, h: u16) {
+        self.shape = Shape::of(w, h);
+        if !self.shape.views.is_empty() && !self.shape.views.contains(&self.view) {
+            self.view = View::GP;
+        }
+        if self.shape.views.is_empty() {
+            self.view = View::GP;
+        }
+        self.fix_focus();
+    }
+
+    /// If a layout change hid the focused panel, put focus back on the list.
+    fn fix_focus(&mut self) {
+        let narrow = self.shape.mode == Mode::Narrow;
+        let hidden = match self.focus {
+            Focus::Watch => narrow,
+            Focus::WStrip => !narrow,
+            Focus::Port => narrow && self.view != View::Port,
+            Focus::News => !self.news_visible(),
+            _ => false,
+        };
+        if hidden {
+            self.focus_list();
+        }
+    }
+
+    pub fn news_visible(&self) -> bool {
+        self.shape.mode == Mode::Wide || self.shape.stack || self.view == View::N
+    }
+
+    pub fn flash_msg(&mut self, m: impl Into<String>) {
+        self.status_msg = Some((m.into(), Instant::now() + Duration::from_secs(4)));
+    }
+
+    pub fn focus_list(&mut self) {
+        self.focus = if self.shape.mode == Mode::Narrow { Focus::WStrip } else { Focus::Watch };
+    }
+
+    pub fn load_security(&mut self, i: usize) {
+        self.sel = i;
+        self.news_top_mode = false;
+        if self.demo {
+            self.news = demo::news_for(&self.all[i]);
+        }
+        self.nl = ListState::new();
+        if let Some(p) = self.watch.iter().position(|&w| w == i) {
+            self.wl.cursor = p;
+        }
+        if let Some(p) = self.idx.iter().position(|&w| w == i) {
+            self.strip_cursor = p;
+        }
+        let t = self.all[i].ticker.clone();
+        if let Some(p) = self.portfolio.iter().position(|p| p.ticker == t) {
+            self.pl.cursor = p;
+        }
+    }
+
+    // ---------------------------------------------------------------- ticks
+
+    /// Fake ticks in demo mode: four securities move a little every 2s.
+    pub fn demo_tick(&mut self) {
+        let pool: Vec<usize> = self.watch.iter().chain(self.idx.iter()).copied().collect();
+        let now = Instant::now();
+        for _ in 0..4 {
+            let i = pool[self.rng.below(pool.len())];
+            let dv = self.all[i].daily_vol;
+            let g = self.rng.gauss(0.0, dv * 0.03);
+            let s = &mut self.all[i];
+            let prev = s.prev_close();
+            let new = s.last * (1.0 + g);
+            let d = if new >= s.last { 1 } else { -1 };
+            s.last = if s.kind == Kind::Index { new } else { (new * 100.0).round() / 100.0 };
+            s.chg_pct = (s.last / prev - 1.0) * 100.0;
+            for ser in s.series.iter_mut() {
+                if let Some(l) = ser.last_mut() {
+                    *l = s.last;
+                }
+            }
+            self.flash.insert(s.ticker.clone(), (now, d));
+        }
+    }
+
+    // ---------------------------------------------------------------- keys
+
+    pub fn on_key(&mut self, k: KeyEvent) {
+        let ctrl = k.modifiers.contains(KeyModifiers::CONTROL);
+        if ctrl && matches!(k.code, KeyCode::Char('q') | KeyCode::Char('c')) {
+            self.quit = true;
+            return;
+        }
+        if self.modal.is_some() {
+            self.modal_key(k);
+            return;
+        }
+        if ctrl && k.code == KeyCode::Char('p') {
+            self.open_palette();
+            return;
+        }
+        if self.focus == Focus::Cmd {
+            self.cmd_key(k);
+            return;
+        }
+        match k.code {
+            KeyCode::Esc => return self.home(),
+            KeyCode::Tab => return self.cycle_focus(1),
+            KeyCode::BackTab => return self.cycle_focus(-1),
+            KeyCode::Char(c) if !ctrl => {
+                if let Some(d) = c.to_digit(10).filter(|d| (1..=5).contains(d)) {
+                    self.tf = Tf::ALL[d as usize - 1];
+                    return;
+                }
+                match c {
+                    '?' => return self.help(),
+                    '/' => {
+                        self.focus = Focus::Cmd;
+                        return;
+                    }
+                    '[' => return self.cycle_view(-1),
+                    ']' => return self.cycle_view(1),
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+        // panel keys
+        let ch = if let KeyCode::Char(c) = k.code { Some(c) } else { None };
+        let dir = match (k.code, ch) {
+            (KeyCode::Up, _) | (_, Some('k')) => -1,
+            (KeyCode::Down, _) | (_, Some('j')) => 1,
+            _ => 0,
+        };
+        let hor = match (k.code, ch) {
+            (KeyCode::Left, _) | (_, Some('h')) => -1,
+            (KeyCode::Right, _) | (_, Some('l')) => 1,
+            _ => 0,
+        };
+        match self.focus {
+            Focus::Strip => {
+                if hor != 0 {
+                    self.strip_cursor = (self.strip_cursor as i32 + hor).rem_euclid(self.idx.len() as i32) as usize;
+                    self.load_security(self.idx[self.strip_cursor]);
+                    return;
+                }
+                if dir == 1 || k.code == KeyCode::Enter {
+                    self.focus_list();
+                    return;
+                }
+            }
+            Focus::WStrip => {
+                if hor != 0 || dir != 0 {
+                    let d = if hor != 0 { hor } else { dir };
+                    let cur = self.watch.iter().position(|&w| w == self.sel).unwrap_or(0) as i32;
+                    let n = self.watch.len() as i32;
+                    self.load_security(self.watch[(cur + d).rem_euclid(n) as usize]);
+                    return;
+                }
+                if k.code == KeyCode::Up {
+                    self.enter_strip();
+                    return;
+                }
+            }
+            Focus::Watch => {
+                if dir == -1 && self.wl.cursor == 0 {
+                    self.enter_strip();
+                    return;
+                }
+                if dir != 0 || matches!(k.code, KeyCode::Home | KeyCode::End) {
+                    let n = self.watch.len();
+                    self.wl.cursor = match k.code {
+                        KeyCode::Home => 0,
+                        KeyCode::End => n - 1,
+                        _ => (self.wl.cursor as i32 + dir).clamp(0, n as i32 - 1) as usize,
+                    };
+                    self.load_security(self.watch[self.wl.cursor]);
+                    return;
+                }
+                if k.code == KeyCode::Enter {
+                    self.run_command("GP", false);
+                    return;
+                }
+            }
+            Focus::Port => {
+                if dir != 0 {
+                    let n = self.portfolio.len();
+                    self.pl.cursor = (self.pl.cursor as i32 + dir).clamp(0, n as i32 - 1) as usize;
+                    if let Some(i) = self.find(&self.portfolio[self.pl.cursor].ticker.clone()) {
+                        self.load_security(i);
+                    }
+                    return;
+                }
+                if k.code == KeyCode::Enter {
+                    self.run_command("GP", false);
+                    return;
+                }
+            }
+            Focus::News => {
+                if dir != 0 && !self.news.is_empty() {
+                    self.nl.cursor = (self.nl.cursor as i32 + dir).clamp(0, self.news.len() as i32 - 1) as usize;
+                    return;
+                }
+                if k.code == KeyCode::Enter {
+                    self.open_story();
+                    return;
+                }
+            }
+            Focus::Cmd => {}
+        }
+        if let Some(c) = ch
+            && c.is_ascii_alphabetic()
+            && !ctrl
+        {
+            self.focus = Focus::Cmd;
+            self.cmd.push(c.to_ascii_uppercase());
+            self.update_completions();
+        }
+    }
+
+    fn enter_strip(&mut self) {
+        if let Some(p) = self.idx.iter().position(|&i| i == self.sel) {
+            self.strip_cursor = p;
+        } else {
+            self.load_security(self.idx[self.strip_cursor]);
+        }
+        self.focus = Focus::Strip;
+    }
+
+    fn cycle_focus(&mut self, d: i32) {
+        let narrow = self.shape.mode == Mode::Narrow;
+        let mut order = vec![];
+        order.push(if narrow { Focus::WStrip } else { Focus::Watch });
+        if !narrow || self.view == View::Port {
+            order.push(Focus::Port);
+        }
+        if self.news_visible() {
+            order.push(Focus::News);
+        }
+        let cur = order.iter().position(|f| *f == self.focus).unwrap_or(0) as i32;
+        self.focus = order[(cur + d).rem_euclid(order.len() as i32) as usize];
+    }
+
+    fn cycle_view(&mut self, d: i32) {
+        let views = &self.shape.views;
+        if views.is_empty() {
+            return;
+        }
+        let i = views.iter().position(|v| *v == self.view).unwrap_or(0) as i32;
+        let v = views[(i + d).rem_euclid(views.len() as i32) as usize];
+        self.set_view(v);
+    }
+
+    pub fn set_view(&mut self, v: View) {
+        if self.shape.views.contains(&v) {
+            self.view = v;
+        }
+        match v {
+            View::N => self.focus = Focus::News,
+            View::Port => self.focus = Focus::Port,
+            View::GP => self.focus_list(),
+        }
+        self.fix_focus();
+    }
+
+    fn home(&mut self) {
+        self.cmd.clear();
+        self.completions.clear();
+        if !self.shape.views.is_empty() {
+            self.view = View::GP;
+        }
+        self.focus_list();
+    }
+
+    fn cmd_key(&mut self, k: KeyEvent) {
+        let ctrl = k.modifiers.contains(KeyModifiers::CONTROL);
+        match k.code {
+            KeyCode::Esc => self.home(),
+            KeyCode::Enter => self.submit(),
+            KeyCode::Tab => {
+                if let Some((c, _, _)) = self.completions.get(self.comp_cursor) {
+                    self.cmd = format!("{c} ");
+                    self.update_completions();
+                }
+            }
+            KeyCode::Up | KeyCode::Down if !self.completions.is_empty() => {
+                let n = self.completions.len() as i32;
+                let d = if k.code == KeyCode::Up { -1 } else { 1 };
+                self.comp_cursor = (self.comp_cursor as i32 + d).rem_euclid(n) as usize;
+            }
+            KeyCode::Backspace => {
+                self.cmd.pop();
+                self.update_completions();
+            }
+            KeyCode::Char('u') if ctrl => {
+                self.cmd.clear();
+                self.update_completions();
+            }
+            KeyCode::Char('w') if ctrl => {
+                let t = self.cmd.trim_end().to_string();
+                self.cmd = match t.rfind(' ') {
+                    Some(i) => t[..=i].to_string(),
+                    None => String::new(),
+                };
+                self.update_completions();
+            }
+            KeyCode::Char(c) if !ctrl => {
+                self.cmd.extend(c.to_uppercase());
+                self.update_completions();
+            }
+            _ => {}
+        }
+    }
+
+    fn submit(&mut self) {
+        let raw = std::mem::take(&mut self.cmd);
+        let alt = self.completions.get(self.comp_cursor).map(|c| c.0.clone());
+        self.completions.clear();
+        if !self.run_command(&raw, alt.is_some())
+            && let Some(a) = alt
+        {
+            self.run_command(&a, false);
+        }
+        if self.focus == Focus::Cmd {
+            self.focus_list();
+        }
+    }
+
+    pub fn update_completions(&mut self) {
+        self.completions = self.completions_for(&self.cmd);
+        self.comp_cursor = 0;
+    }
+
+    fn completions_for(&self, raw: &str) -> Vec<(String, String, Vec<usize>)> {
+        let up = raw.to_uppercase();
+        let toks: Vec<&str> = up.split_whitespace().collect();
+        if toks.is_empty() {
+            return vec![];
+        }
+        let new_tok = up.ends_with(' ');
+        let mut out: Vec<(f64, String, String, Vec<usize>)> = vec![];
+        let prefix = |full: &str, typed: &str, off: usize| -> Option<Vec<usize>> {
+            full.starts_with(typed).then(|| (off..off + typed.chars().count()).collect())
+        };
+        if toks.len() == 1 && !new_tok {
+            let q = toks[0];
+            for (k, v) in FUNCS {
+                if let Some(h) = prefix(k, q, 0) {
+                    out.push((3.0, k.to_string(), v.to_string(), h));
+                }
+            }
+            for &i in self.watch.iter().chain(self.idx.iter()) {
+                let s = &self.all[i];
+                if let Some(h) = prefix(&s.ticker, q, 0) {
+                    out.push((2.0, s.ticker.clone(), format!("{} · load it", s.name), h));
+                } else if q.len() >= 2 && s.name.to_uppercase().starts_with(q) {
+                    out.push((1.0, s.ticker.clone(), format!("{} · load it", s.name), vec![]));
+                }
+            }
+            for tf in Tf::ALL {
+                if let Some(h) = prefix(tf.label(), q, 0) {
+                    out.push((1.0, tf.label().into(), format!("chart range {}", tf.label()), h));
+                }
+            }
+        } else {
+            let head = toks[0];
+            let typed = if new_tok { "" } else { toks[toks.len() - 1] };
+            let done: Vec<&str> = if new_tok { toks.clone() } else { toks[..toks.len() - 1].to_vec() };
+            if let Some(i) = self.find(head).filter(|_| done.len() == 1) {
+                let s = &self.all[i];
+                for (n, k) in SEC_FUNCS.iter().enumerate() {
+                    if s.kind == Kind::Index && *k == "DES" {
+                        continue;
+                    }
+                    if let Some(h) = prefix(k, typed, head.len() + 1) {
+                        let desc = FUNCS.iter().find(|f| f.0 == *k).unwrap().1;
+                        out.push((3.0 - n as f64 * 0.1, format!("{head} {k}"), format!("{desc} · {}", s.name), h));
+                    }
+                }
+            } else if done.last() == Some(&"GP") {
+                let base = done.join(" ");
+                for tf in Tf::ALL {
+                    if let Some(h) = prefix(tf.label(), typed, base.len() + 1) {
+                        out.push((3.0, format!("{base} {}", tf.label()), format!("chart range {}", tf.label()), h));
+                    }
+                }
+            }
+        }
+        out.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap().then(a.1.cmp(&b.1)));
+        out.truncate(12);
+        out.into_iter().map(|(_, c, d, h)| (c, d, h)).collect()
+    }
+
+    /// `[TICKER [MarketKey…]] FUNC [args]`. Returns false for an unknown command.
+    pub fn run_command(&mut self, raw: &str, quiet_fail: bool) -> bool {
+        let up = raw.to_uppercase();
+        let mut toks: Vec<&str> = up.split_whitespace().collect();
+        if toks.is_empty() {
+            self.focus_list();
+            return true;
+        }
+        if toks[0] == "WATCH" && matches!(toks.get(1), Some(&"ADD") | Some(&"RM")) {
+            toks.remove(0);
+        }
+        if let Some(i) = self.find(toks[0]).filter(|_| !is_func(toks[0]) || toks.len() > 1 && !is_func(toks[1])) {
+            self.load_security(i);
+            toks.remove(0);
+            while toks.first().is_some_and(|t| MARKET_KEYS.contains(t)) {
+                toks.remove(0);
+            }
+            if toks.is_empty() {
+                toks.push("GP");
+            }
+        }
+        let (mut func, mut args) = (toks[0].to_string(), toks[1..].iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        if Tf::parse(&func).is_some() {
+            args = vec![func.clone()];
+            func = "GP".into();
+        }
+        match func.as_str() {
+            "GP" => {
+                if let Some(tf) = args.first().and_then(|a| Tf::parse(a)) {
+                    self.tf = tf;
+                }
+                self.set_view(View::GP);
+                if self.idx.contains(&self.sel) {
+                    self.enter_strip();
+                }
+            }
+            "N" => {
+                self.load_security(self.sel);
+                let v = if self.shape.views.contains(&View::N) { View::N } else { View::GP };
+                self.set_view(v);
+                self.focus = Focus::News;
+                self.fix_focus();
+            }
+            "TOP" => {
+                self.news_top_mode = true;
+                self.news = self.top_stories.clone();
+                self.nl = ListState::new();
+                let v = if self.shape.views.contains(&View::N) { View::N } else { View::GP };
+                self.set_view(v);
+                self.focus = Focus::News;
+                self.fix_focus();
+            }
+            "PORT" => {
+                self.set_view(View::Port);
+                self.focus = Focus::Port;
+                self.fix_focus();
+            }
+            "WEI" => self.modal_func("WEI · world equity indices", crate::ui::wei_body(self), 66),
+            "DES" => {
+                let b = crate::ui::des_body(self.sec(), self.demo);
+                self.modal_func(&format!("{} DES", self.sec().ticker), b, 66)
+            }
+            "ECO" => self.modal_func("ECO · economic calendar", crate::ui::eco_body(70), 72),
+            "HELP" => self.help(),
+            "OMON" | "SKEW" => {
+                self.flash_msg(format!("{func} is coming to desk-rs (milestone 3); the Python desk has it"));
+                return true;
+            }
+            "ADD" | "RM" => {
+                self.flash_msg(format!("{func}: watchlist edits need live mode"));
+                return true;
+            }
+            _ => {
+                if !quiet_fail {
+                    self.flash_msg(format!("unknown command: {}  (? for help)", raw.trim()));
+                }
+                return false;
+            }
+        }
+        let msg = format!("{} {} {}", self.sec().ticker, func, args.join(" "));
+        self.flash_msg(msg.trim().to_string());
+        true
+    }
+
+    // ---------------------------------------------------------------- modals
+
+    fn modal_func(&mut self, title: &str, body: Vec<Ln>, width: u16) {
+        self.modal = Some(Modal::Func { title: title.into(), body, width, scroll: 0 });
+    }
+
+    fn help(&mut self) {
+        self.modal_func("HELP · keys and commands", crate::ui::help_body(), 78);
+    }
+
+    fn open_story(&mut self) {
+        let Some(it) = self.news.get(self.nl.cursor).cloned() else { return };
+        let body = crate::ui::story_body(&it, &self.sec().ticker, self.demo);
+        self.modal_func(&format!("{} · story", it.src), body, 66);
+    }
+
+    fn modal_key(&mut self, k: KeyEvent) {
+        let ctrl = k.modifiers.contains(KeyModifiers::CONTROL);
+        match self.modal.as_mut().unwrap() {
+            Modal::Func { scroll, body, .. } => match k.code {
+                KeyCode::Esc | KeyCode::Enter | KeyCode::Char('q') | KeyCode::Char('?') => self.modal = None,
+                KeyCode::Down | KeyCode::Char('j') => *scroll = (*scroll + 1).min(body.len().saturating_sub(1)),
+                KeyCode::Up | KeyCode::Char('k') => *scroll = scroll.saturating_sub(1),
+                _ => {}
+            },
+            Modal::Palette(p) => match k.code {
+                KeyCode::Esc => self.modal = None,
+                KeyCode::Up => p.cursor = p.cursor.saturating_sub(1),
+                KeyCode::Char('k') if ctrl => p.cursor = p.cursor.saturating_sub(1),
+                KeyCode::Down => p.cursor = (p.cursor + 1).min(p.rows.len().saturating_sub(1)),
+                KeyCode::Char('j') if ctrl => p.cursor = (p.cursor + 1).min(p.rows.len().saturating_sub(1)),
+                KeyCode::Enter => {
+                    let cmd = p.rows.get(p.cursor).map(|r| r.0.clone()).filter(|c| !c.is_empty());
+                    self.modal = None;
+                    if let Some(c) = cmd {
+                        self.run_command(&c, false);
+                    }
+                }
+                KeyCode::Backspace => {
+                    p.input.pop();
+                    self.palette_search();
+                }
+                KeyCode::Char(c) if !ctrl => {
+                    p.input.push(c);
+                    self.palette_search();
+                }
+                _ => {}
+            },
+        }
+    }
+
+    fn palette_entries(&self) -> Vec<(String, String)> {
+        let mut out = vec![];
+        for &i in self.watch.iter().chain(self.idx.iter()) {
+            let s = &self.all[i];
+            out.push((format!("{} GP", s.ticker), format!("{} · price graph", s.name)));
+            out.push((format!("{} N", s.ticker), format!("{} · news", s.name)));
+            if s.kind == Kind::Equity {
+                out.push((format!("{} DES", s.ticker), format!("{} · description", s.name)));
+            }
+        }
+        for (k, v) in FUNCS {
+            out.push((k.to_string(), v.to_string()));
+        }
+        for tf in Tf::ALL {
+            out.push((format!("GP {}", tf.label()), format!("chart range {}", tf.label())));
+        }
+        out
+    }
+
+    fn open_palette(&mut self) {
+        self.modal = Some(Modal::Palette(Palette { input: String::new(), rows: vec![], cursor: 0 }));
+        self.palette_search();
+    }
+
+    fn palette_search(&mut self) {
+        let entries = self.palette_entries();
+        let Some(Modal::Palette(p)) = self.modal.as_mut() else { return };
+        let q = p.input.trim().to_string();
+        p.rows = if q.is_empty() {
+            entries.into_iter().take(40).map(|(c, d)| (c, d, vec![], vec![])).collect()
+        } else {
+            let mut scored = vec![];
+            for (c, d) in entries {
+                if let Some((s, h)) = fuzzy(&q, &c) {
+                    scored.push((s + 5.0, c, d, h, vec![]));
+                } else if let Some((s, h)) = fuzzy(&q, &d) {
+                    scored.push((s, c, d, vec![], h));
+                }
+            }
+            scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap());
+            scored.into_iter().take(60).map(|(_, c, d, ch, dh)| (c, d, ch, dh)).collect()
+        };
+        p.cursor = 0;
+    }
+}
+
+/// Subsequence match; rewards word starts and runs. Returns (score, matched char positions).
+pub fn fuzzy(query: &str, text: &str) -> Option<(f64, Vec<usize>)> {
+    let q: Vec<char> = query.to_lowercase().chars().filter(|c| *c != ' ').collect();
+    let t: Vec<char> = text.to_lowercase().chars().collect();
+    if q.is_empty() {
+        return Some((0.0, vec![]));
+    }
+    let (mut pos, mut score, mut prev, mut j) = (vec![], 0.0, -2i64, 0);
+    for (i, &ch) in t.iter().enumerate() {
+        if j < q.len() && ch == q[j] {
+            let mut bonus = 1.0;
+            if i == 0 || " ·/&".contains(t[i - 1]) {
+                bonus += 4.0;
+            }
+            if i as i64 == prev + 1 {
+                bonus += 3.0;
+            }
+            score += bonus;
+            pos.push(i);
+            prev = i as i64;
+            j += 1;
+        }
+    }
+    if j < q.len() {
+        return None;
+    }
+    Some((score - pos[0] as f64 * 0.1, pos))
+}
