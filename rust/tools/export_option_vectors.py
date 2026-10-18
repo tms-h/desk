@@ -113,6 +113,37 @@ def chains():
     return out
 
 
+FIXTURE = Path(__file__).resolve().parent.parent / "tests" / "fixtures" / "nvda_options.json"
+FIXTURE_NOW = "2026-10-19T13:00:00+00:00"
+FIXTURE_R = 0.0407
+
+
+def fixture_case():
+    """A real Yahoo v7 options response, built into a Chain the way fetch_chain does it."""
+    v = json.loads(FIXTURE.read_text())
+    und, o = v["quote"], v["options"][0]
+    s = O._num(und.get("regularMarketPrice")) or 0.0
+    q = O._num(und.get("trailingAnnualDividendYield"))
+    if q is None:
+        rate = O._num(und.get("dividendRate"))
+        q = rate / s if rate and s else 0.0
+    legs = {}
+    for idx, key in ((0, "calls"), (1, "puts")):
+        for rec in o.get(key, []):
+            k = float(rec["strike"])
+            leg = O.Leg(bid=O._num(rec.get("bid")), ask=O._num(rec.get("ask")), last=O._num(rec.get("lastPrice")),
+                        vol=int(O._num(rec.get("volume")) or 0), oi=int(O._num(rec.get("openInterest")) or 0),
+                        yiv=O._num(rec.get("impliedVolatility")))
+            legs.setdefault(k, [None, None])[idx] = leg
+    expiry = datetime.fromtimestamp(o["expirationDate"], timezone.utc).date()
+    t = O.year_frac(expiry, datetime.fromisoformat(FIXTURE_NOW))
+    ch = O.Chain("NVDA", expiry, s, FIXTURE_R, q, t, [O.Row(k, c, p) for k, (c, p) in sorted(legs.items())])
+    case = chain_case("NVDA fixture", ch)
+    case.update({"now": FIXTURE_NOW, "expiry": expiry.isoformat(),
+                 "expiries": [datetime.fromtimestamp(e, timezone.utc).date().isoformat() for e in v["expirationDates"]]})
+    return case
+
+
 def term_cases():
     out = []
     terms = [[(2, 0.45), (7, 0.40), (14, 0.41), (35, 0.43), (63, 0.44)], [(40, 0.3), (90, 0.32)],
@@ -137,6 +168,7 @@ def year_fracs():
 def main():
     data = {
         "bs": bs_cases(), "chains": chains(), "constant_maturity": term_cases(), "year_frac": year_fracs(),
+        "fixture": fixture_case(),
         "demo_expiries": [{"today": d.isoformat(), "out": [x.isoformat() for x in O.demo_expiries(d)]}
                           for d in (date(2026, 10, 19), date(2026, 10, 23), date(2026, 12, 31))],
     }

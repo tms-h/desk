@@ -511,35 +511,59 @@ mod tests {
                     .collect(),
             };
             enrich(&mut ch);
-            for (row, want) in ch.rows.iter().zip(c["out"].as_array().unwrap()) {
-                for (call, key) in [(true, "call"), (false, "put")] {
-                    let (Some(leg), w) = (row.leg(call), &want[key]) else { continue };
-                    let tag = format!("{name} {} {key}", row.strike);
-                    close(leg.iv, f(&w["iv"]), &format!("{tag} iv"));
-                    close(leg.delta, f(&w["delta"]), &format!("{tag} delta"));
-                    close(leg.gamma, f(&w["gamma"]), &format!("{tag} gamma"));
-                    assert_eq!(leg.parity, w["parity"].as_bool().unwrap(), "{tag} parity");
-                    assert_eq!(leg.wide, w["wide"].as_bool().unwrap(), "{tag} wide");
-                    assert_eq!(leg.usable(), w["usable"].as_bool().unwrap(), "{tag} usable");
-                }
-            }
-            assert_eq!(atm_index(&ch) as i64, c["atm_index"].as_i64().unwrap(), "{name} atm_index");
-            close(atm_iv(&ch), f(&c["atm_iv"]), &format!("{name} atm_iv"));
-            close(rr25(&ch), f(&c["rr25"]), &format!("{name} rr25"));
-            close(iv_at_delta(&ch, 0.25, true), f(&c["c25"]), &format!("{name} c25"));
-            close(iv_at_delta(&ch, -0.25, false), f(&c["p25"]), &format!("{name} p25"));
-            let sm = smile(&ch);
-            assert_eq!(sm.kept as i64, c["smile"]["kept"].as_i64().unwrap(), "{name} kept");
-            assert_eq!(sm.dropped as i64, c["smile"]["dropped"].as_i64().unwrap(), "{name} dropped");
-            let curve = smile_curve(&ch);
-            let want = c["smile_curve"].as_array().unwrap();
-            assert_eq!(curve.len(), want.len(), "{name} curve len");
-            for (got, w) in curve.iter().zip(want) {
-                close(Some(got.0), f(&w[0]), &format!("{name} curve k"));
-                close(Some(got.1), f(&w[1]), &format!("{name} curve iv"));
-                assert_eq!(got.2, w[2].as_bool().unwrap());
+            check_chain(name, &ch, c);
+        }
+    }
+
+    fn check_chain(name: &str, ch: &Chain, c: &Value) {
+        for (row, want) in ch.rows.iter().zip(c["out"].as_array().unwrap()) {
+            for (call, key) in [(true, "call"), (false, "put")] {
+                assert_eq!(row.leg(call).is_some(), !want[key].is_null(), "{name} {} {key} present", row.strike);
+                let (Some(leg), w) = (row.leg(call), &want[key]) else { continue };
+                let tag = format!("{name} {} {key}", row.strike);
+                close(leg.iv, f(&w["iv"]), &format!("{tag} iv"));
+                close(leg.delta, f(&w["delta"]), &format!("{tag} delta"));
+                close(leg.gamma, f(&w["gamma"]), &format!("{tag} gamma"));
+                assert_eq!(leg.parity, w["parity"].as_bool().unwrap(), "{tag} parity");
+                assert_eq!(leg.wide, w["wide"].as_bool().unwrap(), "{tag} wide");
+                assert_eq!(leg.usable(), w["usable"].as_bool().unwrap(), "{tag} usable");
             }
         }
+        assert_eq!(atm_index(ch) as i64, c["atm_index"].as_i64().unwrap(), "{name} atm_index");
+        close(atm_iv(ch), f(&c["atm_iv"]), &format!("{name} atm_iv"));
+        close(rr25(ch), f(&c["rr25"]), &format!("{name} rr25"));
+        close(iv_at_delta(ch, 0.25, true), f(&c["c25"]), &format!("{name} c25"));
+        close(iv_at_delta(ch, -0.25, false), f(&c["p25"]), &format!("{name} p25"));
+        let sm = smile(ch);
+        assert_eq!(sm.kept as i64, c["smile"]["kept"].as_i64().unwrap(), "{name} kept");
+        assert_eq!(sm.dropped as i64, c["smile"]["dropped"].as_i64().unwrap(), "{name} dropped");
+        let curve = smile_curve(ch);
+        let want = c["smile_curve"].as_array().unwrap();
+        assert_eq!(curve.len(), want.len(), "{name} curve len");
+        for (got, w) in curve.iter().zip(want) {
+            close(Some(got.0), f(&w[0]), &format!("{name} curve k"));
+            close(Some(got.1), f(&w[1]), &format!("{name} curve iv"));
+            assert_eq!(got.2, w[2].as_bool().unwrap());
+        }
+    }
+
+    #[test]
+    fn yahoo_fixture_matches_python() {
+        let v = vectors();
+        let c = &v["fixture"];
+        let p = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/nvda_options.json");
+        let raw: Value = serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
+        let now = DateTime::parse_from_rfc3339(c["now"].as_str().unwrap()).unwrap().with_timezone(&Utc);
+        let od = crate::live::parse_options("NVDA", &raw, None, f(&c["r"]).unwrap(), now).unwrap();
+        let got: Vec<String> = od.expiries.iter().map(|d| d.to_string()).collect();
+        let want: Vec<String> = c["expiries"].as_array().unwrap().iter().map(|d| d.as_str().unwrap().into()).collect();
+        assert_eq!(got, want);
+        assert_eq!(od.chain.expiry.to_string(), c["expiry"].as_str().unwrap());
+        close(Some(od.chain.spot), f(&c["spot"]), "spot");
+        close(Some(od.chain.q), f(&c["q"]), "q");
+        close(Some(od.chain.t), f(&c["t"]), "t");
+        assert_eq!(od.chain.rows.len(), c["rows"].as_array().unwrap().len());
+        check_chain("fixture", &od.chain, c);
     }
 
     #[test]

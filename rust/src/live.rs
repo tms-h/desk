@@ -2,8 +2,9 @@
 //! RSS news, and the Binance BTC websocket. Everything runs on a background tokio runtime and reports
 //! back over the UI channel; the render path never touches the network.
 use crate::model::{NewsItem, Tf};
+use crate::options::{self, Chain};
 use crate::Msg;
-use chrono::{DateTime, NaiveDateTime, Utc};
+use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
 use regex::Regex;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -51,7 +52,16 @@ pub enum Req {
     /// key, yahoo symbol (None = market headlines), display code, name
     News(String, Option<String>, String, String),
     Search(String),
-    Chain(String, Option<i64>),
+    /// options symbol, expiry (None = Yahoo's nearest, which also lists the expiries), spot override
+    Chain(String, Option<NaiveDate>, Option<f64>),
+    /// Several expiries one after another (the term structure), so Yahoo sees one request at a time.
+    Term(String, Vec<NaiveDate>, Option<f64>),
+}
+
+/// One options response: every listed expiry plus the chain for the requested one.
+pub struct OptData {
+    pub expiries: Vec<NaiveDate>,
+    pub chain: Chain,
 }
 
 pub enum Resp {
@@ -63,7 +73,7 @@ pub enum Resp {
     Search(String, Option<Vec<Hit>>),
     Btc(f64, f64),
     BtcDown,
-    Chain(String, Option<i64>, Result<Value, String>),
+    Chain(String, Option<NaiveDate>, Result<OptData, String>),
 }
 
 /// Start the data runtime on its own thread. Returns the request sender.
@@ -122,9 +132,16 @@ async fn handle(y: &Yahoo, req: Req) -> Vec<Resp> {
             let r = y.search(&q).await.ok();
             vec![Resp::Search(q, r)]
         }
-        Req::Chain(sym, date) => {
-            let r = y.options(&sym, date).await;
+        Req::Chain(sym, date, spot) => {
+            let r = y.chain(&sym, date, spot).await;
             vec![Resp::Chain(sym, date, r)]
+        }
+        Req::Term(sym, dates, spot) => {
+            let mut out = vec![];
+            for d in dates {
+                out.push(Resp::Chain(sym.clone(), Some(d), y.chain(&sym, Some(d), spot).await));
+            }
+            out
         }
     }
 }
@@ -134,6 +151,7 @@ async fn handle(y: &Yahoo, req: Req) -> Vec<Resp> {
 pub struct Yahoo {
     pub http: wreq::Client,
     crumb: Mutex<Option<String>>,
+    rate: Mutex<Option<(std::time::Instant, f64)>>,
 }
 
 fn f(v: &Value) -> Option<f64> {
@@ -151,7 +169,7 @@ impl Yahoo {
             .cookie_store(true)
             .timeout(Duration::from_secs(15))
             .build()?;
-        Ok(Yahoo { http, crumb: Mutex::new(None) })
+        Ok(Yahoo { http, crumb: Mutex::new(None), rate: Mutex::new(None) })
     }
 
     async fn get_json(&self, url: &str) -> Result<Value, String> {
@@ -383,10 +401,40 @@ impl Yahoo {
     }
 
     /// v7 options chain (needs the crumb). `date` = expiry as unix seconds, None = nearest.
-    pub async fn options(&self, sym: &str, date: Option<i64>) -> Result<Value, String> {
+    /// 13-week T-bill yield (^IRX, in percent) as a decimal; cached for an hour, 4% if unreachable.
+    async fn risk_free(&self) -> f64 {
+        let mut g = self.rate.lock().await;
+        if let Some((at, r)) = *g
+            && at.elapsed() < Duration::from_secs(3600)
+        {
+            return r;
+        }
+        let got = self.chart("^IRX", "5d", "1d").await.ok().and_then(|v| {
+            let closes: Vec<f64> =
+                v["indicators"]["quote"][0]["close"].as_array().into_iter().flatten().filter_map(f).collect();
+            closes.last().copied().or(f(&v["meta"]["regularMarketPrice"]))
+        });
+        match got {
+            Some(pct) => {
+                *g = Some((std::time::Instant::now(), pct / 100.0));
+                pct / 100.0
+            }
+            None => 0.04,
+        }
+    }
+
+    /// One expiry's chain, enriched with our IV and greeks (off the UI thread).
+    pub async fn chain(&self, sym: &str, date: Option<NaiveDate>, spot: Option<f64>) -> Result<OptData, String> {
+        let v = self.options(sym, date).await?;
+        let r = self.risk_free().await;
+        parse_options(sym, &v, spot, r, Utc::now()).ok_or_else(|| "no strikes".to_string())
+    }
+
+    pub async fn options(&self, sym: &str, date: Option<NaiveDate>) -> Result<Value, String> {
         let mut url = format!("https://query2.finance.yahoo.com/v7/finance/options/{}", enc(sym));
         if let Some(d) = date {
-            url += &format!("?date={d}");
+            let ts = d.and_hms_opt(0, 0, 0).map(|t| t.and_utc().timestamp()).unwrap_or(0);
+            url += &format!("?date={ts}");
         }
         let v = self.get_crumbed(&url).await?;
         let r = &v["optionChain"]["result"][0];
@@ -395,6 +443,58 @@ impl Yahoo {
         }
         Ok(r.clone())
     }
+}
+
+fn epoch_date(v: &Value) -> Option<NaiveDate> {
+    DateTime::from_timestamp(v.as_i64()?, 0).map(|d| d.date_naive())
+}
+
+/// Yahoo v7 options JSON to a Chain, the way desk/options.py fetch_chain builds it.
+pub fn parse_options(sym: &str, v: &Value, spot: Option<f64>, r: f64, now: DateTime<Utc>) -> Option<OptData> {
+    let expiries: Vec<NaiveDate> = v["expirationDates"].as_array().into_iter().flatten().filter_map(epoch_date).collect();
+    let und = &v["quote"];
+    let o = &v["options"][0];
+    let expiry = epoch_date(&o["expirationDate"])?;
+    let s = spot.filter(|x| *x != 0.0).or(f(&und["regularMarketPrice"]).filter(|x| *x != 0.0)).unwrap_or(0.0);
+    let q = match f(&und["trailingAnnualDividendYield"]) {
+        Some(q) => q,
+        None => match f(&und["dividendRate"]) {
+            Some(rate) if rate != 0.0 && s != 0.0 => rate / s,
+            _ => 0.0,
+        },
+    };
+    let mut legs: Vec<(f64, Option<options::Leg>, Option<options::Leg>)> = vec![];
+    for (is_call, key) in [(true, "calls"), (false, "puts")] {
+        for rec in o[key].as_array().into_iter().flatten() {
+            let Some(k) = f(&rec["strike"]) else { continue };
+            let leg = options::Leg {
+                bid: f(&rec["bid"]),
+                ask: f(&rec["ask"]),
+                last: f(&rec["lastPrice"]),
+                vol: f(&rec["volume"]).unwrap_or(0.0) as i64,
+                oi: f(&rec["openInterest"]).unwrap_or(0.0) as i64,
+                yiv: f(&rec["impliedVolatility"]),
+                ..Default::default()
+            };
+            let slot = match legs.iter_mut().find(|l| l.0 == k) {
+                Some(s) => s,
+                None => {
+                    legs.push((k, None, None));
+                    legs.last_mut().unwrap()
+                }
+            };
+            if is_call { slot.1 = Some(leg) } else { slot.2 = Some(leg) }
+        }
+    }
+    if legs.is_empty() {
+        return None;
+    }
+    legs.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let rows = legs.into_iter().map(|(strike, call, put)| options::Row { strike, call, put }).collect();
+    let mut chain =
+        Chain { symbol: sym.into(), expiry, spot: s, r, q, t: options::year_frac(expiry, now), rows };
+    options::enrich(&mut chain);
+    Some(OptData { expiries, chain })
 }
 
 fn title_case(s: &str) -> String {
@@ -805,10 +905,21 @@ pub fn probe(sym: &str) -> anyhow::Result<()> {
         }
         match y.options(sym, None).await {
             Ok(v) => {
+                if let Ok(p) = std::env::var("DESK_PROBE_DUMP") {
+                    let _ = std::fs::write(&p, v.to_string());
+                }
                 let exp = v["expirationDates"].as_array().map(|a| a.len()).unwrap_or(0);
                 let calls = v["options"][0]["calls"].as_array().map(|a| a.len()).unwrap_or(0);
                 let puts = v["options"][0]["puts"].as_array().map(|a| a.len()).unwrap_or(0);
                 println!("options  {exp} expiries; nearest has {calls} calls, {puts} puts");
+                let r = y.risk_free().await;
+                if let Some(od) = parse_options(sym, &v, None, r, Utc::now()) {
+                    let ch = &od.chain;
+                    println!(
+                        "chain    {} spot {:.2} r {:.4} q {:.4} t {:.4}  ATM IV {:?}  RR25 {:?}",
+                        ch.expiry, ch.spot, ch.r, ch.q, ch.t, options::atm_iv(ch), options::rr25(ch)
+                    );
+                }
             }
             Err(e) => println!("options  ERR {e}"),
         }
