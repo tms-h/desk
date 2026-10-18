@@ -127,6 +127,12 @@ tmux resize-window -t $S -x 200 -y 50; sleep 0.3; cap adr-200x50
 tmux resize-window -t $S -x 80 -y 24; sleep 0.3; cap adr-80x24
 tmux resize-window -t $S -x 120 -y 35; sleep 0.2
 tmux send-keys -t $S Escape; sleep 0.2
+type "FVD"; tmux send-keys -t $S Enter; sleep 0.4; cap fvd
+for k in j j j j k; do tmux send-keys -t $S $k; sleep 0.04; done; sleep 0.2; cap fvd-keys
+tmux resize-window -t $S -x 200 -y 50; sleep 0.3; cap fvd-200x50
+tmux resize-window -t $S -x 60 -y 20; sleep 0.3; cap fvd-60x20
+tmux resize-window -t $S -x 120 -y 35; sleep 0.2
+tmux send-keys -t $S Escape; sleep 0.2
 for i in $(seq 1 30); do tmux send-keys -t $S j; sleep 0.05; tmux send-keys -t $S k; sleep 0.05; done
 tmux send-keys -t $S C-q; sleep 0.3
 tmux kill-session -t $S 2>/dev/null

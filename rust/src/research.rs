@@ -28,9 +28,10 @@ pub enum Func {
     Em,
     Etf,
     Adr,
+    Fvd,
 }
 impl Func {
-    pub const ALL: [Func; 13] = [
+    pub const ALL: [Func; 14] = [
         Func::Omon,
         Func::Skew,
         Func::Hivg,
@@ -44,6 +45,7 @@ impl Func {
         Func::Em,
         Func::Etf,
         Func::Adr,
+        Func::Fvd,
     ];
     pub fn label(self) -> &'static str {
         match self {
@@ -60,6 +62,7 @@ impl Func {
             Func::Em => "EM",
             Func::Etf => "ETF",
             Func::Adr => "ADR",
+            Func::Fvd => "FVD",
         }
     }
     pub fn parse(s: &str) -> Option<Func> {
@@ -70,7 +73,7 @@ impl Func {
     }
     /// Phase 4 relative-value screens (drawn by ui_rv).
     pub fn is_rv(self) -> bool {
-        matches!(self, Func::Fwd | Func::Ovdv | Func::Osa | Func::Em | Func::Etf | Func::Adr)
+        matches!(self, Func::Fwd | Func::Ovdv | Func::Osa | Func::Em | Func::Etf | Func::Adr | Func::Fvd)
     }
     /// What tab switches to.
     pub fn swap(self) -> Func {
@@ -88,6 +91,7 @@ impl Func {
             Func::Em => Func::Ee,
             Func::Etf => Func::Etf,
             Func::Adr => Func::Adr,
+            Func::Fvd => Func::Fvd,
         }
     }
 }
@@ -162,6 +166,7 @@ pub struct Research {
     /// ETF: the selected fund (Yahoo symbol); the loaded security when it is not an index.
     pub etf_sel: String,
     pub adr_cur: usize,
+    pub fvd_cur: usize,
     pub is_index: bool,
 }
 
@@ -200,8 +205,8 @@ impl Research {
         if self.func == Func::Etf {
             return format!("ETF:{}", self.etf_all().join(","));
         }
-        if self.func == Func::Adr {
-            return "ADR".into(); // one board for every security
+        if matches!(self.func, Func::Adr | Func::Fvd) {
+            return self.func.label().into(); // one board for every security
         }
         let v = if self.func == Func::Fa { if self.fa_quarterly { ":Q" } else { ":A" } } else { "" };
         format!("{}:{}{}", self.func.label(), self.ysym, v)
@@ -305,6 +310,7 @@ impl App {
                     em_cal: 0,
                     etf_sel: String::new(),
                     adr_cur,
+                    fvd_cur: crate::rvdata::FVD_ROWS.iter().position(|r| [r.0, r.1, r.2].contains(&up.as_str())).unwrap_or(0),
                     is_index: s.kind == crate::model::Kind::Index,
                 });
             }
@@ -346,7 +352,11 @@ impl App {
         }
         let Some(r) = self.research.as_ref() else { return };
         let key = r.fund_key();
-        let ttl = if r.func == Func::Adr { Duration::from_secs(900) } else { FUND_TTL };
+        let ttl = match r.func {
+            Func::Adr => Duration::from_secs(900),
+            Func::Fvd => Duration::from_secs(120), // Python re-asks every 2 minutes while open
+            _ => FUND_TTL,
+        };
         if self.opt.fund.get(&key).is_some_and(|s| s.blob.is_some() && s.at.elapsed() < ttl) {
             return;
         }
@@ -361,6 +371,7 @@ impl App {
                 Func::Ee => Blob::Ee(F::demo_ee(&s.ticker, today)),
                 Func::Anr => Blob::Anr(F::demo_anr(&s.ticker, s.last, today)),
                 Func::Adr => Blob::Adr(crate::rvdata::demo_adr(today)),
+                Func::Fvd => Blob::Fvd(crate::rvdata::demo_fvd()),
                 Func::Em => Blob::Em(crate::rvdata::demo_em(&s.ticker, if s.last != 0.0 { s.last } else { 100.0 }, today)),
                 _ => return,
             };
@@ -657,7 +668,7 @@ impl App {
     }
 
     fn research_tick_one(&mut self, now: Instant) {
-        if self.research.as_ref().is_some_and(|r| matches!(r.func, Func::Etf | Func::Adr)) {
+        if self.research.as_ref().is_some_and(|r| matches!(r.func, Func::Etf | Func::Adr | Func::Fvd)) {
             return self.fund_load(); // refetches only what is older than its TTL
         }
         let Some(r) = self.research.as_mut() else { return };
@@ -783,6 +794,14 @@ impl App {
             KeyCode::Down | KeyCode::Char('j') if func == Func::Adr && !ctrl => {
                 let r = self.research.as_mut().unwrap();
                 r.adr_cur = (r.adr_cur + 1).min(crate::rvdata::ADR_PAIRS.len() - 1);
+            }
+            KeyCode::Up | KeyCode::Char('k') if func == Func::Fvd && !ctrl => {
+                let r = self.research.as_mut().unwrap();
+                r.fvd_cur = r.fvd_cur.saturating_sub(1);
+            }
+            KeyCode::Down | KeyCode::Char('j') if func == Func::Fvd && !ctrl => {
+                let r = self.research.as_mut().unwrap();
+                r.fvd_cur = (r.fvd_cur + 1).min(crate::rvdata::FVD_ROWS.len() - 1);
             }
             KeyCode::Up | KeyCode::Char('k') if func == Func::Etf && !ctrl => self.etf_move(-1),
             KeyCode::Down | KeyCode::Char('j') if func == Func::Etf && !ctrl => self.etf_move(1),

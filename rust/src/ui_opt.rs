@@ -245,6 +245,7 @@ fn draw_head(buf: &mut Buffer, rr: Rect, app: &App, r: &Research) {
     let market = match r.func {
         Func::Etf => "  premium / discount to NAV",
         Func::Adr => "  ADR vs home listing",
+        Func::Fvd => "  index futures fair value",
         _ => "",
     };
     if !market.is_empty() {

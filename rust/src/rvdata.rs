@@ -563,3 +563,185 @@ pub fn demo_adr(today: NaiveDate) -> Vec<AdrRow> {
     }
     adr_build(&closes)
 }
+
+// ---------------------------------------------------------------- FVD (rv/fvd.py)
+
+/// (continuous future, cash index, ETF whose trailing yield stands in for q, name)
+pub const FVD_ROWS: [(&str, &str, &str, &str); 4] =
+    [("ES=F", "^GSPC", "SPY", "S&P 500"), ("NQ=F", "^NDX", "QQQ", "Nasdaq 100"), ("RTY=F", "^RUT", "IWM", "Russell 2000"), ("YM=F", "^DJI", "DIA", "Dow")];
+
+type EtTime = DateTime<chrono_tz::Tz>;
+
+#[derive(Clone, Debug, Default)]
+pub struct FvdRow {
+    pub fut: String,
+    pub idx: String,
+    pub contract: String,
+    pub expiry: Option<NaiveDate>,
+    /// Bill as a continuous rate, and as quoted (discount basis).
+    pub r: f64,
+    pub bill: f64,
+    pub q: Option<f64>,
+    /// Implied financing on every 15th synchronous minute.
+    pub series: Vec<(EtTime, f64)>,
+    /// None when there is no data; else (at, future, cash).
+    pub at: Option<(EtTime, f64, f64)>,
+    pub dte: i64,
+    pub fair: f64,
+    pub basis: f64,
+    pub fair_basis: f64,
+    pub mis: f64,
+    pub mis_bp: f64,
+    pub r_impl: Option<f64>,
+}
+
+/// Years to the 09:30 ET special opening quotation on the expiry date.
+fn fvd_t(expiry: NaiveDate, at: EtTime) -> f64 {
+    use chrono::TimeZone;
+    let exp = chrono_tz::America::New_York.from_local_datetime(&expiry.and_hms_opt(9, 30, 0).unwrap()).earliest().unwrap();
+    ((exp - at).num_milliseconds() as f64 / 1000.0 / (365.0 * 86400.0)).max(0.0)
+}
+
+pub struct FvdMeta {
+    pub expiry: Option<NaiveDate>,
+    pub contract: String,
+}
+
+pub fn fvd_compute(
+    pairs: &std::collections::HashMap<String, Vec<(EtTime, f64, f64)>>,
+    meta: &std::collections::HashMap<String, FvdMeta>,
+    ylds: &std::collections::HashMap<String, f64>,
+    bill: f64,
+) -> Vec<FvdRow> {
+    let r = M::bill_to_cont(bill, 91);
+    FVD_ROWS
+        .iter()
+        .map(|&(fut, idx, etf, _)| {
+            let m = meta.get(fut);
+            let mut row = FvdRow {
+                fut: fut.into(),
+                idx: idx.into(),
+                r,
+                bill,
+                q: ylds.get(etf).copied(),
+                contract: m.map(|m| m.contract.as_str()).filter(|c| !c.is_empty()).unwrap_or(fut).split('.').next().unwrap_or(fut).into(),
+                expiry: m.and_then(|m| m.expiry),
+                ..Default::default()
+            };
+            let pts = pairs.get(fut).map(|v| v.as_slice()).unwrap_or(&[]);
+            let (Some(exp), Some(q), Some(&last)) = (row.expiry, row.q, pts.last()) else { return row };
+            for &(ts, f, s) in pts.iter().step_by(15).chain(std::iter::once(&last)) {
+                if let Some(ri) = M::implied_financing(f, s, q, fvd_t(exp, ts)) {
+                    row.series.push((ts, ri));
+                }
+            }
+            let (at, f, s) = last;
+            let t = fvd_t(exp, at);
+            let fair = M::fair_future(s, r, q, t);
+            row.at = Some(last);
+            row.dte = (exp - at.date_naive()).num_days();
+            row.fair = fair;
+            row.basis = f - s;
+            row.fair_basis = fair - s;
+            row.mis = f - fair;
+            row.mis_bp = M::premium_bp(f, fair);
+            row.r_impl = M::implied_financing(f, s, q, t);
+            row
+        })
+        .collect()
+}
+
+fn minute_closes(v: &Value) -> Vec<(i64, f64)> {
+    let close = &v["indicators"]["quote"][0]["close"];
+    v["timestamp"].as_array().into_iter().flatten().enumerate().filter_map(|(i, t)| Some((t.as_i64()?, close[i].as_f64()?))).collect()
+}
+
+pub async fn fvd(y: &Yahoo) -> Result<Vec<FvdRow>, String> {
+    use futures_util::StreamExt;
+    use std::collections::HashMap;
+    let et = chrono_tz::America::New_York;
+    let syms: Vec<String> = FVD_ROWS.iter().flat_map(|r| [r.0.to_string(), r.1.to_string()]).collect();
+    let mins: HashMap<String, Vec<(i64, f64)>> = futures_util::stream::iter(syms)
+        .map(|s| async move {
+            let v = y.chart(&s, "5d", "1m").await.map(|v| minute_closes(&v)).unwrap_or_default();
+            (s, v)
+        })
+        .buffer_unordered(8)
+        .collect()
+        .await;
+    // the same minute on both legs, so the 16:00-17:00 futures session never leaks into the basis
+    let mut pairs = HashMap::new();
+    for (fut, idx, _, _) in FVD_ROWS {
+        let cash: HashMap<i64, f64> = mins.get(idx).into_iter().flatten().copied().collect();
+        let v: Vec<(EtTime, f64, f64)> = mins
+            .get(fut)
+            .into_iter()
+            .flatten()
+            .filter_map(|&(t, f)| Some((DateTime::from_timestamp(t, 0)?.with_timezone(&et), f, *cash.get(&t)?)))
+            // the index's 16:00:00 point is its closing print, but the futures 16:00 bar runs into
+            // the after-hours session (yfinance drops that index stub too)
+            .filter(|(at, _, _)| at.time() < chrono::NaiveTime::from_hms_opt(16, 0, 0).unwrap())
+            .collect();
+        pairs.insert(fut.to_string(), v);
+    }
+    let futs: Vec<&str> = FVD_ROWS.iter().map(|r| r.0).collect();
+    let url = format!("https://query1.finance.yahoo.com/v7/finance/quote?symbols={}", enc(&futs.join(",")));
+    let mut meta = HashMap::new();
+    if let Ok(v) = y.get_crumbed(&url).await {
+        for q in v["quoteResponse"]["result"].as_array().into_iter().flatten() {
+            let exp = q["expireIsoDate"].as_str().and_then(|s| NaiveDate::parse_from_str(s.get(..10)?, "%Y-%m-%d").ok());
+            let sym = q["symbol"].as_str().unwrap_or("").to_string();
+            meta.insert(sym, FvdMeta { expiry: exp, contract: q["underlyingSymbol"].as_str().unwrap_or("").into() });
+        }
+    }
+    let etfs: Vec<String> = FVD_ROWS.iter().map(|r| r.2.to_string()).collect();
+    let got: Vec<(String, Option<f64>)> = futures_util::stream::iter(etfs)
+        .map(|e| async move {
+            let q = summary(y, &e, "summaryDetail").await.ok().and_then(|d| {
+                let sd = &d["summaryDetail"];
+                sd["yield"]["raw"].as_f64().or(sd["trailingAnnualDividendYield"]["raw"].as_f64())
+            });
+            (e, q)
+        })
+        .buffer_unordered(4)
+        .collect()
+        .await;
+    let ylds: HashMap<String, f64> = got.into_iter().filter_map(|(e, q)| Some((e, q?))).collect();
+    let irx = y.chart("^IRX", "5d", "1d").await?;
+    let bill = minute_closes(&irx).last().map(|x| x.1 / 100.0).ok_or("no bill rate")?;
+    if pairs.values().all(|v| v.is_empty()) {
+        return Err("no data".into());
+    }
+    Ok(fvd_compute(&pairs, &meta, &ylds, bill))
+}
+
+pub fn demo_fvd() -> Vec<FvdRow> {
+    use chrono::{Local, Timelike};
+    use std::collections::HashMap;
+    let et = chrono_tz::America::New_York;
+    let now = Utc::now().with_timezone(&et).with_second(0).unwrap().with_nanosecond(0).unwrap();
+    let exp = Local::now().date_naive() + Duration::days(60);
+    let (mut pairs, mut meta, mut ylds) = (HashMap::new(), HashMap::new(), HashMap::new());
+    for (fut, _, etf, _) in FVD_ROWS {
+        let mut rnd = crate::demo::Rng::new(seed(fut));
+        let mut s: f64 = match fut {
+            "ES=F" => 7600.0,
+            "NQ=F" => 29000.0,
+            "RTY=F" => 2700.0,
+            _ => 52000.0,
+        };
+        let q = 0.005 + rnd.uniform() * 0.01;
+        let mut pts = vec![];
+        for k in (1..=600).rev() {
+            let ts = now - Duration::minutes(k);
+            s *= rnd.gauss(0.0, 0.0004).exp();
+            let t = (exp - ts.date_naive()).num_days() as f64 / 365.0;
+            let prem = 0.0003 + rnd.gauss(0.0, 0.0002);
+            pts.push((ts, s * ((0.0415 - q) * t).exp() * (1.0 + prem), s));
+        }
+        pairs.insert(fut.to_string(), pts);
+        meta.insert(fut.to_string(), FvdMeta { expiry: Some(exp), contract: format!("{}Z6", &fut[..fut.len() - 2]) });
+        ylds.insert(etf.to_string(), q);
+    }
+    fvd_compute(&pairs, &meta, &ylds, 0.0407)
+}

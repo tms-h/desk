@@ -240,6 +240,7 @@ pub fn hints(func: Func) -> Vec<(&'static str, &'static str)> {
         Func::Fwd => vec![("[ ]", "expiry"), ("↑↓ j k", "scroll"), ("home", "ATM"), ("tab", "OMON"), ("a-z", "command"), ("esc", "back")],
         Func::Ovdv => vec![("↑↓ j k", "expiry"), ("m", "delta/moneyness"), ("tab", "SKEW"), ("a-z", "command"), ("esc", "back")],
         Func::Osa => vec![("e", "edit position"), ("t", "horizon"), ("⏎", "apply"), ("a-z", "command"), ("esc", "back")],
+        Func::Fvd => vec![("↑↓ j k", "contract"), ("a-z", "command"), ("esc", "back")],
         Func::Adr => vec![("↑↓ j k", "pair"), ("a-z", "command"), ("esc", "back")],
         Func::Etf => vec![("↑↓ j k", "fund"), ("a-z", "command"), ("esc", "back")],
         Func::Em => vec![("↑↓ j k", "calendar"), ("⏎", "open name"), ("tab", "EE"), ("a-z", "command"), ("esc", "back")],
@@ -255,6 +256,7 @@ pub fn chips(app: &App, r: &Research) -> Vec<Ln> {
         Func::Em => em_chips(app, r),
         Func::Etf => etf_chips(app, r),
         Func::Adr => adr_chips(app, r),
+        Func::Fvd => fvd_chips(app, r),
         _ => vec![],
     }
 }
@@ -272,6 +274,7 @@ pub fn draw(buf: &mut Buffer, a: Rect, app: &App, r: &Research) {
         Func::Em => em_body(app, r, w, h),
         Func::Etf => etf_body(app, r, w, h),
         Func::Adr => adr_body(app, r, w, h),
+        Func::Fvd => fvd_body(app, r, w, h),
         _ => vec![],
     };
     draw_lines(buf, a, &lines);
@@ -1828,5 +1831,202 @@ fn adr_chart(r: &AdrRow, w: usize, h: usize) -> Vec<Ln> {
         foot.push(lj(&first.to_string(), pw.saturating_sub(10)) + &r.dates[r.dates.len() - 1].to_string(), fg(T::DIM));
     }
     out.push(foot);
+    out
+}
+
+// ---------------------------------------------------------------- FVD (rv/fvd.py)
+
+use crate::rvdata::FvdRow;
+
+fn fvd_rows<'a>(app: &'a App, r: &Research) -> (Option<&'a Vec<FvdRow>>, String) {
+    match r.fund(&app.opt) {
+        (Some(crate::fund::Blob::Fvd(v)), n) => (Some(v), n),
+        (_, n) => (None, n),
+    }
+}
+
+fn fvd_chips(app: &App, r: &Research) -> Vec<Ln> {
+    let mut items = vec![];
+    if let (Some(rows), _) = fvd_rows(app, r)
+        && let Some(x) = rows.iter().find(|x| x.at.is_some())
+    {
+        let at = x.at.unwrap().0;
+        items.push(chip("synced at", &at.format("%a %H:%M ET").to_string(), T::ACCENT));
+        items.push(chip("bill", &format!("{:.2}%", x.r * 100.0), T::TEXT));
+        if let Some(e) = x.expiry {
+            items.push(chip("expiry", &format!("{} · {}d", e.format("%m-%d"), x.dte), T::TEXT));
+        }
+    }
+    items.push(chip("", "q = ETF trailing yield", T::DIM));
+    items
+}
+
+fn fvd_body(app: &App, r: &Research, w: usize, h: usize) -> Vec<Ln> {
+    let (rows, note) = fvd_rows(app, r);
+    let Some(rows) = rows else {
+        return vec![Ln::new(), dim(if !note.is_empty() && note != "loading…" { "no data" } else { "loading futures, index minutes, yields…" })];
+    };
+    let cur = r.fvd_cur.min(rows.len().saturating_sub(1));
+    let mut out = vec![Ln::new()];
+    out.extend(fvd_table(rows, cur, w));
+    let room = h as i64 - out.len() as i64 - 2;
+    if room >= 6 && !rows.is_empty() {
+        out.push(Ln::new());
+        out.push(Ln::new().s("─".repeat(w), fg(GUIDE)));
+        out.extend(fvd_chart(&rows[cur], w, room as usize - 1));
+    }
+    out
+}
+
+fn fvd_table(rows: &[FvdRow], cur: usize, w: usize) -> Vec<Ln> {
+    // narrower panels shed the levels first and keep rich/cheap, implied financing and DTE
+    // (Python only drops INDEX and cuts the rest off the right)
+    let narrow = w < 120;
+    let slim = w < 100;
+    let tiny = w < 70;
+    let cols: [(&str, usize); 12] = [
+        ("", 2),
+        ("FUT", 7),
+        ("INDEX", if narrow { 0 } else { 8 }),
+        ("FUTURE", if tiny { 0 } else { 11 }),
+        ("CASH", if slim { 0 } else { 11 }),
+        ("BASIS", if slim { 0 } else { 8 }),
+        ("FAIR", if slim { 0 } else { 8 }),
+        ("RICH/CHEAP pt", 14),
+        ("bp", 7),
+        ("IMPL r", 8),
+        ("vs bill", 9),
+        ("DTE", 5),
+    ];
+    let mut hdr = Ln::new();
+    for (lab, wd) in cols {
+        if wd > 0 {
+            hdr.push(if lab == "FUT" || lab == "INDEX" { lj(lab, wd) } else { rj(lab, wd) }, fg(T::DIM));
+        }
+    }
+    let bar_half = ((w as i64 - hdr.width() as i64 - 4).div_euclid(2)).clamp(3, 12) as usize;
+    hdr.push(format!("   {} {}", lj("cheap", bar_half), rj("rich", bar_half)), fg(T::DIM));
+    let mut out = vec![hdr];
+    let scale = rows.iter().map(|r| if r.at.is_some() { r.mis_bp.abs() } else { 0.0 }).fold(3.0, f64::max);
+    for (i, r) in rows.iter().enumerate() {
+        let sel = i == cur;
+        let bg = sel.then_some(T::SELECT_BG);
+        let mut t = Ln::new()
+            .s(if sel { "▸ " } else { "  " }, st(Some(T::ACCENT), bg, false))
+            .s(lj(&r.contract.chars().take(7).collect::<String>(), 7), st(Some(if sel { T::ACCENT } else { T::TEXT }), bg, true));
+        if !narrow {
+            t.push(lj(&r.idx, 8), st(Some(T::MUTED), bg, false));
+        }
+        let Some((_, f, s)) = r.at else {
+            t.push(rj("no data", 11), st(Some(T::DIM), bg, false));
+            out.push(t);
+            continue;
+        };
+        let mbp = r.mis_bp;
+        let col = if mbp > 1.0 { RICH } else if mbp < -1.0 { CHEAP } else { T::TEXT };
+        if !tiny {
+            t.push(rj(&px(f), 11), st(Some(T::TEXT), bg, false));
+        }
+        if !slim {
+            t.push(rj(&px(s), 11), st(Some(T::TEXT), bg, false));
+            t.push(rj(&signed(Some(r.basis), 2), 8), st(Some(T::TEXT), bg, false));
+            t.push(rj(&signed(Some(r.fair_basis), 2), 8), st(Some(T::MUTED), bg, false));
+        }
+        t.push(rj(&signed(Some(r.mis), 2), 14), st(Some(col), bg, true));
+        t.push(rj(&signed(Some(mbp), 1), 7), st(Some(col), bg, false));
+        t.push(rj(&r.r_impl.map(|x| format!("{:.2}%", x * 100.0)).unwrap_or("–".into()), 8), st(Some(if sel { T::ACCENT } else { T::TEXT }), bg, false));
+        t.push(rj(&signed(r.r_impl.map(|x| (x - r.r) * 1e4), 0), 7) + "bp", st(Some(col), bg, false));
+        t.push(rj(&r.dte.to_string(), 5), st(Some(T::DIM), bg, false));
+        t.push("   ", Style::new());
+        t.append(dbar(mbp, scale, bar_half, RICH, CHEAP, true));
+        out.push(t);
+    }
+    if let Some(r0) = rows.iter().find(|r| r.at.is_some()) {
+        let qs: Vec<String> = crate::rvdata::FVD_ROWS.iter().zip(rows).filter_map(|(row, rr)| rr.q.map(|q| format!("{} {:.2}%", row.2, q * 100.0))).collect();
+        out.push(Ln::new());
+        out.push(
+            Ln::new()
+                .s("  bill ", fg(T::DIM))
+                .s(format!("{:.2}% disc → {:.2}% cont", r0.bill * 100.0, r0.r * 100.0), fg(T::MUTED))
+                .s("   q ", fg(T::DIM))
+                .s(qs.join("  "), fg(T::MUTED)),
+        );
+    }
+    out
+}
+
+/// Implied financing rate over the last sessions (synchronous minutes), bill rate dashed.
+fn fvd_chart(r: &FvdRow, w: usize, h: usize) -> Vec<Ln> {
+    let title = Ln::new()
+        .s(format!(" {} ", r.contract), st(Some(T::BG), Some(T::ACCENT), true))
+        .s("  implied financing, last 5 sessions, vs the bill", fg(T::MUTED));
+    let ser: Vec<f64> = r.series.iter().map(|x| x.1).collect();
+    if ser.len() < 5 {
+        return vec![title, dim("not enough synchronous minutes")];
+    }
+    let lab_w = 8;
+    let pw = w.saturating_sub(lab_w + 1).max(1);
+    let n = ser.len();
+    // stretch (or average) the series onto exactly pw columns
+    let vals: Vec<f64> = (0..pw)
+        .map(|c| {
+            if n < pw {
+                ser[(n - 1).min(c * n / pw)]
+            } else {
+                let (a, b) = (c * n / pw, (c + 1) * n / pw);
+                ser[a..b.max(a + 1)].iter().sum::<f64>() / (b - a).max(1) as f64
+            }
+        })
+        .collect();
+    let bill = r.r;
+    let lo0 = vals.iter().copied().fold(bill, f64::min);
+    let hi0 = vals.iter().copied().fold(bill, f64::max);
+    let pad = if hi0 - lo0 != 0.0 { (hi0 - lo0) * 0.1 } else { 0.001 };
+    let (lo, hi) = (lo0 - pad, hi0 + pad);
+    let ph = h.saturating_sub(2).max(1);
+    let py = ph * 2;
+    let pix = |v: f64| (py as i64 - 1 - ((v - lo) / (hi - lo) * (py - 1) as f64).round_ties_even() as i64).clamp(0, py as i64 - 1) as usize;
+    let bill_r = pix(bill) / 2;
+    let mut grid: Vec<Vec<(&str, Option<Color>)>> = vec![vec![(" ", None); pw]; ph];
+    let dash = lerp(T::ACCENT, T::PANEL, 0.4);
+    for c in 0..pw {
+        grid[bill_r][c] = ("╌", Some(dash));
+    }
+    let mut on: HashMap<(usize, usize), Color> = HashMap::new();
+    let mut prev: Option<usize> = None;
+    for (c, &v) in vals.iter().enumerate() {
+        let p = pix(v);
+        let colr = lerp(if v > bill { RICH } else { CHEAP }, T::PANEL, 0.1);
+        let (a, b) = prev.map_or((p, p), |q| (p.min(q), p.max(q)));
+        for q in a..=b {
+            on.insert((c, q), colr); // join to the previous column so the line never breaks
+        }
+        prev = Some(p);
+    }
+    for (&(c, q), &colr) in &on {
+        let top = q % 2 == 0;
+        let other = if top { Some(q + 1) } else { q.checked_sub(1) };
+        let both = other.is_some_and(|o| on.contains_key(&(c, o)));
+        grid[q / 2][c] = (if both { "█" } else if top { "▀" } else { "▄" }, Some(colr));
+    }
+    let mut out = vec![title];
+    for (i, row) in grid.into_iter().enumerate() {
+        let lab = if i == 0 {
+            format!("{:.2}%", hi * 100.0)
+        } else if i == ph - 1 {
+            format!("{:.2}%", lo * 100.0)
+        } else if i == bill_r {
+            format!("{:.2}%", bill * 100.0)
+        } else {
+            String::new()
+        };
+        let mut t = Ln::new().s(rj(&lab, lab_w - 1) + " ", fg(if i == bill_r { T::ACCENT } else { T::DIM }));
+        for (g, colr) in row {
+            t.push(g, colr.map_or(Style::new(), fg));
+        }
+        out.push(t);
+    }
+    let (a, b) = (r.series[0].0.format("%m-%d %H:%M").to_string(), r.series[r.series.len() - 1].0.format("%m-%d %H:%M").to_string());
+    out.push(Ln::new().s(" ".repeat(lab_w), Style::new()).s(lj(&a, pw.saturating_sub(b.len())) + &b, fg(T::DIM)));
     out
 }

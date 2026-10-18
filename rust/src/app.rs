@@ -27,6 +27,7 @@ pub const FUNCS: &[(&str, &str)] = &[
     ("EM", "earnings implied move vs past reactions; watchlist earnings calendar"),
     ("ETF", "ETF premium/discount to NAV, top-holdings basket check"),
     ("ADR", "ADR vs home listing parity: premium bp, z-score vs history"),
+    ("FVD", "index futures fair value, basis, implied financing vs T-bill"),
     ("LP", "launchpad: 2-4 views tiled; LP SAVE name, LP name, LP ADD SPY OMON, LP CLOSE"),
     ("ADD", "add the loaded security to the watchlist (saved)"),
     ("RM", "remove the loaded security from the watchlist (saved)"),
@@ -812,7 +813,7 @@ impl App {
             "WEI" => self.modal_func("WEI · world equity indices", crate::ui::wei_body(self), 66),
             "ECO" => self.modal_func("ECO · economic calendar", crate::ui::eco_body(70), 72),
             "HELP" => self.help(),
-            "OMON" | "SKEW" | "HIVG" | "DES" | "FA" | "EE" | "ANR" | "FWD" | "OVDV" | "OSA" | "EM" | "ETF" | "ADR" => {
+            "OMON" | "SKEW" | "HIVG" | "DES" | "FA" | "EE" | "ANR" | "FWD" | "OVDV" | "OSA" | "EM" | "ETF" | "ADR" | "FVD" => {
                 if let Some(f) = crate::research::Func::parse(&func) {
                     self.open_research(f, self.sel);
                 }

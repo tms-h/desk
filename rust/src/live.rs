@@ -226,6 +226,7 @@ async fn fund_task(y: Arc<Yahoo>, ui: mpsc::Sender<Msg>, key: String, func: Func
             send(if snap.is_empty() { Err("no data".into()) } else { Ok(Blob::EtfSnap(snap)) });
         }
         Func::Adr => send(crate::rvdata::adr(&y).await.map(Blob::Adr)),
+        Func::Fvd => send(crate::rvdata::fvd(&y).await.map(Blob::Fvd)),
         Func::Omon | Func::Skew | Func::Fwd | Func::Ovdv | Func::Osa => {}
     }
 }
