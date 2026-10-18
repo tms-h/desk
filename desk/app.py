@@ -51,6 +51,8 @@ FUNCS = {
     "WEI": "world equity indices",
     "ECO": "economic calendar",
     "PORT": "portfolio",
+    "ADD": "add the loaded security to the watchlist (saved)",
+    "RM": "remove the loaded security from the watchlist (saved)",
     "HELP": "all keys and commands",
 }
 SEC_FUNCS = ("GP", "N", "DES")
@@ -178,12 +180,13 @@ class PalList(Widget):
         super().__init__(**kw)
         self.rows: list[tuple[str, str, list[int], list[int]]] = []
         self.cursor = 0
+        self.searching = False
 
     def render(self) -> Text:
         w, h = self.size.width, self.size.height
         out = Text(no_wrap=True, overflow="crop")
         if not self.rows:
-            out.append("  no matches", Style(color=P.DIM))
+            out.append("  searching all symbols…" if self.searching else "  no matches", Style(color=P.DIM))
             return out
         start = max(0, self.cursor - h + 1)
         for i in range(start, min(len(self.rows), start + h)):
@@ -216,6 +219,15 @@ class PaletteScreen(ModalScreen):
     def __init__(self, entries: list[tuple[str, str]]) -> None:
         super().__init__()
         self.entries = entries
+        self._timer = None
+
+    def search_done_key(self, key: str) -> None:
+        q = self.query_one("#pal-in", Input).value
+        if q.strip().upper() == key:
+            if self.app.search_cache(q) is None:  # failed: stop the spinner
+                self.query_one(PalList).searching = False
+                self._failed = True
+            self._search(q)
 
     def compose(self) -> ComposeResult:
         with Vertical(id="pal"):
@@ -242,6 +254,21 @@ class PaletteScreen(ModalScreen):
 
     def _search(self, q: str) -> None:
         lst = self.query_one(PalList)
+        remote: list = []
+        if q.strip() and not self.app.demo:
+            hits = self.app.search_cache(q)
+            if hits is None and getattr(self, "_failed", False):
+                self._failed, hits = False, []
+            if hits is None:
+                lst.searching = True
+                if self._timer:
+                    self._timer.stop()
+                self._timer = self.set_timer(0.25, lambda: self.app.want_search(q))
+            else:
+                lst.searching = False
+                remote = hits
+        else:
+            lst.searching = False
         if not q.strip():
             rows = [(c, d, [], []) for c, d in self.entries[:40]]
         else:
@@ -256,6 +283,15 @@ class PaletteScreen(ModalScreen):
                     scored.append((m[0], c, d, [], m[1]))
             scored.sort(key=lambda x: -x[0])  # stable: ties keep entry order (GP, N, DES)
             rows = [(c, d, ch, dh) for _, c, d, ch, dh in scored[:60]]
+            have = {c.split()[0] for c, *_ in rows}
+            for h in remote:  # every other listed symbol, from Yahoo search
+                code = self.app.code_for(h.symbol)
+                if code in have or h.symbol in have:
+                    continue
+                rows.append((f"{h.symbol} GP", f"{h.name} · {h.exchange}" +
+                             (f" · {h.kind}" if h.kind not in ("Equity", "") else ""), [], []))
+            if lst.searching and rows:
+                rows.append(("", "searching all symbols…", [], []))
         lst.rows, lst.cursor = rows, 0
         lst.styles.height = max(1, min(len(rows), self.max_rows))
         lst.refresh()
@@ -273,7 +309,7 @@ class PaletteScreen(ModalScreen):
     @on(Input.Submitted, "#pal-in")
     def _run(self) -> None:
         lst = self.query_one(PalList)
-        if lst.rows:
+        if lst.rows and lst.rows[lst.cursor][0]:
             self.dismiss(lst.rows[lst.cursor][0])
 
 
@@ -402,6 +438,10 @@ class DeskApp(App):
         self._news_inflight: set[str] = set()
         self._news_err: dict[str, str] = {}
         self._btc_paint = 0.0
+        self._search: dict[str, list] = {}  # query (upper) -> [L.Hit]
+        self._search_inflight: set[str] = set()
+        self._names: dict[str, str] = {}  # yahoo symbol -> name from search
+        self._cmd_timer = None
         self.tf = "1D"
         self.tick = tick
         self.rng = random.Random(1)
@@ -711,7 +751,7 @@ class DeskApp(App):
 
     def palette_entries(self) -> list[tuple[str, str]]:
         out = []
-        for s in self.secs + self.idx:
+        for s in self.secs + self.idx + self.extra:
             out.append((f"{s.ticker} GP", f"{s.name} · price graph"))
             out.append((f"{s.ticker} N", f"{s.name} · news"))
             if s.kind == "equity":
@@ -806,6 +846,20 @@ class DeskApp(App):
                 h = prefix_hits(tf, q)
                 if h is not None:
                     out.append((1, tf, f"chart range {tf}", h))
+            if len(q) >= 2 and not self.demo:
+                hits = self.search_cache(q)
+                if hits is None:
+                    if self._cmd_timer:
+                        self._cmd_timer.stop()
+                    self._cmd_timer = self.set_timer(0.25, lambda q=q: self.want_search(q))
+                else:
+                    have = {c for _, c, _, _ in out}
+                    for n, hit in enumerate(hits):
+                        code = self.code_for(hit.symbol)
+                        if code in have or hit.symbol in have:
+                            continue
+                        h = prefix_hits(hit.symbol, q)
+                        out.append((0.5 - n * 0.01, hit.symbol, f"{hit.name} · {hit.exchange}", h or []))
         else:
             head = toks[0]
             typed = "" if new_tok else toks[-1]
@@ -846,6 +900,15 @@ class DeskApp(App):
     def _submit(self, ev: Input.Submitted) -> None:
         comp = self.query_one(Completions)
         alt = comp.current()
+        toks = ev.value.upper().split()
+        if toks and alt and self.resolve(toks[0]) is None and toks[0] not in FUNCS and len(toks) == 1:
+            hits = self.search_cache(toks[0])
+            # "FIGMA" is a name, not a symbol: take the search pick unless the typed text is itself a listed symbol
+            if hits is not None and not any(h.symbol == toks[0] for h in hits):
+                self.run_command(alt)
+                ev.input.value = ""
+                comp.set_items([])
+                return
         if not self.run_command(ev.value, quiet_fail=bool(alt)) and alt:
             self.run_command(alt)
         ev.input.value = ""
@@ -857,8 +920,13 @@ class DeskApp(App):
         if not toks:
             self.action_focus_list()
             return True
-        if toks[0] in self.lookup:
-            self.load_security(self.lookup[toks[0]])
+        if toks[0] == "WATCH" and toks[1:2] in (["ADD"], ["RM"]):
+            toks = toks[1:]
+        sec = self.resolve(toks[0])
+        if sec is None and self.looks_like_symbol(toks[0], toks[1:]):
+            sec = self.ensure_security(toks[0])
+        if sec is not None:
+            self.load_security(sec)
             toks = toks[1:] or ["GP"]
         func, args = toks[0], toks[1:]
         if func in D.TIMEFRAMES:
@@ -896,6 +964,12 @@ class DeskApp(App):
             eco = EcoCalendar(id="eco-modal")
             eco.styles.height = len(D.ECO) + 1
             self.push_screen(FuncScreen("ECO · economic calendar", eco, width=72))
+        elif func == "ADD":
+            self.watch_add(self.sec)
+            return True
+        elif func == "RM":
+            self.watch_rm(self.sec)
+            return True
         elif func == "HELP":
             self.action_help()
         else:
@@ -904,6 +978,115 @@ class DeskApp(App):
             return False
         status.flash(f"{self.sec.ticker} {func} {' '.join(args)}".strip())
         return True
+
+    # -------- any symbol: lookup, on-the-fly securities, Yahoo search, watchlist edits
+
+    def code_for(self, symbol: str) -> str:
+        sym = symbol.upper()
+        for s in self.lookup.values():
+            if s.yahoo and s.yahoo.upper() == sym:
+                return s.ticker
+        code = L.display_code(sym)
+        taken = self.lookup.get(code)
+        return code if taken is None or (taken.yahoo or "").upper() == sym else sym
+
+    def resolve(self, tok: str) -> D.Security | None:
+        tok = tok.upper()
+        if tok in self.lookup:
+            return self.lookup[tok]
+        for s in self.lookup.values():
+            if s.yahoo and s.yahoo.upper() == tok:
+                return s
+        return None
+
+    def looks_like_symbol(self, tok: str, rest: list[str]) -> bool:
+        import re
+
+        if self.demo or tok in FUNCS or tok in D.TIMEFRAMES or not re.fullmatch(r"[A-Z0-9^][A-Z0-9.\-=^]{0,14}", tok):
+            return False
+        return True
+
+    def ensure_security(self, symbol: str, name: str = "") -> D.Security:
+        """Any Yahoo symbol becomes a loadable security (chart, news, DES), on or off the watchlist."""
+        sym = symbol.upper()
+        found = self.resolve(sym)
+        if found:
+            return found
+        code = self.code_for(sym)
+        nm = name or self._names.get(sym) or code
+        s = D.Security(code, nm, "", 0.0, 0.0, 0, 0, 0, 0, "", 0.01, yahoo=sym, has_quote=False)
+        self.extra.append(s)
+        self.lookup[code] = s
+        self.refresh_quotes()
+        return s
+
+    def watch_add(self, s: D.Security) -> None:
+        st = self.query_one(StatusLine)
+        if s in self.secs:
+            st.flash(f"{s.ticker} is already on the watchlist")
+            return
+        if s.kind != "equity" or not s.yahoo:
+            st.flash(f"only stocks and ETFs go on the watchlist ({s.ticker} is in the market strip)")
+            return
+        if s in self.extra:
+            self.extra.remove(s)
+        self.secs.append(s)
+        self._save_watch(f"added {s.ticker} to the watchlist")
+
+    def watch_rm(self, s: D.Security) -> None:
+        if s not in self.secs:
+            self.query_one(StatusLine).flash(f"{s.ticker} isn't on the watchlist")
+            return
+        self.secs.remove(s)
+        self.extra.append(s)
+        self._save_watch(f"removed {s.ticker} from the watchlist")
+
+    def _save_watch(self, msg: str) -> None:
+        st = self.query_one(StatusLine)
+        if not self.demo:
+            try:
+                path = L.save_watchlist([s.yahoo for s in self.secs], self.cfg.portfolio)
+                msg += f" · saved to {path.replace(str(L.Path.home()), '~')}"
+            except Exception as e:
+                msg += f" · not saved: {str(e)[:40]}"
+        else:
+            msg += " · demo, not saved"
+        self.query_one(Watchlist).sync(self.sec)
+        self._apply_layout()
+        self._refresh_all()
+        st.flash(msg)
+
+    def search_cache(self, q: str) -> list | None:
+        return self._search.get(q.strip().upper())
+
+    def want_search(self, q: str) -> None:
+        key = q.strip().upper()
+        if self.demo or len(key) < 1 or key in self._search or key in self._search_inflight:
+            return
+        self._search_inflight.add(key)
+        self._search_worker(key)
+
+    @work(thread=True, group="search")
+    def _search_worker(self, key: str) -> None:
+        try:
+            hits = L.search_symbols(key)
+        except Exception:
+            hits = None
+        self.call_from_thread(self._search_done, key, hits)
+
+    def _search_done(self, key: str, hits) -> None:
+        self._search_inflight.discard(key)
+        if hits is None:
+            hits = []  # network failure: show "no matches" rather than spin forever; retry on next keystroke
+        else:
+            self._search[key] = hits
+        for h in hits:
+            self._names.setdefault(h.symbol, h.name)
+        if isinstance(self.screen, PaletteScreen):
+            self.screen.search_done_key(key)
+        cmd = self.query_one("#cmd", Input)
+        if cmd.value.strip().upper() == key:
+            self.query_one(Completions).set_items(self._completions(cmd.value))
 
     # -------- live data (all network work runs in worker threads)
 

@@ -298,3 +298,59 @@ BINANCE_WS = ["wss://stream.binance.com:9443/ws/btcusdt@miniTicker",
 
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
+
+
+# ---------------------------------------------------------------- symbol search
+
+@dataclass
+class Hit:
+    symbol: str
+    name: str
+    exchange: str
+    kind: str
+
+
+_PRIMARY_EX = {"NMS", "NYQ", "NGM", "NCM", "ASE", "PCX", "BTS", "NAS", "NYS", "ASX", "CXI", "SNP", "DJI", "NIM", "CCC"}
+_EX_SHORT = {"Australian": "ASX", "NYSEArca": "ARCA", "BATS Trading": "BATS", "Nasdaq GIDS": "NASDAQ",
+             "OTC Markets": "OTC", "Dusseldorf Stock Exchange": "Düsseldorf", "CCC": "CRYPTO"}
+
+
+def search_symbols(query: str, n: int = 8) -> list[Hit]:
+    """Yahoo symbol search, primary listings (US/ASX equities, ETFs, indices) ranked first."""
+    import yfinance as yf
+
+    quotes = yf.Search(query, max_results=n, news_count=0).quotes or []
+    ranked = []
+    for i, x in enumerate(quotes):
+        sym = x.get("symbol")
+        if not sym:
+            continue
+        kind = (x.get("quoteType") or "").upper()
+        ex = x.get("exchange") or ""
+        k_rank = 0 if kind in ("EQUITY", "ETF", "INDEX") else 1 if kind in ("CRYPTOCURRENCY", "FUTURE", "CURRENCY") else 2
+        e_rank = 0 if ex in _PRIMARY_EX else 2 if ex in ("PNK", "OQB", "OQX") else 1
+        name = " ".join((x.get("longname") or x.get("shortname") or sym).split())
+        disp = x.get("exchDisp") or ex
+        ranked.append((k_rank + e_rank, i, Hit(sym.upper(), name, _EX_SHORT.get(disp, disp), kind.title())))
+    ranked.sort(key=lambda r: (r[0], r[1]))
+    return [h for _, _, h in ranked]
+
+
+def save_watchlist(symbols: list[str], portfolio: list[tuple[str, float, float]]) -> str:
+    """Write the watchlist into config.toml, keeping everything else in the file. Returns the path."""
+    CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    line = "watchlist = [" + ", ".join(f'"{s}"' for s in symbols) + "]"
+    if CONFIG_PATH.exists():
+        text = CONFIG_PATH.read_text()
+        if re.search(r"(?m)^watchlist\s*=", text):
+            text = re.sub(r"(?ms)^watchlist\s*=\s*\[.*?\]", line, text, count=1)
+        else:
+            text = line + "\n" + text
+    else:
+        text = "# desk config. Tickers are Yahoo Finance symbols (ASX: .AX, HK: .HK, ...).\n" + line + "\n"
+        for t, q, a in portfolio:
+            text += f'\n[[portfolio]]\nticker = "{t}"\nqty = {q:g}\navg = {a:g}\n'
+    tmp = CONFIG_PATH.with_suffix(".tmp")
+    tmp.write_text(text)
+    tmp.replace(CONFIG_PATH)
+    return str(CONFIG_PATH)

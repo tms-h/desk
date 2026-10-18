@@ -1,0 +1,50 @@
+
+  SPX     -1.09%  │ NDX     -2.50%  │ DJI     -0.34%  │ NKY     +1.39%  │ HSI     +0.52%  │ AS51    +1.00%  │ DXY     -0.16%  │ AUDUSD  +0.44%  │ WTI     +3.51%  │ XAU     +0.26%  │ BTC     -0.50%
+  7,659.44        │ 29,187.55       │ 52,002.41       │ 65,324.29       │ 24,186.83       │ 8,806.70        │ 101.840         │ 0.6949          │ 101.41          │ 4,181.10        │ 81,081
+ ╭─ WATCHLIST ────────────────────────────────────╮╭─ PLTR GP ────────────────────────────────────────────────────────────────────────────────╮╭─ NEWS · PLTR ────────────────────────────────────────╮
+ │  TICKER     LAST     CHG    VOL   1M           ││ PLTR US Equity   Palantir Technologies Inc.  ·  Technology      1D   5D   1M   6M   1Y   ││   1d  YF                                      • NEU  │
+ │  NVDA     214.13  -1.43%   121M   ▁▂▃▃▃▄▅▆▆▄▂▁ ││ 186.03  -14.47  -7.22%  1D                                O 202.66   H 203.50   L 184.54 ││    Can Palantir’s (PLTR) Growth Justify Its          │
+ │  AAPL     343.46  +0.43%  59.9M   ▃▄▄▄▃▁▁▂▃▅▆▆ ││                                                                                          ││    Valuation?                                        │
+ │  MSFT     529.05  -1.93%  24.8M   ▁▁▁▂▂▂▃▅▅▆▆▆ ││ ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   · ┤   205.00 ││                                                      │
+ │  AMZN     250.00  -1.87%  40.3M   ▃▅▄▂▁▁▂▅▆▆▆▃ ││                                                                               │          ││   1d  TRAD                                    ▲ POS  │
+ │  GOOGL    340.59  -2.47%  28.5M   ▄▆▄▁▁▁▁▄▅▆▆▂ ││                                                                               │          ││    Palantir Grew Revenue 85% and Raised Full-Year    │
+ │  META     709.33  -3.72%  20.6M   ▁▃▅▆▆▅▅▅▄▅▆▄ ││                                                                               │          ││    Guidance by 10 Points — So Why Is PLTR Down 26% … │
+ │  TSLA     354.72  -2.13%  61.9M   ▃▄▆▆▃▁▃▆▆▆▅▂ ││                                                                               │          ││                                                      │
+ │  AVGO     328.75  -4.52%  29.7M   ▂▄▅▄▃▃▃▆▆▄▃▁ ││ ▃▃╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ┤     prev ││   1d  YF                                      • NEU  │
+ │  JPM      339.72  +1.25%  8.41M   ▆▆▅▃▃▁▁▁▁▁▂▂ ││     ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   · ┤   200.00 ││    Jim Cramer Set A $250 Palantir (PLTR) Share Price │
+ │  TSM      412.61  -2.28%  16.6M   ▁▂▃▃▄▄▅▆▅▄▂▁ ││                                                                               │          ││    Target – Then The Shares Closed 11% Lower …       │
+ │  BHP       60.03  +3.50%  11.6M   ▁▁▄▄▂▁▃▆▆▅▄▁ ││                                                                               │          ││                                                      │
+ │  CBA      154.38  -1.13%  2.61M   ▆▆▄▂▁▁▂▃▁▁▃▅ ││  ▃▃                                                                           │          ││   1d  YF                                      ▼ NEG  │
+ ╰────────────────────────────────────────────────╯│   ▅▅      ▂    ▂                                                              │          ││    Palantir Stock Fell 7% in a Day and Slipped Into  │
+ ╭─ PORTFOLIO ────────────────────────────────────╮│          ▅      ▂                                                             │          ││    a Correction. Here’s Where It Could Go by 2030    │
+ │  TICKER    QTY       LAST        P&L         % ││    ▆▆▇  ▂▂▅▅·       ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   · ┤   195.00 ││                                                      │
+ │  NVDA      120     214.13     +8,644   +50.69% ││        ▅▅    ▇▇                                                               │          ││   1d  STOC                                    ▲ POS  │
+ │  MSFT       40     529.05     +4,300   +25.50% ││      ▄▄▄   ▅▅▅   ▇▇                                                           │          ││    Oracle Stock Tops S&P 500 Winners Today: PLTR,    │
+ │  TSLA       25     354.72     -3,137   -26.13% ││                                                                               │          ││    CRM, PANW Also Rally As Analyst Sees ‘Anthropic … │
+ │  AVGO       60     328.75     +2,421   +13.99% ││                                                                               │          ││                                                      │
+ │  JPM        80     339.72     +7,038   +34.94% ││                   ▂▂                                                          │          ││   1d  YF                                      • NEU  │
+ │  ────────────────────────────────────────────  ││                                                                               │          ││    Cathie Wood-Led Ark Invest's Biggest Q3 Winners   │
+ │  TOTAL                   103K  +19,265 +23.11% ││                    ▆▆   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   · ┤   190.00 ││    And Losers — PLTR, NVDA, TXG Led While TSLA, …    │
+ ╰────────────────────────────────────────────────╯│                     ▅▅ ▂  ▆▃                                                  │          ││                                                      │
+ ╭─ ECO · sample data ────────────────────────────╮│                      ▇▇▅▅  ▇▇    ▁                                            │          ││   2d  YF                                      • NEU  │
+ │  TIME  CTY    EVENT                 ACT   FCST ││                         ▆▆▆ ▇▇▃▃▅▅▇▄▅▃▁▂                                      │          ││    Why You Should Think About Palantir Differently   │
+ │  08:30  AU  ● Westpac Consumer…    92.1   90.0 ││                                       ▆▄▄▄       ▁▅    ▆▅▅▄▁▅▁         ▂      │          ││    Now                                               │
+ │  11:30  AU  ● RBA Meeting…            —      — ││                                          ▇▇▅▄▂ ▄▅▅ ▅▇▇▃▃   ▆ ▆▆▆▂▃  ▅ ▆▆▇▂ ▃▅▇◀   186.03 ││                                                      │
+ │  13:00  CN  ● GDP YoY Q3           4.9%   4.8% ││                                              ▇▅                 ▇▆▆▃▃▅   ▇▇▇  ┤   185.00 ││   2d  STOC                                    • NEU  │
+ │  13:00  CN  ● Industrial Prod…     5.6%   5.0% ││                                                                               │          ││    Palantir Stock Price Forecast. Should You Buy     │
+ │  13:00  CN  ● Retail Sales YoY     2.9%   3.1% ││                                                                               │          ││    PLTR?                                             │
+ │  ─── now ────────────────────────────────────  ││                                                                               │          │╰──────────────────────────────────────────────────────╯
+ │  17:00  DE  ● PPI MoM                 —  -0.1% ││ █                                                                    ▁        │ vol      │╭─ TOP STORIES ────────────────────────────────────────╮
+ │  19:00  EZ  ● Current Account         —   €31B ││ █▄▆                ▇▄         ▂                                      █       ▆│          ││   1 The 10-Year Treasury Is Above 5% for…    YF 16h  │
+ │  23:30  US  ● Housing Starts          —  1.31M ││ ████▆▇█▅▄▄▄▄▆▄▃▅▄▃▆███▆▆▆█▃▃▃▄█▃▃▃▂▂▃▂▂▃▃▅▄▃▆▃▃▄▃▄▃▃▂▂▄▄▂▂▂▃▂▂▂▂▂▂▃▆▃█▃▃▄▃▄▅▇█│          ││   2 Dow Jones Futures Loom After S&P 500…    YF 16h  │
+ │  23:30  US  ● Building Permits        —  1.33M ││ 09:30            11:00       12:00       13:00       14:00       15:00        └───────── ││   3 Meta's $18 billion teen-safety deal is…  YF 17h  │
+ │  ─── tomorrow ───────────────────────────────  │╰──────────────────────────────────────────────────────────────────────────────────────────╯│   4 These surprising stocks could be some…   MW 17h  │
+ │  01:00  US  ● Fed's Waller…           —      — │╭─ KEY STATS ──────────────────────────────────────────────────────────────────────────────╮│   5 HSBC Expects Q3 Earnings and AI Demand…  YF 17h  │
+ │  04:00  US  ● Fed Beige Book          —      — ││  Open 202.66     Prev 200.50     Vol 33.3M     Avg 32.7M    Mkt cap 447B    P/E 160.4    ││   6 Why Dell Technologies Stock Took a…      YF 17h  │
+ │  08:50  JP  ● Trade Balance           — -¥210B ││  Day 184.54 ━●━━━━━━━━━━━━━━━━━━━━━ 203.50    52w 106.37 ━━━━━━━━━━━━━━━━●━━━━━━ 212.94  ││   7 Jeffrey Gundlach sees a hidden danger…   YF 18h  │
+ ╰────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────╯
+ ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+ │  PLTR  ❯ type a command:  NVDA GP 6M  ·  SPX N  ·  TOP  ·  ? help                                                                                                                                  │
+ ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  WATCH   ↑↓ j k ticker  ↑ at top indices  1-5 range  tab panel  a-z command  / cmd w/ j k  ? help  ^P search
+  ● NYSE CLOSED  opens Mon 09:30 ET                                NY 11:43:30   LDN 16:43   HK 23:43   PER 23:43   SYD 02:43                                yfinance ~15m delayed · 0m ago BTC ● LIVE

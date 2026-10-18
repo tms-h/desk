@@ -1,0 +1,50 @@
+
+  SPX     -1.09%  │ NDX     -2.50%  │ DJI     -0.34%  │ NKY     +1.39%  │ HSI     +0.52%  │ AS51    +1.00%  │ DXY     -0.16%  │ AUDUSD  +0.44%  │ WTI     +3.51%  │ XAU     +0.26%  │ BTC     -0.53%
+  7,659.44        │ 29,187.55       │ 52,002.41       │ 65,324.29       │ 24,186.83       │ 8,806.70        │ 101.840         │ 0.6949          │ 101.41          │ 4,181.10        │ 81,061
+ ╭─ WATCHLIST ────────────────────────────────────╮╭─ NVDA╭──────────────────────────────────────────────────────────────────────────────────╮╮╭─ NEWS · NVDA ────────────────────────────────────────╮
+ │  TICKER     LAST     CHG    VOL   1M           ││ NVDA │ ❯ figma                                                                          │││  17h  YF                                      ▲ POS  │
+ │ ▍NVDA     214.13  -1.43%   121M   ▁▂▃▃▃▄▅▆▆▄▂▁ ││ 214.1│ ──────────────────────────────────────────────────────────────────────────────── │││    Why Did NVIDIA (NVDA) Rise Only 19% While Its     │
+ │  AAPL     343.46  +0.43%  59.9M   ▃▄▄▄▃▁▁▂▃▅▆▆ ││      │   searching all symbols…                                                         │││    Suppliers Did Far Better?                         │
+ │  MSFT     529.05  -1.93%  24.8M   ▁▁▁▂▂▂▃▅▅▆▆▆ ││      │  ↑↓ choose   ⏎ run   esc close                                                   │││                                                      │
+ │  AMZN     250.00  -1.87%  40.3M   ▃▅▄▂▁▁▂▅▆▆▆▃ ││      ╰──────────────────────────────────────────────────────────────────────────────────╯││  18h  YF                                      • NEU  │
+ │  GOOGL    340.59  -2.47%  28.5M   ▄▆▄▁▁▁▁▄▅▆▆▂ ││               ▂                                                               │          ││    Own VGT? Here's How Much of It Is Really Nvidia,  │
+ │  META     709.33  -3.72%  20.6M   ▁▃▅▆▆▅▅▅▄▅▆▄ ││              ▂▂▆▁                                                             │          ││    Apple, Microsoft, and Broadcom.                   │
+ │  TSLA     354.72  -2.13%  61.9M   ▃▄▆▆▃▁▃▆▆▆▅▂ ││ ·   ·   ·   ·       ·   · ▄ ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   · ┤   218.00 ││                                                      │
+ │  AVGO     328.75  -4.52%  29.7M   ▂▄▅▄▃▃▃▆▆▄▃▁ ││                                                                               │          ││  18h  OXFA                                    • NEU  │
+ │  JPM      339.72  +1.25%  8.41M   ▆▆▅▃▃▁▁▁▁▁▂▂ ││             ▃▃  ▆▆       ▂▂▂▂▄   ▄▄                                           │          ││    What Nvidia’s $235 billion stock buybacks program │
+ │  TSM      412.61  -2.28%  16.6M   ▁▂▃▃▄▄▅▆▅▄▂▁ ││                             ▇     ▇▇▃                                         │          ││    says about inequality in the AI economy           │
+ │  BHP       60.03  +3.50%  11.6M   ▁▁▄▄▂▁▃▆▆▅▄▁ ││ ╌ ╌ ╌ ╌ ╌ ╌▂▂    ▆▆ ╌ ╌ ▁▁   ▂▂▂▆▆    ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ┤     prev ││                                                      │
+ │  CBA      154.38  -1.13%  2.61M   ▆▆▄▂▁▁▂▃▁▁▃▅ ││ ·   ·   · ▂▂        ·         ▇▇        ·   ·   ·   ·   ·   ·   ·   ·   ·   · ┤   217.00 ││  19h  RTRS                                    • NEU  │
+ ╰────────────────────────────────────────────────╯│        ▂          ▇▇                 ▃▃                                       │          ││    Samsung to use TSMC technology for Nvidia's       │
+ ╭─ PORTFOLIO ────────────────────────────────────╮│          ▆▆        ▂▂▇ ▆▆             ▅▅                                      │          ││    next-generation memory chips, Seoul newspaper …   │
+ │  TICKER    QTY       LAST        P&L         % ││ ▃  ▃  ▄             ▇▇▇▇               ▅▅                                     │          ││                                                      │
+ │  NVDA      120     214.13     +8,644   +50.69% ││        ▅▅▅                              ▅▅                                    │          ││   1d  SWS                                     • NEU  │
+ │  MSFT       40     529.05     +4,300   +25.50% ││ ▆▆  ·▂▂                                  ▆▆ ·   · ▇ ·   ·   ·   ·   ·   ·   · ┤   216.00 ││    Nvidia (NVDA) Stock Trades Below Fair Value On    │
+ │  TSLA       25     354.72     -3,137   -26.13% ││     ▆▆                                    ▆▆▄  ▂▁▃▃▄                          │          ││    Cash Flow                                         │
+ │  AVGO       60     328.75     +2,421   +13.99% ││                                                 ▆                             │          ││                                                      │
+ │  JPM        80     339.72     +7,038   +34.94% ││  ▆▆▆                                        ▆▆     ▇▇▆                 ▁      │          ││   1d  FOOL                                    • NEU  │
+ │  ────────────────────────────────────────────  ││                                              ▅▅▅       ▃▅   ·   ·   ·   ·   · ┤   215.00 ││    $3,000 Split Across Nvidia, Broadcom, and TSMC    │
+ │  TOTAL                   103K  +19,265 +23.11% ││                                                      ▆▆▆▁▁            ▆       │          ││    Could Be Worth This Much by 2030                  │
+ ╰────────────────────────────────────────────────╯│                                                          ▂▂  ▆▅      ▁▁       │          ││                                                      │
+ ╭─ ECO · sample data ────────────────────────────╮│                                                             ▇▇       ▆ ▆▆▄ ▇▄ │          ││   1d  YF                                      ▼ NEG  │
+ │  TIME  CTY    EVENT                 ACT   FCST ││                                                            ▅  ▆▆         ▂▂▂  │          ││    Nvidia vs. AMD: Which AI Business Has More Room   │
+ │  08:30  AU  ● Westpac Consumer…    92.1   90.0 ││                                                                 ·         ▇ ▇▇◀   214.14 ││    for Margins to Fall?                              │
+ │  11:30  AU  ● RBA Meeting…            —      — ││                                                                ▇▇▃▂▄▄         │          ││                                                      │
+ │  13:00  CN  ● GDP YoY Q3           4.9%   4.8% ││                                                                   ▇           │          ││   1d  YF                                      • NEU  │
+ │  13:00  CN  ● Industrial Prod…     5.6%   5.0% ││                                                                               │          ││    Nvidia vs. AMD: Which Business Is More Exposed to │
+ │  13:00  CN  ● Retail Sales YoY     2.9%   3.1% ││                                                                               │          ││    a Data-Center Slowdown?                           │
+ │  ─── now ────────────────────────────────────  ││                                                                               │          │╰──────────────────────────────────────────────────────╯
+ │  17:00  DE  ● PPI MoM                 —  -0.1% ││ █                                                                             │ vol      │╭─ TOP STORIES ────────────────────────────────────────╮
+ │  19:00  EZ  ● Current Account         —   €31B ││ █                                                                             │          ││   1 The 10-Year Treasury Is Above 5% for…    YF 16h  │
+ │  23:30  US  ● Housing Starts          —  1.31M ││ █▄▃▂▃▄▂▂▂▂▃▂▂▂▁▁▁▁▁▄▄▂▁▁▂▁▁▁▁▁▂▁▁▂▁▁▁▁▁▁▁▂▁▂▁▁▁▁▁▁▁▁▁▁▂▁▁▁▂▂▂▂▆▂▂▂▁▁▂▂▂▂▃▁▂▄▅█│          ││   2 Dow Jones Futures Loom After S&P 500…    YF 16h  │
+ │  23:30  US  ● Building Permits        —  1.33M ││ 09:30            11:00       12:00       13:00       14:00       15:00        └───────── ││   3 Meta's $18 billion teen-safety deal is…  YF 17h  │
+ │  ─── tomorrow ───────────────────────────────  │╰──────────────────────────────────────────────────────────────────────────────────────────╯│   4 These surprising stocks could be some…   MW 17h  │
+ │  01:00  US  ● Fed's Waller…           —      — │╭─ KEY STATS ──────────────────────────────────────────────────────────────────────────────╮│   5 HSBC Expects Q3 Earnings and AI Demand…  YF 17h  │
+ │  04:00  US  ● Fed Beige Book          —      — ││  Open 216.28     Prev 217.23     Vol 121M     Avg 119M     Mkt cap 5.17T     P/E 27.1    ││   6 Why Dell Technologies Stock Took a…      YF 17h  │
+ │  08:50  JP  ● Trade Balance           — -¥210B ││  Day 213.52 ━━●━━━━━━━━━━━━━━━━━━━━ 218.49    52w 164.27 ━━━━━━━━━━━━━●━━━━━━━━━ 243.37  ││   7 Jeffrey Gundlach sees a hidden danger…   YF 18h  │
+ ╰────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────╯
+ ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+ │  NVDA  ❯ type a command:  NVDA GP 6M  ·  SPX N  ·  TOP  ·  ? help                                                                                                                                  │
+ ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  CMD   ⏎ run  tab complete  ↑↓ pick  esc cancel  GP N DES TOP WEI functions
+  ● NYSE CLOSED  opens Mon 09:30 ET                                NY 11:43:05   LDN 16:43   HK 23:43   PER 23:43   SYD 02:43                                yfinance ~15m delayed · 0m ago BTC ● LIVE

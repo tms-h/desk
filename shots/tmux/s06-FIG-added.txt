@@ -1,0 +1,50 @@
+
+  SPX     -1.09%  │ NDX     -2.50%  │ DJI     -0.34%  │ NKY     +1.39%  │ HSI     +0.52%  │ AS51    +1.00%  │ DXY     -0.16%  │ AUDUSD  +0.44%  │ WTI     +3.51%  │ XAU     +0.26%  │ BTC     -0.50%
+  7,659.44        │ 29,187.55       │ 52,002.41       │ 65,324.29       │ 24,186.83       │ 8,806.70        │ 101.840         │ 0.6949          │ 101.41          │ 4,181.10        │ 81,081
+ ╭─ WATCHLIST ────────────────────────────────────╮╭─ FIG GP ─────────────────────────────────────────────────────────────────────────────────╮╭─ NEWS · FIG ─────────────────────────────────────────╮
+ │  TICKER     LAST     CHG    VOL   1M           ││ FIG US Equity   Figma, Inc.  ·  Technology                      1D   5D   1M   6M   1Y   ││   1d  STOC                                    ▲ POS  │
+ │  NVDA     214.13  -1.43%   121M   ▁▂▃▃▃▄▅▆▆▄▂▁ ││ 21.49  -1.50  -6.52%  1D                                     O 23.39   H 23.50   L 21.34 ││    FIG Stock Hits Record Low After RBC Capital       │
+ │  AAPL     343.46  +0.43%  59.9M   ▃▄▄▄▃▁▁▂▃▅▆▆ ││                                                                                          ││    Questions Monetization Of AI Features — But …     │
+ │  MSFT     529.05  -1.93%  24.8M   ▁▁▁▂▂▂▃▅▅▆▆▆ ││                                                                               │          ││                                                      │
+ │  AMZN     250.00  -1.87%  40.3M   ▃▅▄▂▁▁▂▅▆▆▆▃ ││ ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   · ┤    23.50 ││   2d  STOC                                    ▼ NEG  │
+ │  GOOGL    340.59  -2.47%  28.5M   ▄▆▄▁▁▁▁▄▅▆▆▂ ││                                                                               │          ││    CRM, NOW, INTU, ADBE: Software Stocks Slide After │
+ │  META     709.33  -3.72%  20.6M   ▁▃▅▆▆▅▅▅▄▅▆▄ ││ ▇                                                                             │          ││    Figma Flags Surging AI Costs                      │
+ │  TSLA     354.72  -2.13%  61.9M   ▃▄▆▆▃▁▃▆▆▆▅▂ ││   ▇                                                                           │          ││                                                      │
+ │  AVGO     328.75  -4.52%  29.7M   ▂▄▅▄▃▃▃▆▆▄▃▁ ││ ▇▇   ▅                                                                        │          ││   3d  YF                                      • NEU  │
+ │  JPM      339.72  +1.25%  8.41M   ▆▆▅▃▃▁▁▁▁▁▂▂ ││   ▃▃                                                                          │          ││    Has Figma (FIG) Fallen Far Enough To Look         │
+ │  TSM      412.61  -2.28%  16.6M   ▁▂▃▃▄▄▅▆▅▄▂▁ ││     ▅ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ┤    23.00 ││    Reasonable?                                       │
+ │  BHP       60.03  +3.50%  11.6M   ▁▁▄▄▂▁▃▆▆▅▄▁ ││      ▁▁                                                                       │          ││                                                      │
+ │  CBA      154.38  -1.13%  2.61M   ▆▆▄▂▁▁▂▃▁▁▃▅ ││                                                                               │          ││   3d  SWS                                     • NEU  │
+ │  FIG       21.49  -6.52%  9.24M   ▆▅▄▂▁▁▂▃▄▄▃▂ ││                                                                               │          ││    Figma (FIG) Stock May Be Near Fair Value On Cash  │
+ ╰────────────────────────────────────────────────╯│                                                                               │          ││    Flow                                              │
+ ╭─ PORTFOLIO ────────────────────────────────────╮│        ▁▁ ▃                                                                   │          ││                                                      │
+ │  TICKER    QTY       LAST        P&L         % ││         ▆▇  ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   · ┤    22.50 ││   3d  ST                                      • NEU  │
+ │  NVDA      120     214.13     +8,644   +50.69% ││           ▆▆                                                                  │          ││    20,266 shares worth about $435K are in director   │
+ │  MSFT       40     529.05     +4,300   +25.50% ││                                                                               │          ││    Lynn Vojvodich’s proposed Figma (FIG) sale.       │
+ │  TSLA       25     354.72     -3,137   -26.13% ││                ▃                                                              │          ││                                                      │
+ │  AVGO       60     328.75     +2,421   +13.99% ││            ▄▄   ▇                                                             │          ││   3d  FOOL                                    • NEU  │
+ │  JPM        80     339.72     +7,038   +34.94% ││              ▅▅▅▅▅▃ ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   · ┤    22.00 ││    Better High-Growth Software Stock for 2026: Figma │
+ │  ────────────────────────────────────────────  ││                   ▃▃                                                          │          ││    vs. ServiceNow                                    │
+ │  TOTAL                   103K  +19,265 +23.11% ││                      ▁ ▁                                                      │          ││                                                      │
+ ╰────────────────────────────────────────────────╯│                    ▅▅▃▃▃▃▂▁▁▁  ▁▁▅▅▂▁ ▁▃                                      │          ││   3d  FOOL                                    • NEU  │
+ ╭─ ECO · sample data ────────────────────────────╮│                          ▇▆▆  ▂▂▆  ▇▃▃▃▃▃▄                                    │          ││    Figma vs. Palantir Technologies: Which Technology │
+ │  TIME  CTY    EVENT                 ACT   FCST ││                             ▄▄▄           ▃▃                   ▁              │          ││    Stock Is a Better Buy in 2026?                    │
+ │  08:30  AU  ● Westpac Consumer…    92.1   90.0 ││                                            ▄▄  ▂▃▂▅ ·   ▄▃▂▁▇▂▅▅▅▃▃▃▂  ▆▆▃ ▁▃▅◀    21.50 ││                                                      │
+ │  11:30  AU  ● RBA Meeting…            —      — ││                                             ▄▄▆▆ ▇▃▃▂▃ ▄▄ ▇▆ ▇      ▃▃▃  ▅▅▅  │          ││   3d  TIPR                                    ▲ POS  │
+ │  13:00  CN  ● GDP YoY Q3           4.9%   4.8% ││                                                     ▇ ▅                       │          ││    Figma Stock Surges As CFO Bets Big On AI          │
+ │  13:00  CN  ● Industrial Prod…     5.6%   5.0% ││                                                                               │          ││                                                      │
+ │  13:00  CN  ● Retail Sales YoY     2.9%   3.1% ││                                                                               │          │╰──────────────────────────────────────────────────────╯
+ │  ─── now ────────────────────────────────────  ││                                                                              █│ vol      │╭─ TOP STORIES ────────────────────────────────────────╮
+ │  17:00  DE  ● PPI MoM                 —  -0.1% ││ ▁                                                                            █│          ││   1 The 10-Year Treasury Is Above 5% for…    YF 16h  │
+ │  19:00  EZ  ● Current Account         —   €31B ││ █▂▃▂▂▂▃▂▇▁▁▃▂▆▅▁▄▂▃▄▁▃▂▂▁▁▁▁▂▂▂▁▃▂▁▁▂▂▁▃▁▁▂▂▃▂▁▃▁▁▁▁▁▁▁▁▂▁▁▁▁▁▂▃▄▁▂▂▂▁▂▂▂▃▅▃▅█│          ││   2 Dow Jones Futures Loom After S&P 500…    YF 16h  │
+ │  23:30  US  ● Housing Starts          —  1.31M ││ 09:30            11:00       12:00       13:00       14:00       15:00        └───────── ││   3 Meta's $18 billion teen-safety deal is…  YF 17h  │
+ │  23:30  US  ● Building Permits        —  1.33M │╰──────────────────────────────────────────────────────────────────────────────────────────╯│   4 These surprising stocks could be some…   MW 17h  │
+ │  ─── tomorrow ───────────────────────────────  │╭─ KEY STATS ──────────────────────────────────────────────────────────────────────────────╮│   5 HSBC Expects Q3 Earnings and AI Demand…  YF 17h  │
+ │  01:00  US  ● Fed's Waller…           —      — ││  Open 23.39     Prev 22.99     Vol 9.24M     Avg 16.2M     Mkt cap 11.5B     P/E 0.0     ││   6 Why Dell Technologies Stock Took a…      YF 17h  │
+ │  04:00  US  ● Fed Beige Book          —      — ││  Day 21.34 ━●━━━━━━━━━━━━━━━━━━━━━━━ 23.50    52w 16.60 ━━●━━━━━━━━━━━━━━━━━━━━━━ 58.58  ││   7 Jeffrey Gundlach sees a hidden danger…   YF 18h  │
+ ╰────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────╯
+ ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+ │  FIG  ❯ type a command:  NVDA GP 6M  ·  SPX N  ·  TOP  ·  ? help                                                                                                                                   │
+ ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  CMD   ⏎ run  tab complete  ↑↓ pick  esc cancel  GP N DES TOP WEI functions
+  ● NYSE CLOSED  opens Mon 09:30 ET   added FIG to the watchlist · saved to ~/.config/desk/config.toml          NY 11:43:32   HK 23:43   PER 23:43           yfinance ~15m delayed · 0m ago BTC ● LIVE
