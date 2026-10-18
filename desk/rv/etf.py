@@ -257,7 +257,7 @@ class EtfScreen(C.LensScreen):
         if self.app.demo:
             from .common import CACHE
             import time
-            CACHE[self.key] = (time.monotonic(), _demo_snapshot(syms), "")
+            CACHE[self.key] = (time.monotonic(), _demo_snapshot([s for s in syms if s not in self._extra]), "")  # no fake NAV for a loaded stock
         else:
             self.want(self.key, lambda: self._merged(F.etf_snapshot(syms)), 600, self._loaded)
         self.want_holdings()
