@@ -32,4 +32,4 @@
  │  NVDA  ❯ JJJ                                                                                                       │
  ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
   CMD   ⏎ run  tab complete  ↑↓ pick  esc cancel  GP N DES FA EE ANR OMON SKEW HIVG LP TOP functions
-  ● NYSE CLOSED  opens Mon 21:30 AWST   NY 12:51:01   HK 00:51   PER 00:51   yfinance ~15m delayed · 0m ago BTC ● LIVE
+  ● NYSE CLOSED  opens Mon 21:30 AWST   NY 12:55:02   HK 00:55   PER 00:55   yfinance ~15m delayed · 0m ago BTC ● LIVE

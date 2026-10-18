@@ -123,6 +123,8 @@ def render_chart(
     rather than one per cell (this is what keeps big terminals responsive)."""
     axis_w = 10
     vol_rows = 3 if height >= 16 else 2 if height >= 10 else 0
+    if not any(volumes or ()):  # expressions, FX, indices without volume: give the rows to price
+        vol_rows = 0
     pw = max(10, width - axis_w)
     ph = max(3, height - vol_rows - (2 if vol_rows else 1))
 

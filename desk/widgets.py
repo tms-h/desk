@@ -505,6 +505,8 @@ class ChartHeader(Widget):
         w = self.size.width
         if s.kind == "index":
             yk_long, yk_short = "Index", "Index"
+        elif s.kind == "expr":
+            yk_long, yk_short = "Expression", "Expr"
         else:
             cc = "AU" if s.exchange == "ASX" else "US"
             yk_long, yk_short = f"{cc} Equity", cc
@@ -538,8 +540,18 @@ class ChartHeader(Widget):
         l2 = Text()
         l2.append(fmt_px(s), Style(color=P.TEXT, bold=True))
         chs = fmt_px(s, abs(ch))
-        l2.append(f"  {'+' if ch >= 0 else '-'}{chs}  {chp:+.2f}%", move_style(ch, bold=True))
+        # A % move only means something for a ratio or a price; on a spread it flips sign at zero.
+        spread = s.kind == "expr" and s.expr_node[0] == "bin" and s.expr_node[1] in "+-"
+        l2.append(f"  {'+' if ch >= 0 else '-'}{chs}" + ("" if spread else f"  {chp:+.2f}%"),
+                  move_style(ch, bold=True))
         l2.append(f"  {self.tf}", Style(color=P.DIM))
+        z, mu, sd = getattr(s, "z", (None, None, None))
+        if s.kind == "expr" and z is not None:
+            zc = P.ACCENT if abs(z) >= 2 else P.TEXT
+            l2.append("   ")
+            l2.append(" z ", Style(color=P.DIM, bgcolor=P.RAISED))
+            l2.append(f"{z:+.2f}σ ", Style(color=zc, bgcolor=P.RAISED, bold=True))
+            l2.append(f"  1Y μ {fmt_px(s, mu)}  σ {fmt_px(s, sd)}", Style(color=P.DIM))
         for stats in (f"O {fmt_px(s, ser[0])}   H {fmt_px(s, max(ser))}   L {fmt_px(s, min(ser))}",
                       f"H {fmt_px(s, max(ser))}  L {fmt_px(s, min(ser))}"):
             if w - l2.cell_len - len(stats) - 2 >= 0:
@@ -598,7 +610,12 @@ class KeyStats(Widget):
     def _lines(self, w: int) -> list[Text]:
         s = self.sec
         lo52, hi52 = s.wk52
-        if s.kind == "index":
+        if s.kind == "expr":
+            z, mu, sd = getattr(s, "z", (None, None, None))
+            cells = [(sym, f"{leg.fmt.format(leg.last)}") for sym, leg in s.legs]
+            if z is not None:
+                cells += [("z 1Y", f"{z:+.2f}σ"), ("μ", fmt_px(s, mu)), ("σ", fmt_px(s, sd))]
+        elif s.kind == "index":
             cells = [("Open", fmt_px(s, s.day_open)), ("Prev", fmt_px(s, s.prev_close)),
                      ("High", fmt_px(s, s.day_high)), ("Low", fmt_px(s, s.day_low)),
                      ("Chg", pct(s.chg_pct))]

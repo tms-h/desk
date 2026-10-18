@@ -26,7 +26,7 @@ Research screens, Bloomberg-style. Each opens from the command bar or ctrl+p (`N
       retargets the focused tile (`AMD`, `SKEW`, `AMD SKEW`), `LP SAVE name` / `LP name` / `LP DEL name` /
       `LP ADD NVDA HIVG` / `LP CLOSE`, layouts in config.toml `[layouts]`. Default: NVDA OMON, NVDA SKEW, SPY ETF,
       WIRP (ETF and WIRP fill in when phase 3/4 merge). Logic in `desk/layout.py`, vectors `tests/vectors_lp.json`
-- [ ] Expression charts: `GP NVDA/AMD`, `GP SPY-IVV`, `GP 2*XLK-QQQ`, z-score chip
+- [x] Expression charts: `GP NVDA/AMD`, `GP SPY-IVV`, `GP 2*XLK-QQQ`, z-score chip (desk/expr.py, tests/vectors_expr.json). Spreads show no % move. A one-letter ticker after a hyphen joins it (BRK-B), so write `T - V` with spaces.
 - [ ] Alerts: `ALRT NVDA > 220`, `ALRT NVDA/AMD < 0.4`, `ALRT NVDA IV30 > 45`, notify-send once per crossing
 
 ## Phase 3: market screens

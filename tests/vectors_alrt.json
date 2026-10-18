@@ -1,0 +1,405 @@
+{
+ "parse_alert": [
+  {
+   "text": "NVDA > 220",
+   "out": {
+    "expr": "NVDA",
+    "field": "PX",
+    "op": ">",
+    "level": 220.0
+   }
+  },
+  {
+   "text": "NVDA/AMD < 0.4",
+   "out": {
+    "expr": "NVDA/AMD",
+    "field": "PX",
+    "op": "<",
+    "level": 0.4
+   }
+  },
+  {
+   "text": "NVDA IV30 > 45",
+   "out": {
+    "expr": "NVDA",
+    "field": "IV30",
+    "op": ">",
+    "level": 0.45
+   }
+  },
+  {
+   "text": "nvda iv30 >= 45.5",
+   "out": {
+    "expr": "NVDA",
+    "field": "IV30",
+    "op": ">=",
+    "level": 0.455
+   }
+  },
+  {
+   "text": "2*XLK-QQQ <= -300",
+   "out": {
+    "expr": "2*XLK-QQQ",
+    "field": "PX",
+    "op": "<=",
+    "level": -300.0
+   }
+  },
+  {
+   "text": "BRK-B > 500",
+   "out": {
+    "expr": "BRK-B",
+    "field": "PX",
+    "op": ">",
+    "level": 500.0
+   }
+  },
+  {
+   "text": "SPY >= 650",
+   "out": {
+    "expr": "SPY",
+    "field": "PX",
+    "op": ">=",
+    "level": 650.0
+   }
+  },
+  {
+   "text": "NVDA/AMD IV30 > 40",
+   "out": {
+    "error": "IV30 alerts take one ticker"
+   }
+  },
+  {
+   "text": "NVDA",
+   "out": {
+    "error": "use: ALRT <ticker or expression> [IV30] <|> <level>"
+   }
+  },
+  {
+   "text": "NVDA > x",
+   "out": {
+    "error": "use: ALRT <ticker or expression> [IV30] <|> <level>"
+   }
+  },
+  {
+   "text": "NVDA = 3",
+   "out": {
+    "error": "use: ALRT <ticker or expression> [IV30] <|> <level>"
+   }
+  }
+ ],
+ "alert_text": [
+  {
+   "alert": {
+    "expr": "NVDA",
+    "field": "PX",
+    "op": ">",
+    "level": 220.0
+   },
+   "out": "NVDA > 220"
+  },
+  {
+   "alert": {
+    "expr": "NVDA/AMD",
+    "field": "PX",
+    "op": "<",
+    "level": 0.4
+   },
+   "out": "NVDA/AMD < 0.4"
+  },
+  {
+   "alert": {
+    "expr": "NVDA",
+    "field": "IV30",
+    "op": ">",
+    "level": 0.45
+   },
+   "out": "NVDA IV30 > 45"
+  },
+  {
+   "alert": {
+    "expr": "NVDA",
+    "field": "IV30",
+    "op": ">=",
+    "level": 0.455
+   },
+   "out": "NVDA IV30 >= 45.5"
+  },
+  {
+   "alert": {
+    "expr": "2*XLK-QQQ",
+    "field": "PX",
+    "op": "<=",
+    "level": -300.0
+   },
+   "out": "2*XLK-QQQ <= -300"
+  },
+  {
+   "alert": {
+    "expr": "BRK-B",
+    "field": "PX",
+    "op": ">",
+    "level": 500.0
+   },
+   "out": "BRK-B > 500"
+  },
+  {
+   "alert": {
+    "expr": "SPY",
+    "field": "PX",
+    "op": ">=",
+    "level": 650.0
+   },
+   "out": "SPY >= 650"
+  }
+ ],
+ "holds": [
+  {
+   "value": 0.5,
+   "op": ">",
+   "level": 1.0,
+   "out": false
+  },
+  {
+   "value": 1.0,
+   "op": ">",
+   "level": 1.0,
+   "out": false
+  },
+  {
+   "value": 1.5,
+   "op": ">",
+   "level": 1.0,
+   "out": true
+  },
+  {
+   "value": 0.5,
+   "op": "<",
+   "level": 1.0,
+   "out": true
+  },
+  {
+   "value": 1.0,
+   "op": "<",
+   "level": 1.0,
+   "out": false
+  },
+  {
+   "value": 1.5,
+   "op": "<",
+   "level": 1.0,
+   "out": false
+  },
+  {
+   "value": 0.5,
+   "op": ">=",
+   "level": 1.0,
+   "out": false
+  },
+  {
+   "value": 1.0,
+   "op": ">=",
+   "level": 1.0,
+   "out": true
+  },
+  {
+   "value": 1.5,
+   "op": ">=",
+   "level": 1.0,
+   "out": true
+  },
+  {
+   "value": 0.5,
+   "op": "<=",
+   "level": 1.0,
+   "out": true
+  },
+  {
+   "value": 1.0,
+   "op": "<=",
+   "level": 1.0,
+   "out": true
+  },
+  {
+   "value": 1.5,
+   "op": "<=",
+   "level": 1.0,
+   "out": false
+  }
+ ],
+ "step": [
+  {
+   "op": ">",
+   "level": 10.0,
+   "start": null,
+   "steps": [
+    {
+     "value": 9.0,
+     "fire": false,
+     "armed": true
+    },
+    {
+     "value": 11.0,
+     "fire": true,
+     "armed": false
+    },
+    {
+     "value": 12.0,
+     "fire": false,
+     "armed": false
+    },
+    {
+     "value": null,
+     "fire": false,
+     "armed": false
+    },
+    {
+     "value": 9.5,
+     "fire": false,
+     "armed": true
+    },
+    {
+     "value": 10.5,
+     "fire": true,
+     "armed": false
+    },
+    {
+     "value": 10.5,
+     "fire": false,
+     "armed": false
+    },
+    {
+     "value": 8.0,
+     "fire": false,
+     "armed": true
+    }
+   ]
+  },
+  {
+   "op": ">",
+   "level": 10.0,
+   "start": true,
+   "steps": [
+    {
+     "value": 9.0,
+     "fire": false,
+     "armed": true
+    },
+    {
+     "value": 11.0,
+     "fire": true,
+     "armed": false
+    },
+    {
+     "value": 12.0,
+     "fire": false,
+     "armed": false
+    },
+    {
+     "value": null,
+     "fire": false,
+     "armed": false
+    },
+    {
+     "value": 9.5,
+     "fire": false,
+     "armed": true
+    },
+    {
+     "value": 10.5,
+     "fire": true,
+     "armed": false
+    },
+    {
+     "value": 10.5,
+     "fire": false,
+     "armed": false
+    },
+    {
+     "value": 8.0,
+     "fire": false,
+     "armed": true
+    }
+   ]
+  },
+  {
+   "op": ">",
+   "level": 10.0,
+   "start": false,
+   "steps": [
+    {
+     "value": 9.0,
+     "fire": false,
+     "armed": true
+    },
+    {
+     "value": 11.0,
+     "fire": true,
+     "armed": false
+    },
+    {
+     "value": 12.0,
+     "fire": false,
+     "armed": false
+    },
+    {
+     "value": null,
+     "fire": false,
+     "armed": false
+    },
+    {
+     "value": 9.5,
+     "fire": false,
+     "armed": true
+    },
+    {
+     "value": 10.5,
+     "fire": true,
+     "armed": false
+    },
+    {
+     "value": 10.5,
+     "fire": false,
+     "armed": false
+    },
+    {
+     "value": 8.0,
+     "fire": false,
+     "armed": true
+    }
+   ]
+  },
+  {
+   "op": "<",
+   "level": 10.0,
+   "start": null,
+   "steps": [
+    {
+     "value": 12.0,
+     "fire": false,
+     "armed": true
+    },
+    {
+     "value": 11.0,
+     "fire": false,
+     "armed": true
+    },
+    {
+     "value": 9.0,
+     "fire": true,
+     "armed": false
+    },
+    {
+     "value": 8.0,
+     "fire": false,
+     "armed": false
+    },
+    {
+     "value": 12.0,
+     "fire": false,
+     "armed": true
+    }
+   ]
+  }
+ ]
+}

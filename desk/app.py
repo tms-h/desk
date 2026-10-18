@@ -21,6 +21,7 @@ from textual.widgets import Input, Static
 from . import data as D
 from . import live as L
 from . import palette as P
+from . import expr as E
 from . import sources as S
 from .research import OmonScreen, ResearchScreen, SkewScreen
 
@@ -380,6 +381,7 @@ def help_body() -> Text:
     row("?", "this help")
     row("OMON SKEW", "full-screen research: esc back, tab swaps, [ ] expiry")
     row("HIVG", "implied vs realised vol (tab: SKEW)")
+    row("GP A/B", "expression chart: GP NVDA/AMD, GP SPY-IVV, GP 2*XLK-QQQ (z vs 1Y)")
     row("LP", "launchpad: 2-4 views tiled, ctrl+arrows move, LP SAVE name / LP name")
     row("DES FA", "fundamentals; FA: [ ] statement, p annual/quarterly")
     row("EE ANR", "estimates; analyst ratings and targets (tab swaps)")
@@ -456,6 +458,7 @@ class DeskApp(App):
         super().__init__()
         self.demo = demo
         self.extra: list[D.Security] = []  # portfolio names not on the watchlist
+        self.exprs: dict[str, D.Security] = {}  # GP NVDA/AMD and friends, by canonical text
         if demo:
             self.secs, self.idx = D.load()
         else:
@@ -712,7 +715,7 @@ class DeskApp(App):
                 w.tf = self.tf
             w.refresh()
         if self.demo:
-            self.query_one(NewsFeed).set_items(D.news_for(s))
+            self.query_one(NewsFeed).set_items(D.news_for(s.legs[0][1] if s.kind == "expr" else s))
         else:
             self._want_history(s, self.tf)
             self._want_info(s)
@@ -961,6 +964,27 @@ class DeskApp(App):
         if toks[0] == "LP":
             self.open_launchpad(raw)
             return True
+        legs = [t for t in toks if t != "GP" and t not in D.TIMEFRAMES]
+        if legs and any(c in "".join(legs) for c in "/*+()") and not E.is_expression(" ".join(legs)):
+            try:
+                E.parse(" ".join(legs))
+                status.flash("expression needs a ticker and an operator: GP NVDA/AMD")
+            except E.ExprError as e:
+                status.flash(f"expression: {e}  ·  e.g. GP NVDA/AMD  GP SPY-IVV  GP 2*XLK-QQQ")
+            return True
+        if legs and E.is_expression(" ".join(legs)):  # GP NVDA/AMD, SPY-IVV, 2*XLK-QQQ 1Y
+            try:
+                ex = self.ensure_expression(" ".join(legs))
+            except E.ExprError as e:
+                status.flash(f"expression: {e}")
+                return True
+            tf = next((t for t in toks if t in D.TIMEFRAMES), None)
+            if tf:
+                self.tf = tf
+            self.load_security(ex)
+            self.set_view("GP")
+            status.flash(f"{ex.ticker}  {ex.name}")
+            return True
         sec = self.resolve(toks[0])
         if sec is None and self.looks_like_symbol(toks[0], toks[1:]):
             sec = self.ensure_security(toks[0])
@@ -1104,6 +1128,46 @@ class DeskApp(App):
             return False
         return True
 
+    def ensure_expression(self, text: str) -> D.Security:
+        """An expression over tickers as a chartable security: legs quote and chart like any symbol,
+        the expression's last, change and history are computed from them."""
+        node = E.parse(text)
+        canon = E.to_text(node)
+        if canon in self.exprs:
+            return self.exprs[canon]
+        legs = []
+        for sym in E.symbols(node):
+            leg = self.resolve(sym) or (self.ensure_security(sym) if self.looks_like_symbol(sym, []) else None)
+            if leg is None:
+                raise E.ExprError(f"unknown symbol {sym}")
+            legs.append((sym, leg))
+        kind = {"/": "ratio", "-": "spread", "+": "sum", "*": "product"}.get(node[1] if node[0] == "bin" else "", "")
+        s = D.Security(canon, kind or "expression", "", 0.0, 0.0, 0, 0, 0, 0, "", 0.01, kind="expr", yahoo="",
+                       has_quote=False)
+        s.expr_node, s.legs, s.z = node, legs, (None, None, None)
+        s.sector = "legs " + " ".join(sym for sym, _ in legs)
+        self.exprs[canon] = s
+        self._expr_quote(s)
+        if self.demo:  # synthetic legs share their bar grid: combine bar by bar
+            for tf in D.TIMEFRAMES:
+                ser = {sym: leg.series.get(tf) or [] for sym, leg in legs}
+                n = min(len(v) for v in ser.values())
+                vals = [E.evaluate(node, {k: v[i] for k, v in ser.items()}) for i in range(n)]
+                s.series[tf] = [v for v in vals if v is not None]
+                s.volumes[tf] = [0.0] * len(s.series[tf])
+            s.z = E.zscore(s.series.get("1Y") or [])
+        return s
+
+    def _expr_quote(self, s: D.Security) -> None:
+        last = E.evaluate(s.expr_node, {sym: leg.last for sym, leg in s.legs})
+        prev = E.evaluate(s.expr_node, {sym: leg.prev_close for sym, leg in s.legs})
+        if last is None:
+            return
+        s.last = last
+        s.chg_pct = (last - prev) / abs(prev) * 100 if prev else 0.0  # sign follows the move
+        s.has_quote = all(leg.has_quote for _, leg in s.legs) or self.demo
+        s.fmt = "{:,.4f}" if abs(last) < 10 else "{:,.2f}"
+
     def ensure_security(self, symbol: str, name: str = "") -> D.Security:
         """Any Yahoo symbol becomes a loadable security (chart, news, DES), on or off the watchlist."""
         sym = symbol.upper()
@@ -1245,6 +1309,8 @@ class DeskApp(App):
                 s.chg_pct = (qt.last / qt.prev - 1) * 100 if qt.prev else 0.0
             s.volume, s.spark, s.lo52, s.hi52 = qt.volume, qt.spark, qt.lo52, qt.hi52
             s.has_quote = True
+        for ex in self.exprs.values():
+            self._expr_quote(ex)
         self._notes()
         self._refresh_all()
 
@@ -1262,8 +1328,36 @@ class DeskApp(App):
 
     @work(thread=True, group="history")
     def _fetch_history(self, s: D.Security, tf: str) -> None:
+        if s.kind == "expr":
+            self._expr_history(s, tf)
+            return
         try:
             res, err = S.SOURCE.history(s.yahoo, tf), ""
+        except Exception as e:
+            res, err = None, str(e)[:60]
+        self.call_from_thread(self._apply_history, s, tf, res, err)
+
+    def _expr_history(self, s: D.Security, tf: str) -> None:  # worker thread
+        """Each leg's bars, matched on timestamp, combined bar by bar; plus a year of daily values for
+        the z-score chip."""
+        def combined(t: str):
+            legs = {}
+            for sym, leg in s.legs:
+                prices, _, times = S.SOURCE.history(leg.yahoo, t)
+                legs[sym] = list(zip(times, prices))
+            keys, aligned = E.align(legs)
+            vals = E.evaluate_series(s.expr_node, aligned, len(keys))
+            pts = [(k, v) for k, v in zip(keys, vals) if v is not None]
+            return [v for _, v in pts], [k for k, _ in pts]
+
+        try:
+            prices, times = combined(tf)
+            err = "" if len(prices) >= 2 else "no common bars (legs trade at different times)"
+            daily = prices if tf == "1Y" else combined("1Y")[0]
+            s.z = E.zscore(daily)
+            if daily:
+                s.lo52, s.hi52 = min(daily), max(daily)
+            res = (prices, [0.0] * len(prices), times) if prices else None
         except Exception as e:
             res, err = None, str(e)[:60]
         self.call_from_thread(self._apply_history, s, tf, res, err)
@@ -1309,6 +1403,8 @@ class DeskApp(App):
                 self.query_one(wid).refresh()
 
     def _news_key(self, s: D.Security) -> str:
+        if s.kind == "expr":
+            return self._news_key(s.legs[0][1])
         return s.yahoo if s.kind == "equity" or s.ticker in ("BTC", "WTI", "XAU", "AUDUSD", "NKY", "HSI", "AS51") \
             else "__market__"
 

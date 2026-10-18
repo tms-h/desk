@@ -31,5 +31,5 @@
  ╭╰────────────────────────────────────────────────────────────────────╯──────────────────────────────────────────────╮
  │  NVDA  ❯ JJ                                                                                                        │
  ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-  CMD   ⏎ run  tab complete  ↑↓ pick  esc cancel  GP N DES FA EE ANR OMON SKEW HIVG LP TOP functions
-  ● NYSE CLOSED  opens Mon 21:30 AWST   NY 12:51:00   HK 00:51   PER 00:51   yfinance ~15m delayed · 0m ago BTC ● LIVE
+  WATCH   ↑↓ j k ticker  ↑ at top indices  1-5 range  [ ] view  tab panel  a-z command  / cmd w/ j k  ? help
+  ● NYSE CLOSED  opens Mon 21:30 AWST   NY 12:55:01   HK 00:55   PER 00:55   yfinance ~15m delayed · 0m ago BTC ● LIVE
