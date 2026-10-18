@@ -163,24 +163,27 @@ def render_chart(
         cell_bottom = (ph - 1 - r) * 8  # eighths below this cell
         row = _Row()
         for c in range(pw):
-            hgt = heights[c]
-            inside = hgt - cell_bottom  # how many eighths of this cell are filled
-            if inside <= 0:  # above the area
+            hgt = heights[c]  # top of the line, in eighths from the bottom
+            band_lo = hgt - 8  # the line is a band exactly one cell tall
+            if cell_bottom >= hgt:  # above the line
                 if r == ref_row:
                     row.add("╌" if c % 2 == 0 else " ", s_dim)
                 elif r in tick_rows and c % 4 == 0:
                     row.add("·", s_grid)
                 else:
                     row.add(" ", s_blank)
-            elif inside < 8:  # ridge cell: partial block in the line colour
-                row.add(_EIGHTHS[inside], s_ridge)
-            else:
-                depth = (inside - 8) // 8  # full cells below the ridge
-                if depth == 0:
-                    row.add("█", s_ridge if inside == 8 else s_ridge2)
-                else:
-                    lvl = min(FILL_LEVELS - 1, (depth - 1) * FILL_LEVELS // max(1, ph // 2))
+            elif cell_bottom + 8 > hgt:  # band top: lower part bright, blank above
+                row.add(_EIGHTHS[hgt - cell_bottom], s_ridge)
+            elif cell_bottom < band_lo:  # band bottom: fill below, bright above
+                if cell_bottom + 8 > band_lo:
+                    j = band_lo - cell_bottom
+                    row.add(_EIGHTHS[j], _st(fills[0], line_col))
+                else:  # fully under the line: fading fill
+                    depth = (band_lo - cell_bottom - 8) // 8
+                    lvl = min(FILL_LEVELS - 1, depth * FILL_LEVELS // max(1, ph // 2))
                     row.add(" ", _st(None, fills[lvl]))
+            else:  # cell exactly spans the band
+                row.add("█", s_ridge)
         line = row.flush()
         if r == last_row:
             line.append("◀", _st(line_col))
