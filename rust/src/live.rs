@@ -882,6 +882,18 @@ mod tests {
 }
 
 /// `desk-rs --probe SYM`: hit every endpoint once and print what came back.
+pub fn get_print(url: &str) -> anyhow::Result<()> {
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+    rt.block_on(async {
+        let y = Yahoo::new()?;
+        match y.get_crumbed(url).await {
+            Ok(v) => println!("{v}"),
+            Err(e) => eprintln!("ERR {e}"),
+        }
+        Ok(())
+    })
+}
+
 pub fn probe(sym: &str) -> anyhow::Result<()> {
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     rt.block_on(async {

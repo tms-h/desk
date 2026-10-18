@@ -1,5 +1,6 @@
 //! desk-rs: a Bloomberg-style terminal. One UI thread renders; input and data arrive over a channel.
 mod app;
+mod analytics;
 mod app_live;
 mod chart;
 mod demo;
@@ -63,6 +64,10 @@ fn main() -> anyhow::Result<()> {
     // rustls (websocket TLS) needs one crypto provider chosen up front
     let _ = rustls::crypto::ring::default_provider().install_default();
     install_panic_hook();
+    if let Some(i) = args.iter().position(|a| a == "--get") {
+        // debugging: print one Yahoo JSON response (crumbed) through the same client
+        return live::get_print(args.get(i + 1).map(String::as_str).unwrap_or(""));
+    }
     if let Some(i) = args.iter().position(|a| a == "--probe") {
         // smoke test of the data layer without the TUI: quotes, history, search, options chain
         let sym = args.get(i + 1).cloned().unwrap_or("NVDA".into());
