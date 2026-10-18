@@ -454,6 +454,27 @@ class Portfolio(CursorList):
 
 
 class EcoCalendar(Widget):
+    """Calendar rows from app.eco_rows (desk.eco.rows): dot colour = impact, actual bold when known.
+    The dashboard panel keeps medium and high impact; the ECO modal shows everything."""
+
+    def __init__(self, *a, min_impact: int = 2, **kw) -> None:
+        super().__init__(*a, **kw)
+        self.min_impact = min_impact
+
+    def _rows(self) -> list[tuple]:
+        rows = [r for r in getattr(self.app, "eco_rows", D.ECO)
+                if r[0] not in ("past", "next") or r[7] >= self.min_impact]
+        out: list[tuple] = []
+        for r in rows:  # a day marker with nothing under it goes
+            marker = r[0] not in ("past", "next")
+            if marker and out and out[-1][0] not in ("past", "next", "now"):
+                out[-1] = r
+            else:
+                out.append(r)
+        while out and out[-1][0] not in ("past", "next", "now"):
+            out.pop()
+        return out
+
     def render(self) -> Text:
         w = self.size.width
         wide = w >= 44
@@ -465,10 +486,15 @@ class EcoCalendar(Widget):
         hdr += "ACT".rjust(val_w) + "FCST".rjust(val_w)
         out.append(hdr + "\n", Style(color=P.DIM))
         rows = 0
-        for day, t, c, ev, act, fc, pr, imp in D.ECO:
+        data = self._rows()
+        if not any(r[0] in ("past", "next") for r in data):
+            st = getattr(self.app, "eco_status", "")
+            out.append(f" {'loading…' if st == 'loading' else 'no data'}", Style(color=P.DIM))
+            return crop(out, w)
+        for day, t, c, ev, act, fc, pr, imp in data:
             if rows >= self.size.height - 1:
                 break
-            if day in ("now", "tomorrow"):
+            if day not in ("past", "next"):
                 lab = f" {day} "
                 col = _lerp_hex(P.ACCENT, P.PANEL, 0.45) if day == "now" else P.DIM
                 out.append(" ───" + lab + "─" * max(0, w - len(lab) - 5) + "\n", Style(color=col))
@@ -478,8 +504,9 @@ class EcoCalendar(Widget):
             out.append(f" {t} ", Style(color=P.DIM if past else P.MUTED))
             if wide:
                 out.append(f" {c} ", Style(color=P.DIM if past else P.MUTED))
-            dot_col = {3: P.ACCENT, 2: P.MUTED, 1: P.GRID}[imp]
-            out.append(" ● " if wide else "● ", Style(color=dot_col))
+            dot_col = {3: P.ACCENT, 2: P.MUTED, 1: P.GRID, 0: P.DIM}.get(imp, P.GRID)
+            dot = "○" if imp == 0 else "●"  # hollow: holiday, markets shut
+            out.append(f" {dot} " if wide else f"{dot} ", Style(color=dot_col))
             out.append(fit(ev, ev_w - 1).ljust(ev_w), Style(color=P.MUTED if past else P.TEXT))
             out.append((act or "—").rjust(val_w), Style(color=P.TEXT if act else P.GRID, bold=bool(act)))
             out.append((fc or "—").rjust(val_w), Style(color=P.MUTED if fc else P.GRID))

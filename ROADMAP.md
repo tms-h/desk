@@ -28,6 +28,7 @@ Research screens, Bloomberg-style. Each opens from the command bar or ctrl+p (`N
       WIRP (ETF and WIRP fill in when phase 3/4 merge). Logic in `desk/layout.py`, vectors `tests/vectors_lp.json`
 - [x] Expression charts: `GP NVDA/AMD`, `GP SPY-IVV`, `GP 2*XLK-QQQ`, z-score chip (desk/expr.py, tests/vectors_expr.json). Spreads show no % move. A one-letter ticker after a hyphen joins it (BRK-B), so write `T - V` with spaces.
 - [x] Alerts: `ALRT NVDA > 220`, `ALRT NVDA/AMD < 0.4`, `ALRT NVDA IV30 > 45`, notify-send once per crossing (desk/alerts.py, rules in config.toml `[[alert]]`, tests/vectors_alrt.json). IV30 rules fetch ATM 30d IV every 5 min.
+- [x] ECO calendar: real ForexFactory weekly feed (desk/eco.py, tests/vectors_eco.json), local time, impact = dot colour, panel shows medium/high, ECO modal shows all; cached on disk, "stale"/"no data" in the panel title. The feed has no actuals, so ACT stays "—" until one appears.
 
 ## Phase 3: market screens
 - [ ] `EQS`: screener over S&P 500 + ASX 200 (P/E, market cap, % change, sector)

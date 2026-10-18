@@ -467,6 +467,8 @@ class DeskApp(App):
         super().__init__()
         self.demo = demo
         self.extra: list[D.Security] = []  # portfolio names not on the watchlist
+        self.eco_rows: list[tuple] = list(D.ECO) if demo else []  # ECO calendar rows (desk.eco.rows)
+        self.eco_status = "" if demo else "loading"
         self.exprs: dict[str, D.Security] = {}  # GP NVDA/AMD and friends, by canonical text
         from . import store as _store
 
@@ -553,12 +555,49 @@ class DeskApp(App):
             self.set_interval(300, lambda: self._want_news(None, force=True))
             self._want_news(None)
             self.btc_stream()
-            self.query_one("#eco-panel").border_title = "ECO · sample data"
+            self._eco_items: list[dict] | None = None
+            self.eco_rows, self.eco_status = [], "loading"
+            self.query_one("#eco-panel").border_title = "ECO · loading"
+            self._fetch_eco()
+            self.set_interval(30 * 60, self._fetch_eco)
+            self.set_interval(60, self._eco_rebuild)  # move the "now" line along
         # Resize events go to the Screen, not the App, so poll the size and re-run the
         # breakpoint layout once it settles (debounced: a compositor resize is a burst).
         self._laid_out_for = self.size
         self._pending_size = None
         self.set_interval(0.15, self._check_size)
+
+    # -------- ECO (ForexFactory weekly calendar)
+
+    @work(thread=True, group="eco")
+    def _fetch_eco(self) -> None:
+        from . import eco
+
+        items, status = eco.fetch()
+        self.call_from_thread(self._apply_eco, items, status)
+
+    def _apply_eco(self, items, status: str) -> None:
+        self._eco_items, self.eco_status = items, status
+        self._eco_rebuild()
+
+    def _eco_rebuild(self) -> None:
+        from . import eco
+
+        if self.demo:
+            return
+        items = getattr(self, "_eco_items", None)
+        now = datetime.now().astimezone()
+        self.eco_rows = eco.rows(items, now, now.tzinfo, min_impact=0) if items else []
+        if not items:
+            self.eco_status = self.eco_status if self.eco_status == "loading" else "no data"
+        self.query_one("#eco-panel").border_title = "ECO" + self._eco_label()
+        self.query_one("#eco").refresh()
+
+    def _eco_label(self) -> str:
+        st = getattr(self, "eco_status", "")
+        if self.demo:
+            return " · sample data"
+        return {"": " · this week", "stale": " · stale", "no data": " · no data", "loading": " · loading"}.get(st, "")
 
     def _check_size(self) -> None:
         size = self.size
@@ -1045,9 +1084,9 @@ class DeskApp(App):
         elif func == "DES" and self.sec.kind == "index":
             self.push_screen(FuncScreen(f"{self.sec.ticker} DES", des_body(self.sec)))
         elif func == "ECO":
-            eco = EcoCalendar(id="eco-modal")
-            eco.styles.height = len(D.ECO) + 1
-            self.push_screen(FuncScreen("ECO · economic calendar", eco, width=72))
+            eco = EcoCalendar(id="eco-modal", min_impact=0)
+            eco.styles.height = max(3, min(len(self.eco_rows) + 1, self.size.height - 8))
+            self.push_screen(FuncScreen(f"ECO · economic calendar{self._eco_label()}", eco, width=78))
         elif func in RESEARCH_SCREENS:
             if func in RV.SCREENS:
                 if RV.SCREENS[func].OPTIONS and self.sec.kind != "equity" and self.sec.yahoo not in ("^GSPC", "^NDX"):
