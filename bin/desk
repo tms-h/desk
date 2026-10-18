@@ -1,0 +1,4 @@
+#!/bin/sh
+# desk: Bloomberg-lite terminal. Live data by default; pass --demo for fake data.
+here="$(dirname "$(readlink -f "$0")")/.."
+PYTHONPATH="$here${PYTHONPATH:+:$PYTHONPATH}" exec "$here/.venv/bin/python" -m desk "$@"
