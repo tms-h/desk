@@ -51,7 +51,17 @@ def fwd() -> list[dict]:
     return out
 
 
-SCREENS = {"fwd": fwd}
+def etf() -> list[dict]:
+    out = [case("premium_bp", {"price": p, "fair": f}, M.premium_bp(p, f))
+           for p, f in ((763.25, 763.37445), (76.86, 76.84362), (100.0, 100.0))]
+    for nav, w, r in ((763.37, [0.0836, 0.0735, 0.0576], [0.012, -0.004, 0.0]), (50.0, [], []),
+                      (100.0, [0.5, 0.5], [0.01, -0.03])):
+        a = {"nav_prev": nav, "weights": w, "rets": r}
+        out.append(case("inav_proxy", a, M.inav_proxy(**a)))
+    return out
+
+
+SCREENS = {"fwd": fwd, "etf": etf}
 
 
 def main() -> None:

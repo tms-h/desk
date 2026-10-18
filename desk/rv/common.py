@@ -322,5 +322,41 @@ def quotes_tag(app) -> str:
     return f"{d.strftime('%a')} close"
 
 
+# exchange sessions by Yahoo suffix: (timezone, open h:m, close h:m). Holidays are not modelled.
+SESSIONS = {
+    "": ("America/New_York", (9, 30), (16, 0)), ".AX": ("Australia/Sydney", (10, 0), (16, 0)),
+    ".TW": ("Asia/Taipei", (9, 0), (13, 30)), ".HK": ("Asia/Hong_Kong", (9, 30), (16, 0)),
+    ".T": ("Asia/Tokyo", (9, 0), (15, 30)), ".AS": ("Europe/Amsterdam", (9, 0), (17, 30)),
+    ".DE": ("Europe/Berlin", (9, 0), (17, 30)), ".CO": ("Europe/Copenhagen", (9, 0), (17, 0)),
+    ".L": ("Europe/London", (8, 0), (16, 30)), ".NS": ("Asia/Kolkata", (9, 15), (15, 30)),
+}
+
+
+def session(symbol: str):
+    from zoneinfo import ZoneInfo
+    suf = "." + symbol.rsplit(".", 1)[1] if "." in symbol else ""
+    tz, o, c = SESSIONS.get(suf, SESSIONS[""])
+    return ZoneInfo(tz), o, c
+
+
+def is_open(symbol: str, now: datetime | None = None) -> bool:
+    tz, o, c = session(symbol)
+    t = (now or datetime.now(tz)).astimezone(tz)
+    return t.weekday() < 5 and o <= (t.hour, t.minute) < c
+
+
+def last_close(symbol: str, now: datetime | None = None) -> datetime:
+    """The most recent session close at or before now (weekends skipped, holidays not)."""
+    from datetime import timedelta
+    tz, _, c = session(symbol)
+    t = (now or datetime.now(tz)).astimezone(tz)
+    d = t.replace(hour=c[0], minute=c[1], second=0, microsecond=0)
+    if d > t:
+        d -= timedelta(days=1)
+    while d.weekday() >= 5:
+        d -= timedelta(days=1)
+    return d
+
+
 def now_et() -> datetime:
     return datetime.now(O.ET)

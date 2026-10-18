@@ -1,0 +1,71 @@
+{
+ "module": "desk/rv/maths.py",
+ "rel_tol": 1e-09,
+ "cases": [
+  {
+   "fn": "premium_bp",
+   "args": {
+    "price": 763.25,
+    "fair": 763.37445
+   },
+   "expect": -1.6302615315466618
+  },
+  {
+   "fn": "premium_bp",
+   "args": {
+    "price": 76.86,
+    "fair": 76.84362
+   },
+   "expect": 2.131601816779405
+  },
+  {
+   "fn": "premium_bp",
+   "args": {
+    "price": 100.0,
+    "fair": 100.0
+   },
+   "expect": 0.0
+  },
+  {
+   "fn": "inav_proxy",
+   "args": {
+    "nav_prev": 763.37,
+    "weights": [
+     0.0836,
+     0.0735,
+     0.0576
+    ],
+    "rets": [
+     0.012,
+     -0.004,
+     0.0
+    ]
+   },
+   "expect": 765.8915743083372
+  },
+  {
+   "fn": "inav_proxy",
+   "args": {
+    "nav_prev": 50.0,
+    "weights": [],
+    "rets": []
+   },
+   "expect": 50.0
+  },
+  {
+   "fn": "inav_proxy",
+   "args": {
+    "nav_prev": 100.0,
+    "weights": [
+     0.5,
+     0.5
+    ],
+    "rets": [
+     0.01,
+     -0.03
+    ]
+   },
+   "expect": 99.0
+  }
+ ]
+}

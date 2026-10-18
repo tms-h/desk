@@ -39,7 +39,7 @@ Research screens, Bloomberg-style. Each opens from the command bar or ctrl+p (`N
 Pure maths in `desk/rv/maths.py` (formulas in docstrings), golden vectors in `tests/vectors_*.json` for the Rust port.
 - [x] `FWD`: implied forward from put-call parity per strike, bid/ask band around F*, parity breaks (American early-exercise ones split out), implied spot, carry vs textbook forward, residual map across expiries
 - [ ] `EM`: earnings implied move (ATM straddle, event-only variance) vs the last 8 reactions; watchlist earnings calendar
-- [ ] `ETF`: premium/discount to NAV, iNAV proxy from top holdings
+- [x] `ETF`: premium/discount to NAV by group (equity, sector, credit, intl, ASX), funds with an async NAV strike flagged ⧗, top-holdings basket vs fund, iNAV proxy while the US trades. Yahoo has no NAV history
 - [ ] `ADR`: ADR vs home listing parity (ratio, FX), premium bp, 60-day history and z-score, closed-market flags
 - [ ] `FVD`: index futures fair value, basis, implied financing vs T-bill
 - [ ] `OVDV`: vol surface heatmap (delta or moneyness x expiry)
