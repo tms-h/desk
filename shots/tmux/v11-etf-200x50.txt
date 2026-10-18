@@ -47,4 +47,4 @@
  ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
    NVDA  ❯ command:  NVDA OMON  ·  SKEW  ·  GP  ·  esc back
   ETF   ↑↓ j k fund  a-z command  esc back
-                                                                             yfinance ~15m delayed · 0m ago BTC ● LIVE
+                                                                                                                                                             yfinance ~15m delayed · 0m ago BTC ● LIVE
