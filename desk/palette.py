@@ -1,0 +1,18 @@
+"""One palette for the whole app: near-black, one amber accent, green/red only for moves."""
+
+BG = "#0b0d11"
+PANEL = "#0f1217"
+RAISED = "#151922"
+BORDER = "#222833"
+GRID = "#2a313d"
+TEXT = "#d7dce4"
+MUTED = "#8a93a3"
+DIM = "#5a6372"
+ACCENT = "#f2a541"  # amber: the single accent
+ACCENT_BG = "#2a2113"
+UP = "#3ecf8e"
+DOWN = "#f0616d"
+UP_FILL = "#123a2a"
+DOWN_FILL = "#3d1a1f"
+VOL = "#323a47"
+SELECT_BG = "#1b2130"

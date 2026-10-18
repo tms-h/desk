@@ -1,0 +1,103 @@
+Screen {
+    background: #0b0d11;
+    layout: vertical;
+}
+
+#strip {
+    height: 2;
+    margin: 1 1 0 1;
+}
+
+#main {
+    height: 1fr;
+    margin: 0 1;
+}
+
+Panel {
+    border: round #222833;
+    border-title-color: #8a93a3;
+    border-title-style: bold;
+    border-subtitle-color: #5a6372;
+    background: #0f1217;
+    padding: 0 1;
+}
+Panel:focus-within {
+    border: round #f2a541 70%;
+    border-title-color: #f2a541;
+}
+
+#left   { width: 50; }
+#centre { width: 1fr; }
+#right  { width: 56; }
+
+#watch-panel { height: auto; }
+#watch { height: 13; }
+#eco-panel { height: 1fr; }
+#eco { height: 1fr; }
+
+#chart-panel { height: 1fr; }
+#chart-head { height: 2; margin-bottom: 1; }
+#chart { height: 1fr; }
+#stats-panel { height: 4; }
+#stats { height: 2; }
+
+#news-panel { height: 1fr; }
+#news { height: 1fr; }
+#top-panel { height: 10; }
+#top { height: 1fr; }
+
+/* ~120 cols: tighter side columns */
+Screen.-narrow #left  { width: 38; }
+Screen.-narrow #right { width: 36; }
+Screen.-narrow #stats-panel { height: 6; }
+Screen.-narrow #stats { height: 4; }
+
+/* short terminals: give the chart the height */
+Screen.-short #top-panel { height: 6; }
+Screen.-short #chart-head { margin-bottom: 0; }
+Screen.-short #strip { margin: 0 1; }
+
+#cmdbar {
+    height: 3;
+    margin: 0 1;
+    border: round #222833;
+    background: #0f1217;
+}
+#cmdbar:focus-within { border: round #f2a541 70%; }
+#loaded { width: auto; padding: 0 0 0 1; }
+#cmd {
+    width: 1fr;
+    border: none;
+    height: 1;
+    padding: 0 1;
+    background: #0f1217;
+    color: #d7dce4;
+}
+#cmd:focus { border: none; }
+#cmd > .input--placeholder { color: #5a6372; }
+#cmd > .input--suggestion { color: #5a6372; }
+#cmd > .input--cursor { background: #f2a541; color: #0b0d11; }
+#hints { width: auto; padding: 0 1 0 0; }
+Screen.-narrow #hints { display: none; }
+
+#status {
+    height: 1;
+    margin: 0 1;
+    background: #0b0d11;
+}
+
+FuncScreen {
+    align: center middle;
+    background: #0b0d11 60%;
+}
+#func-panel {
+    width: 64;
+    height: auto;
+    max-height: 80%;
+    border: round #f2a541 70%;
+    border-title-color: #f2a541;
+    padding: 1 2;
+}
+#func-body { height: auto; }
+
+CommandPalette > Vertical { width: 70; }
