@@ -65,11 +65,15 @@ FUNCS = {
     "FA": "financial statements: income, balance sheet, cash flow",
     "EE": "earnings estimates and surprises",
     "ANR": "analyst ratings and price targets",
+    "LP": "launchpad: tile 2-4 views (LP SAVE name, LP name, LP ADD NVDA HIVG, LP CLOSE)",
     "ADD": "add the loaded security to the watchlist (saved)",
     "RM": "remove the loaded security from the watchlist (saved)",
     "HELP": "all keys and commands",
 }
 SEC_FUNCS = ("GP", "N", "DES", "OMON", "SKEW", "HIVG", "FA", "EE", "ANR")
+from . import layout as _LY  # noqa: E402
+
+_LY.register_funcs(list(FUNCS) + list(RESEARCH_SCREENS))
 
 ET = ZoneInfo("America/New_York")
 CLOCKS = [("NY", ET), ("LDN", ZoneInfo("Europe/London")), ("HK", ZoneInfo("Asia/Hong_Kong")),
@@ -376,6 +380,7 @@ def help_body() -> Text:
     row("?", "this help")
     row("OMON SKEW", "full-screen research: esc back, tab swaps, [ ] expiry")
     row("HIVG", "implied vs realised vol (tab: SKEW)")
+    row("LP", "launchpad: 2-4 views tiled, ctrl+arrows move, LP SAVE name / LP name")
     row("DES FA", "fundamentals; FA: [ ] statement, p annual/quarterly")
     row("EE ANR", "estimates; analyst ratings and targets (tab swaps)")
     row("esc", "clear command, back to the watchlist")
@@ -674,7 +679,7 @@ class DeskApp(App):
         view = [("[ ]", "view")] if self.views else []
         if isinstance(f, Input):
             mode, h = "CMD", [("⏎", "run"), ("tab", "complete"), ("↑↓", "pick"), ("esc", "cancel"),
-                              ("GP N DES FA EE ANR OMON SKEW HIVG TOP", "functions")]
+                              ("GP N DES FA EE ANR OMON SKEW HIVG LP TOP", "functions")]
         elif isinstance(f, TopStrip):
             mode, h = "MARKETS", [("←→ h l", "index"), ("↓ ⏎", "watchlist"), ("1-5", "range"),
                                   ("N⏎", "its news"), ("TOP⏎", "top news")] + view + tail
@@ -953,6 +958,9 @@ class DeskApp(App):
             return True
         if toks[0] == "WATCH" and toks[1:2] in (["ADD"], ["RM"]):
             toks = toks[1:]
+        if toks[0] == "LP":
+            self.open_launchpad(raw)
+            return True
         sec = self.resolve(toks[0])
         if sec is None and self.looks_like_symbol(toks[0], toks[1:]):
             sec = self.ensure_security(toks[0])
@@ -1027,6 +1035,21 @@ class DeskApp(App):
         """'' while the US is open, else e.g. 'Fri close' (wide after-hours spreads are normal then)."""
         now = datetime.now(ET)
         return "" if market_status(now)[0] else last_close(now)
+
+    def open_launchpad(self, raw: str = "LP") -> None:
+        from . import layout as LY
+        from . import store
+        from .launchpad import LaunchpadScreen
+
+        op = LY.parse_lp_command(raw)
+        name = op[1] if op[0] == "load" and op[1] else "default"
+        specs = store.load_layouts().get(name) or LY.DEFAULT_LAYOUT
+        scr = LaunchpadScreen(name, specs)
+        self.query_one("#cmd", Input).value = ""
+        self.action_focus_list()
+        self.push_screen(scr)
+        if op[0] not in ("load", "none"):
+            self.call_after_refresh(scr.command, raw)
 
     def open_research(self, func: str, sec: D.Security, switch: bool = False) -> None:
         scr = RESEARCH_SCREENS[func](sec)

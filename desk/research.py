@@ -87,6 +87,7 @@ class ResearchScreen(Screen):
     def __init__(self, sec: D.Security) -> None:
         super().__init__()
         self.sec = sec
+        self.host = None  # a Launchpad panel when this screen runs as a tile instead of full screen
         self.body: Widget = self.make_body()
 
     def make_body(self) -> Widget:
@@ -107,6 +108,9 @@ class ResearchScreen(Screen):
         yield Static(id="rs-status")
 
     def on_mount(self) -> None:
+        if self.host is not None:  # embedded: the Launchpad owns the head, command line and status
+            self.paint()
+            return
         self.body.focus()
         loaded = Text(no_wrap=True)
         loaded.append(f" {self.sec.ticker} ", _st(P.BG, P.ACCENT, True))
@@ -118,6 +122,9 @@ class ResearchScreen(Screen):
 
     def paint(self) -> None:
         """Title bar, panel subtitle and hints. Called whenever data or state changes."""
+        if self.host is not None:
+            self.host.repaint()
+            return
         self.paint_head()
         self.query_one("#rs-panel").border_subtitle = self.subtitle()
         self.query_one("#rs-hints", HintFooter).show(self.FUNC, self.hints())
@@ -141,6 +148,8 @@ class ResearchScreen(Screen):
         return Text()
 
     def _status(self) -> None:
+        if self.host is not None:
+            return
         self.paint_head()
         w = self.query_one("#rs-status").size.width or max(10, self.size.width - 2)
         t = Text(no_wrap=True)
@@ -153,6 +162,9 @@ class ResearchScreen(Screen):
         self.query_one("#rs-status", Static).update(crop(t, w))
 
     def flash(self, msg: str) -> None:
+        if self.host is not None:
+            self.host.flash(msg)
+            return
         self.app._flash_msg = (msg, time.monotonic() + 4)
         self._status()
 
@@ -217,7 +229,25 @@ class ResearchScreen(Screen):
     def action_swap(self) -> None:
         other = {"OMON": "SKEW", "SKEW": "OMON"}.get(self.FUNC)
         if other:
-            self.app.open_research(other, self.sec, switch=True)
+            self.goto(other)
+
+    def goto(self, func: str) -> None:
+        """Switch this view to another function on the same security (in place when tiled)."""
+        if self.host is not None:
+            self.host.set_view(self.sec, func)
+        else:
+            self.app.open_research(func, self.sec, switch=True)
+
+    @property
+    def app(self):
+        # A tiled (Launchpad) view is never mounted, so Textual can't find the app by walking parents
+        # from a worker thread; the panel hands it over.
+        embed = self.__dict__.get("_embed_app")
+        return embed if embed is not None else super().app
+
+    @property
+    def view_size(self):
+        return self.body.size if self.host is not None else self.size
 
     def on_resize(self) -> None:
         self.paint()
@@ -286,7 +316,7 @@ class OptionsScreen(ResearchScreen):
     def on_mount(self) -> None:
         super().on_mount()
         self.flash: dict[tuple[float, bool, str], tuple[float, int]] = {}
-        self.set_interval(60, self._auto_refresh)
+        self.body.set_interval(60, self._auto_refresh)  # the body: alive in a full screen and a tile
         if self.app.demo:
             self._got_expiries(O.demo_expiries(), "")
         else:
@@ -386,7 +416,7 @@ class OptionsScreen(ResearchScreen):
                     if va and vb and va != vb:
                         self.flash[(r.strike, call, f)] = (now, 1 if vb > va else -1)
         if self.flash:
-            self.set_timer(0.9, self.body.refresh)
+            self.body.set_timer(0.9, self.body.refresh)
 
     @work(thread=True, group="chain")
     def _fetch_chain(self, symbol: str, exp: date, spot: float | None) -> None:

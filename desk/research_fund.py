@@ -136,17 +136,20 @@ def vbars(groups: list[tuple[str, float | None, float | None, str]], width: int,
         return (v - lo) / (hi - lo) * total
 
     base = round(y(0) / 8) * 8
+    shift = base - y(0)  # zero sits on a cell boundary; move values with it
     grid = [[(" ", None, None) for _ in range(slot * n)] for _ in range(ph)]
     for gi, (_, v, m, col) in enumerate(groups):
         x0 = gi * slot + (slot - bw) // 2
         if v is not None:
-            yv = y(v)
+            yv = y(v) + shift
             for r in range(ph):
                 cb = (ph - 1 - r) * 8
                 if v >= 0 and cb >= base:
                     fill = int(max(0, min(8, round(yv - cb))))
+                    if v > 0 and cb == base:
+                        fill = max(1, fill)  # tiny values still show an eighth
                     cell = (" ", None, col) if fill == 8 else (" ▁▂▃▄▅▆▇"[fill], col, None) if fill else None
-                elif v < 0 and cb < base and cb + 8 > round(yv / 8) * 8:
+                elif v < 0 and cb < base and cb + 8 > min(round(yv / 8) * 8, base - 8):
                     cell = (" ", None, col)
                 else:
                     cell = None
@@ -154,10 +157,15 @@ def vbars(groups: list[tuple[str, float | None, float | None, str]], width: int,
                     for x in range(x0, x0 + bw):
                         grid[r][x] = cell
         if m is not None:
-            r = max(0, min(ph - 1, ph - 1 - int(y(m) // 8)))
+            r = max(0, min(ph - 1, ph - 1 - int(min(total - 1, y(m) + shift) // 8)))
             for x in range(x0, x0 + bw):
-                bg = grid[r][x][2]
-                grid[r][x] = ("━", P.TEXT, bg)
+                ch, fg, bg = grid[r][x]
+                if ch.strip() and ch != "━":  # partial bar top: keep the bar visible, marker on top
+                    grid[r][x] = ("━", P.TEXT, None) if r == 0 else grid[r][x]
+                    if r > 0:
+                        grid[r - 1][x] = ("━", P.TEXT, None)
+                else:
+                    grid[r][x] = ("━", P.TEXT, bg)
     out = []
     for row in grid:
         t = Text(no_wrap=True)
@@ -275,7 +283,7 @@ class DataScreen(ResearchScreen):
 
     def action_swap(self) -> None:
         if self.SWAP:
-            self.app.open_research(self.SWAP, self.sec, switch=True)
+            self.goto(self.SWAP)
 
     def hints(self) -> list[tuple[str, str]]:
         h = [("↑↓ j k", "scroll")] if self.SCROLL else []
@@ -615,7 +623,7 @@ class DesScreen(DataScreen):
             hdr.append(name[:mw - 1].ljust(mw), _st(P.DIM))
         out = [section("PEERS", w, d.get("industry") or ""), hdr]
         scale = {k: max([abs(r.get(k) or 0) for r in rows] or [1]) or 1 for _, k, _ in metrics}
-        spaced = len(rows) * 2 + 2 <= max(0, self.size.height - 36)
+        spaced = len(rows) * 2 + 2 <= max(0, self.view_size.height - 34)
         for r in rows:
             if spaced and r is not me:
                 out.append(Text(""))

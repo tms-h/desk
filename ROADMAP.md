@@ -21,6 +21,14 @@ Research screens, Bloomberg-style. Each opens from the command bar or ctrl+p (`N
       price target range vs price, recent actions with PT changes (tab swaps)
 - Maths in `desk/analytics.py` (pure), vectors in `tests/vectors_{hivg,fa,ee_anr}.json` (`python -m tests.vectors_phase2`)
 
+## Bloomberg core (prototypes for the Rust port)
+- [x] `LP` Launchpad: 2-4 tiled views (any research function, any ticker), ctrl+arrows move focus, typing
+      retargets the focused tile (`AMD`, `SKEW`, `AMD SKEW`), `LP SAVE name` / `LP name` / `LP DEL name` /
+      `LP ADD NVDA HIVG` / `LP CLOSE`, layouts in config.toml `[layouts]`. Default: NVDA OMON, NVDA SKEW, SPY ETF,
+      WIRP (ETF and WIRP fill in when phase 3/4 merge). Logic in `desk/layout.py`, vectors `tests/vectors_lp.json`
+- [ ] Expression charts: `GP NVDA/AMD`, `GP SPY-IVV`, `GP 2*XLK-QQQ`, z-score chip
+- [ ] Alerts: `ALRT NVDA > 220`, `ALRT NVDA/AMD < 0.4`, `ALRT NVDA IV30 > 45`, notify-send once per crossing
+
 ## Phase 3: market screens
 - [ ] `EQS`: screener over S&P 500 + ASX 200 (P/E, market cap, % change, sector)
 - [ ] `MOST`: most active, top gainers and losers

@@ -1,0 +1,2 @@
+[layouts]
+mm = ["NVDA OMON", "NVDA SKEW", "SPY HIVG", "AMD OMON"]

@@ -127,3 +127,14 @@ PaletteScreen { align: center top; background: #0b0d11 60%; }
 #rs-cmd > .input--cursor { background: #f2a541; color: #0b0d11; }
 #rs-hints { height: 1; margin: 0 1; }
 #rs-status { height: 1; margin: 0 1; }
+
+/* launchpad (LP) */
+#lp-title { height: 1; margin: 1 1 0 1; }
+#lp-grid { height: 1fr; margin: 0 1; }
+.lp-row { height: 1fr; }
+.lp-col { width: 1fr; height: 1fr; }
+.lp-panel { width: 1fr; height: 1fr; border: round #222833; background: #0f1217; padding: 0 1; }
+.lp-panel.active { border: round #f2a541 70%; }
+.lp-head { height: 1; }
+.lp-body { height: 1fr; }
+.lp-body > * { width: 1fr; height: 1fr; }
