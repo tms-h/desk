@@ -1,23 +1,39 @@
 
   DES   NVDA NVIDIA Corporation                                                                                                            Technology    Semiconductors   MKT CAP $5.17T   STAFF 42.0K
  ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
- │  VALUATION ──────────────────────────────────────────────────     PROFITABILITY ──────────────────────────────────────────────     BALANCE & PAYOUT ───────────────────────────────────────────    │
- │  P/E ttm            27.1                                          Gross margin        75%                           ▏              Cash             $62.5B                                         │
- │  P/E fwd            13.5 ▼                                        Op margin           66%                        ▏                 Debt             $38.9B              ▍                          │
- │  PEG                0.48                                          Net margin          64%                       ▎                  Debt/Equity        0.17                                         │
- │  EV/EBITDA          25.5                                          ROE                117%                                          Current ratio       4.6                                         │
- │  P/S                17.1                                          Rev growth        +106% ▲                                        EPS ttm / fwd 7.91/15.91                                        │
- │  P/B                22.6                                          EPS growth        +128% ▲                                        Div yield         0.13%                                         │
- │  EV               $5.14T                                          FCF              $41.8B                                          Beta               2.22                                         │
+ │  VALUATION ──────────────────────────────────     PROFITABILITY ──────────────────────────────     BALANCE & PAYOUT ───────────────────────────     TRADING ────────────────────────────────────   │
+ │  P/E ttm            27.1                          Gross margin        75% ▆▆▆▆▆▆▆▆▆▆▆▆▆▆           Cash             $62.5B                          52w range        214.13            ┃           │
+ │  P/E fwd            13.5 ▼                        Op margin           66% ▆▆▆▆▆▆▆▆▆▆▆▆▆            Debt             $38.9B                                          164–243                        │
+ │  PEG                0.48                          Net margin          64% ▆▆▆▆▆▆▆▆▆▆▆▆             Net cash         $23.6B                          Avg volume         119M                        │
+ │  EV/EBITDA          25.5                          ROE                117% ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆      Debt/Equity        0.17                          Shares out        24.1B                        │
+ │  P/S                17.1                          Rev growth        +106% ▲                        Current ratio       4.6                          Float             23.1B                        │
+ │  P/B                22.6                          EPS growth        +128% ▲                        EPS ttm / fwd 7.91/15.91                         Short % float      1.3% ▆                      │
+ │  EV               $5.14T                          FCF              $41.8B                          Div yield         0.13%                          Institutions        71% ▆▆▆▆▆▆▆▆▆▆▆▆▆▆         │
+ │                                                                                                    Beta               2.22                                                                         │
  │                                                                                                                                                                                                    │
- │  TRADING ────────────────────────────────────────────────────                                                                                                                                      │
- │  52w range        214.13                      ┃                                                                                                                                                    │
- │                  164–243                                                                                                                                                                           │
- │  Avg volume         119M                                                                                                                                                                           │
- │  Shares out        24.1B                                                                                                                                                                           │
- │  Float             23.1B                                                                                                                                                                           │
- │  Short % float      1.3%   ▍                                                                                                                                                                       │
- │  Institutions        71%                                                                                                                                                                           │
+ │  PRICE 1Y ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── +18.1% · high 239.24 06 Oct · low 164.79 30 Mar  │
+ │                                                                                                                                                                                  ▄▄      │         │
+ │                                                                                                           █                                                   ▄  ▄▄▄      ▄▄  ▄▄█▀▀█▄▄▄  │         │
+ │                                                                                                        ▄█▀█▄█▄   ▄█▄▄                             ▄██▄█▀█▄▄   █▄▄█ ▀█▄▄ ▄█▀▀▀▀▀     ▀▀█▄ │         │
+ │                                                                                                █▀█  ▄▄█▀     ▀▀███▀▀█▄▄ ██▄▄▄        ▄▄▄█  ▄▄    ▄█       ▀██▀█  ▀    ██▀              ▀▀│         │
+ │ ·   ·▄████▄ ▄   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·▄▄▄▄█▀█·█▄▄█   ·   ·   ·   ·▀▀█▀ ▀ █▄  ▄▄ █▀▀▀ ▀▀▀▀▀█  █▀  ·   ·   ·   ·   ·   ·   ·   ·   ·   ·┤     200 │
+ │     ▄█    █▄█▀█▄                  ▄▄▄▄▄▄▄▄      ▄▄▄██▄  ▄▄▄▄ ▄▄▄██                     ▄▄█          ▀                        ▀▀▀▀▀▀▀         ▀██▀                                        │         │
+ │ ██▄█▀          ▀█▄███▄▄▄█▀▀▀█▄▄▄▄█▀  ▀▀  ▀▀▀▀▀██▀▀▀  ▀█ █  ▀▀▀   ▀▀██▀█▀▀███▄▄ ▄▄   ▄▄▄█                                                                                                 │         │
+ │                      ▀▀      ▀▀▀█                     ▀▀█                    ▀▀▀█▄█▀▀                                                                                                    │         │
+ │                                                                                  ▀▀                                                                                                      │         │
+ │         Nov           Dec             Jan            Feb          Mar              Apr            May            Jun            Jul             Aug             Sep            Oct       └──────── │
+ │                                                                                                                                                                                                    │
+ │  PEERS ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── Semiconductors  │
+ │                     P/E fwd                           Gross margin                      Op margin                         Rev growth                        ROE                                    │
+ │  NVDA        $5.17T    13.5 ▆▆▆▆▆▆▆▆▆▆                    75% ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆       66% ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆        106% ▆▆▆▆▆▆▆                      117% ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆      │
+ │                                                                                                                                                                                                    │
+ │  AVGO        $1.57T    16.9 ▆▆▆▆▆▆▆▆▆▆▆▆▆                 76% ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆       54% ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆             86% ▆▆▆▆▆▆                        44% ▆▆▆▆▆▆▆▆▆                      │
+ │                                                                                                                                                                                                    │
+ │  SKHY         $995B     4.0 ▆▆▆                           76% ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆      76% ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆     257% ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆             93% ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆           │
+ │                                                                                                                                                                                                    │
+ │  MU           $994B     4.2 ▆▆▆                           81% ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆     81% ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆    379% ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆     88% ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆            │
+ │                                                                                                                                                                                                    │
+ │  AMD          $863B    33.6 ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆     56% ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆             17% ▆▆▆▆▆                         50% ▆▆▆                           10% ▆▆                             │
  │                                                                                                                                                                                                    │
  │  BUSINESS ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────  │
  │  NVIDIA Corporation operates as a data center scale AI infrastructure company in the United States, Taiwan, China, Hong Kong, Europe, and internationally. It operates through Compute &           │
@@ -28,22 +44,6 @@
  │  and tier-1 automotive suppliers, and other ecosystem participants. It has a collaboration with Cisco to develop Ultra-Dense Small Form Factor Pluggable (USFP), a high-density optical module     │
  │  pluggable transceiver. It has a collaboration with ChipAgents to develop Build-A-Chip-Bench, a benchmark for AI agents carrying chip design tasks and The Company has a strategic alliance with   │
  │  MediaTek to build the next generations of AI computing platforms. NVIDIA Corporation was incorporated in 1993 and is headquartered in Santa Clara, California.                                    │
- │                                                                                                                                                                                                    │
- │                                                                                                                                                                                                    │
- │                                                                                                                                                                                                    │
- │                                                                                                                                                                                                    │
- │                                                                                                                                                                                                    │
- │                                                                                                                                                                                                    │
- │                                                                                                                                                                                                    │
- │                                                                                                                                                                                                    │
- │                                                                                                                                                                                                    │
- │                                                                                                                                                                                                    │
- │                                                                                                                                                                                                    │
- │                                                                                                                                                                                                    │
- │                                                                                                                                                                                                    │
- │                                                                                                                                                                                                    │
- │                                                                                                                                                                                                    │
- │                                                                                                                                                                                                    │
  ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
    NVDA  ❯ command:  NVDA OMON  ·  SKEW  ·  GP  ·  esc back
   DES   ↑↓ j k scroll  tab FA  a-z command  esc back

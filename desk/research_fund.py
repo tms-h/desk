@@ -47,9 +47,17 @@ def arrow(x: float | None) -> tuple[str, str]:
     return ("▲", GOOD) if x > 0 else ("▼", BAD) if x < 0 else ("▸", P.MUTED)
 
 
-def hbar(frac: float, width: int, colour: str, track: str | None = P.RAISED) -> Text:
-    """Left-anchored bar with eighth-cell end on a faint track."""
+def hbar(frac: float, width: int, colour: str, track: str | None = P.RAISED, thin: bool = True) -> Text:
+    """Left-anchored bar on a faint track. Thin (default): 3/4-height cells, so bars on adjacent rows
+    stay apart; whole cells. Thick: solid cells with an eighth-cell end."""
     frac = max(0.0, min(1.0, frac))
+    if thin:
+        n = round(frac * width)
+        n = 1 if frac > 0 and n == 0 else n
+        t = Text(no_wrap=True)
+        t.append("▆" * n, _st(colour, track))
+        t.append(" " * (width - n), _st(None, track))
+        return t
     e = int(round(frac * width * 8))
     full, part = divmod(e, 8)
     t = Text(no_wrap=True)
@@ -88,6 +96,89 @@ def spark_bars(vals: list[float | None], colour: str) -> Text:
     return t
 
 
+def as_lines(t: Text) -> list[Text]:
+    ls = list(t.split("\n", allow_blank=True))
+    while ls and not ls[-1].plain.strip():
+        ls.pop()
+    return ls
+
+
+def hjoin(blocks: list[list[Text]], widths: list[int], gap: int = 3) -> list[Text]:
+    """Columns of lines side by side, each cropped/padded to its width."""
+    out = []
+    for i in range(max((len(b) for b in blocks), default=0)):
+        line = Text(no_wrap=True)
+        for j, (b, cw) in enumerate(zip(blocks, widths)):
+            cell = crop(b[i], cw) if i < len(b) else Text("")
+            line.append_text(cell)
+            line.append(" " * (cw - cell.cell_len + (gap if j < len(blocks) - 1 else 0)))
+        out.append(line)
+    return out
+
+
+def vbars(groups: list[tuple[str, float | None, float | None, str]], width: int, height: int,
+          fmt=lambda v: f"{v:.2f}") -> list[Text]:
+    """Vertical bar chart: groups of (label, value, marker, colour). Bars grow from zero with eighth-block
+    tops; the marker (e.g. the estimate) is a bright tick across the bar. Two rows below: value, label."""
+    n = len(groups)
+    ph = max(2, height - 2)
+    if not n:
+        return [Text("  no data", _st(P.DIM))]
+    vals = [v for _, v, m, _ in groups for v in (v, m) if v is not None]
+    lo, hi = min(0.0, *vals) if vals else 0.0, max(0.0, *vals) if vals else 1.0
+    if hi == lo:
+        hi = lo + 1
+    slot = max(2, width // n)
+    bw = max(1, min(slot - 2, max(10, slot // 2)) if slot > 4 else slot - 1)
+    total = ph * 8
+
+    def y(v: float) -> float:
+        return (v - lo) / (hi - lo) * total
+
+    base = round(y(0) / 8) * 8
+    grid = [[(" ", None, None) for _ in range(slot * n)] for _ in range(ph)]
+    for gi, (_, v, m, col) in enumerate(groups):
+        x0 = gi * slot + (slot - bw) // 2
+        if v is not None:
+            yv = y(v)
+            for r in range(ph):
+                cb = (ph - 1 - r) * 8
+                if v >= 0 and cb >= base:
+                    fill = int(max(0, min(8, round(yv - cb))))
+                    cell = (" ", None, col) if fill == 8 else (" ▁▂▃▄▅▆▇"[fill], col, None) if fill else None
+                elif v < 0 and cb < base and cb + 8 > round(yv / 8) * 8:
+                    cell = (" ", None, col)
+                else:
+                    cell = None
+                if cell:
+                    for x in range(x0, x0 + bw):
+                        grid[r][x] = cell
+        if m is not None:
+            r = max(0, min(ph - 1, ph - 1 - int(y(m) // 8)))
+            for x in range(x0, x0 + bw):
+                bg = grid[r][x][2]
+                grid[r][x] = ("━", P.TEXT, bg)
+    out = []
+    for row in grid:
+        t = Text(no_wrap=True)
+        run, style = "", None
+        for ch, fg, bg in row:
+            st = _st(fg, bg)
+            if st != style and run:
+                t.append(run, style)
+                run = ""
+            style = st
+            run += ch
+        if run:
+            t.append(run, style)
+        out.append(t)
+    vrow, lrow = Text(no_wrap=True), Text(no_wrap=True)
+    for lab, v, _, col in groups:
+        vrow.append(("" if v is None else fmt(v))[:slot - 1].center(slot), _st(P.TEXT))
+        lrow.append(lab[:slot - 1].center(slot), _st(P.DIM))
+    return out + [vrow, lrow]
+
+
 # ---------------------------------------------------------------- base
 
 
@@ -101,6 +192,9 @@ class DataBody(Widget, can_focus=True):
         self.top = 0
 
     def action_scroll(self, d: int) -> None:
+        if hasattr(self.scr, "move"):  # screens with a row cursor take j/k
+            self.scr.move(d)
+            return
         self.top = max(0, self.top + d)
         self.refresh()
 
@@ -111,6 +205,9 @@ class DataBody(Widget, can_focus=True):
             return Text(f"  {note or 'loading…'}", _st(P.DIM))
         lines = self.scr.draw(data, w, h).split("\n")
         if self.scr.SCROLL:
+            focus = getattr(self.scr, "focus_line", None)
+            if focus is not None:  # keep the cursor row on screen
+                self.top = min(max(self.top, focus - h + 1), focus)
             self.top = min(self.top, max(0, len(lines) - h))
             lines = lines[self.top: self.top + h]
         return crop(Text("\n").join(lines), w)
@@ -304,16 +401,14 @@ class HivgScreen(DataScreen):
             iv = c["iv"]
             vals = [v for v in c["windows"].values() if v] + ([iv] if iv else [])
             mx = max(vals) * 1.1 if vals else 1
-            bw = max(10, min(w - 22, 70))
+            bw = max(10, w - 22)
             for n_, v in c["windows"].items():
                 row = Text(no_wrap=True)
                 row.append(f" {n_:>4}d ", _st(P.DIM))
                 bar = hbar((v or 0) / mx, bw, _lerp_hex(P.CALL, P.PANEL, 0.35))
                 if iv:  # IV marker drawn over the bar
                     pos = min(bw - 1, round(iv / mx * bw))
-                    inside = pos < round((v or 0) / mx * bw)
-                    bar = bar[:pos] + Text("┃", _st(P.ACCENT, _lerp_hex(P.CALL, P.PANEL, 0.35) if inside
-                                                   else P.RAISED)) + bar[pos + 1:]
+                    bar = bar[:pos] + Text("┃", _st(P.ACCENT, P.RAISED)) + bar[pos + 1:]
                 row.append_text(bar)
                 row.append(f" {pctf(v):>5}", _st(P.TEXT))
                 if iv and v:
@@ -333,12 +428,38 @@ class DesScreen(DataScreen):
     def fetch(self, symbol: str):
         from . import fund as F
 
-        return F.fetch_des(symbol)
+        blob = F.fetch_des(symbol)
+        if not blob:
+            return blob
+        blob["dates"], blob["closes"], blob["peers"] = [], [], None
+        _CACHE[self.key()] = (time.monotonic(), blob, "")  # draw fundamentals now, chart and peers when ready
+        self.app.call_from_thread(self.paint)
+        try:
+            dates, closes = F.fetch_daily(symbol)
+            blob["dates"], blob["closes"] = dates[-252:], closes[-252:]
+            self.app.call_from_thread(self.paint)
+        except Exception:
+            pass
+        try:
+            blob["peers"] = F.fetch_peers(symbol, blob.get("industryKey"))
+        except Exception:
+            blob["peers"] = []
+        return blob
 
     def demo(self):
         s = self.sec
         rnd = random.Random(s.ticker)
-        return {"longName": s.name, "sector": "Technology", "industry": s.sector or "Semiconductors",
+        n = 252
+        dates = [date.today() - timedelta(days=int((n - i) * 1.45)) for i in range(n)]
+        px, closes = s.last * 0.75, []
+        for _ in range(n):
+            px *= math.exp(rnd.gauss(0.0012, 0.025))
+            closes.append(px)
+        peers = [{"symbol": t, "shortName": t, "marketCap": rnd.uniform(1e11, 1.5e12), "trailingPE": rnd.uniform(15, 80),
+                  "forwardPE": rnd.uniform(12, 40), "grossMargins": rnd.uniform(0.4, 0.75),
+                  "operatingMargins": rnd.uniform(0.05, 0.45), "revenueGrowth": rnd.uniform(-0.1, 0.5),
+                  "returnOnEquity": rnd.uniform(0.05, 0.6)} for t in ("AVGO", "AMD", "MU", "INTC")]
+        return {"dates": dates, "closes": closes, "peers": peers, "longName": s.name, "sector": "Technology", "industry": s.sector or "Semiconductors",
                 "country": "United States", "fullTimeEmployees": 36000, "exchange": s.exchange,
                 "marketCap": s.mkt_cap or 1e11, "enterpriseValue": (s.mkt_cap or 1e11) * 0.98,
                 "trailingPE": s.pe or 30, "forwardPE": (s.pe or 30) * 0.7, "trailingPegRatio": 1.1,
@@ -366,7 +487,7 @@ class DesScreen(DataScreen):
 
     def draw(self, d, w: int, h: int) -> Text:
         price = d.get("currentPrice") or d.get("regularMarketPrice") or self.sec.last
-        ncol = 3 if w >= 150 else 2 if w >= 90 else 1
+        ncol = 4 if w >= 160 else 2 if w >= 90 else 1
         gap = 3
         cw = (w - gap * (ncol - 1)) // ncol
 
@@ -410,9 +531,10 @@ class DesScreen(DataScreen):
                 kv("FCF", big(d.get("freeCashflow"), True)),
             ]),
             ("BALANCE & PAYOUT", [
-                kv("Cash", big(d.get("totalCash"), True)),
-                kv("Debt", big(d.get("totalDebt"), True),
-                   pbar((d.get("totalDebt") or 0) / max(1, (d.get("totalDebt") or 0) + (d.get("totalCash") or 0)), BAD)),
+                kv("Cash", big(d.get("totalCash"), True), None, GOOD),
+                kv("Debt", big(d.get("totalDebt"), True), None, BAD),
+                kv("Net cash", big((d.get("totalCash") or 0) - (d.get("totalDebt") or 0), True),
+                   self._split(d.get("totalCash") or 0, d.get("totalDebt") or 0, bw)),
                 kv("Debt/Equity", f"{d['debtToEquity'] / 100:.2f}" if d.get("debtToEquity") is not None else "–"),
                 kv("Current ratio", f"{d['currentRatio']:.1f}" if d.get("currentRatio") else "–"),
                 kv("EPS ttm / fwd", f"{d.get('trailingEps') or 0:.2f}/{d.get('forwardEps') or 0:.2f}"),
@@ -430,29 +552,87 @@ class DesScreen(DataScreen):
                 kv("Institutions", pctf(d.get("heldPercentInstitutions")), pbar(d.get("heldPercentInstitutions"), P.MUTED)),
             ]),
         ]
-        out = Text(no_wrap=True)
+        lines: list[Text] = []
         for start in range(0, len(cards), ncol):
-            group = cards[start:start + ncol]
-            blocks = []
-            for title, rows in group:
-                b = [section(title, cw)] + rows
-                blocks.append(b)
-            height = max(len(b) for b in blocks)
-            for i in range(height):
-                line = Text(no_wrap=True)
-                for j, b in enumerate(blocks):
-                    cell = crop(b[i], cw) if i < len(b) else Text("")
-                    line.append_text(cell)
-                    line.append(" " * (cw - cell.cell_len + (gap if j < len(blocks) - 1 else 0)))
-                out.append_text(line)
-                out.append("\n")
-            out.append("\n")
+            blocks = [[section(t, cw)] + rows for t, rows in cards[start:start + ncol]]
+            lines += hjoin(blocks, [cw] * len(blocks), gap)
+            lines.append(Text(""))
         summary = d.get("longBusinessSummary") or ""
-        if summary:
-            out.append_text(section("BUSINESS", w))
-            out.append("\n")
-            for ln in textwrap.wrap(summary, max(20, w - 2)):
-                out.append(" " + ln + "\n", _st(P.MUTED))
+        biz = ([section("BUSINESS", w)] + [Text(" " + ln, _st(P.MUTED)) for ln in textwrap.wrap(summary, max(20, w - 2))]
+               if summary else [])
+        peers = self._peers(d, w)
+        chart_h = max(8, h - len(lines) - len(peers) - len(biz) - 2)
+        lines += self._price(d, w, chart_h) + [Text("")] + peers + [Text("")] + biz
+        return Text("\n").join(lines)
+
+    @staticmethod
+    def _split(cash: float, debt: float, width: int) -> Text:
+        """One bar: cash share in green, debt share in red."""
+        t = Text(no_wrap=True)
+        if cash + debt <= 0:
+            return t
+        c = round(cash / (cash + debt) * width)
+        t.append(" " * c, _st(None, _lerp_hex(GOOD, P.PANEL, 0.3)))
+        t.append(" " * (width - c), _st(None, _lerp_hex(BAD, P.PANEL, 0.3)))
+        return t
+
+    def _price(self, d: dict, w: int, h: int) -> list[Text]:
+        closes, dates = d.get("closes") or [], d.get("dates") or []
+        if len(closes) < 2:
+            return [section("PRICE 1Y", w), Text("  loading…" if d.get("peers") is None else "  no data", _st(P.DIM))]
+        chg = closes[-1] / closes[0] - 1
+        col = GOOD if chg >= 0 else BAD
+        labels, last_m = [], None
+        for i, dt in enumerate(dates):
+            if dt.month != last_m and dt.day <= 7:
+                labels.append((i, dt.strftime("%b")))
+                last_m = dt.month
+        hi_i = max(range(len(closes)), key=closes.__getitem__)
+        lo_i = min(range(len(closes)), key=closes.__getitem__)
+        right = f"{pctf(chg, 1, True)} · high {closes[hi_i]:,.2f} {dates[hi_i]:%d %b} · low {closes[lo_i]:,.2f} {dates[lo_i]:%d %b}"
+        head = section("PRICE 1Y", w, right)
+        chart = line_chart(w, h - 1, [(closes, col, False)], y_fmt=lambda v: f"{v:,.0f}", x_labels=labels,
+                           n_points=len(closes))
+        return [head] + as_lines(chart)
+
+    PEER_METRICS = [("P/E fwd", "forwardPE", False), ("Gross margin", "grossMargins", True),
+                    ("Op margin", "operatingMargins", True), ("Rev growth", "revenueGrowth", True),
+                    ("ROE", "returnOnEquity", True)]
+
+    def _peers(self, d: dict, w: int) -> list[Text]:
+        peers = d.get("peers")
+        me = {"symbol": self.sec.ticker, **d}
+        if peers is None:
+            return [section("PEERS", w), Text("  loading…", _st(P.DIM))]
+        if not peers:
+            return []
+        rows = [me] + peers
+        metrics = self.PEER_METRICS if w >= 110 else self.PEER_METRICS[:3]
+        mw = (w - 20) // len(metrics)
+        bw = max(3, mw - 9)
+        hdr = Text(" " * 20, no_wrap=True)
+        for name, _, _ in metrics:
+            hdr.append(name[:mw - 1].ljust(mw), _st(P.DIM))
+        out = [section("PEERS", w, d.get("industry") or ""), hdr]
+        scale = {k: max([abs(r.get(k) or 0) for r in rows] or [1]) or 1 for _, k, _ in metrics}
+        spaced = len(rows) * 2 + 2 <= max(0, self.size.height - 36)
+        for r in rows:
+            if spaced and r is not me:
+                out.append(Text(""))
+            mine = r is me
+            t = Text(no_wrap=True)
+            t.append(f" {r['symbol'][:8]:<9}", _st(P.ACCENT if mine else P.TEXT, None, mine))
+            t.append(f"{big(r.get('marketCap'), True):>9}  ", _st(P.MUTED))
+            for _, k, pct in metrics:
+                v = r.get(k)
+                txt = "–" if v is None else (pctf(v, 0) if pct else f"{v:.1f}")
+                col = P.ACCENT if mine else P.CALL
+                if v is not None and v < 0:
+                    col = BAD
+                t.append(f"{txt:>6} ", _st(P.TEXT if mine else P.MUTED))
+                t.append_text(hbar(abs(v or 0) / scale[k], bw, _lerp_hex(col, P.PANEL, 0.35), None))
+                t.append(" " * (mw - 7 - bw))
+            out.append(t)
         return out
 
 
@@ -476,7 +656,13 @@ class FaScreen(DataScreen):
     def __init__(self, sec: D.Security) -> None:
         self.stmt = 0
         self.quarterly = False
+        self.sel = 0
+        self.focus_line: int | None = None
         super().__init__(sec)
+
+    def move(self, d: int) -> None:
+        self.sel = max(0, self.sel + d)  # clamped in draw
+        self.body.refresh()
 
     def body_keys(self) -> str:
         return "jkp"
@@ -493,7 +679,8 @@ class FaScreen(DataScreen):
         self.load()
 
     def hints(self) -> list[tuple[str, str]]:
-        return [("[ ]", "statement"), ("p", "annual/quarterly")] + super().hints()
+        return [("↑↓ j k", "row"), ("[ ]", "statement"), ("p", "annual/quarterly")] + [
+            h for h in super().hints() if h[1] != "scroll"]
 
     def fetch(self, symbol: str):
         from . import fund as F
@@ -553,6 +740,13 @@ class FaScreen(DataScreen):
                         rows.append((lab, [A.margin(p, r) for p, r in zip(part, rev)]))
         lab_w, trend_w, yoy_w = 18, len(periods) + 2, 9
         col_w = max(9, min(14, (w - lab_w - trend_w - yoy_w - 2) // len(periods)))
+        table_w = lab_w + col_w * len(periods) + 2 + trend_w + yoy_w
+        side_w = w - table_w - 4  # latest period as a bar per row, aligned to the table
+        self.sel = min(self.sel, len(rows) - 1)
+        self.focus_line = self.sel + 1
+        money = [abs(v[-1]) for lab, v in rows if v and v[-1] is not None and not lab.endswith("margin")
+                 and not lab.startswith("EPS")]
+        side_max = max(money or [1]) or 1
         hdr = Text(no_wrap=True)
         hdr.append(" " * lab_w)
         fmt = "%b %y" if self.quarterly else "FY%y"
@@ -560,13 +754,18 @@ class FaScreen(DataScreen):
             hdr.append(p_.strftime(fmt).rjust(col_w), _st(P.DIM))
         hdr.append("  " + "trend".ljust(trend_w), _st(P.DIM))
         hdr.append(("QoQ" if back == 1 and self.quarterly else "YoY").rjust(yoy_w), _st(P.DIM))
+        if side_w >= 12:
+            hdr.append("    " + f"latest {periods[-1].strftime(fmt)}", _st(P.DIM))
         out.append_text(hdr)
         out.append("\n")
-        for label, vals in rows:
+        for ri, (label, vals) in enumerate(rows):
             is_pct = label.endswith("margin")
             is_eps = label.startswith("EPS")
             row = Text(no_wrap=True)
-            row.append(f" {label:<{lab_w - 1}}", _st(P.MUTED if is_pct else P.TEXT, None, label in
+            if ri == self.sel:
+                row.append("▌", _st(P.ACCENT))
+                label = label[: lab_w - 2]
+            row.append(f"{'' if ri == self.sel else ' '}{label:<{lab_w - 1}}", _st(P.MUTED if is_pct else P.TEXT, None, label in
                                                     ("Revenue", "Net income", "Free CF", "Total assets")))
             for v in vals:
                 if is_pct:
@@ -591,8 +790,31 @@ class FaScreen(DataScreen):
                     col = BAD if g > 0 else GOOD
                 row.append(pctf(g, 0, True).rjust(yoy_w - 2), _st(col if g is not None else P.DIM))
                 row.append(" " + a, _st(col))
+            if ri == self.sel:
+                row.stylize(_st(None, P.RAISED), 1)
+            if side_w >= 12 and vals and vals[-1] is not None:
+                v = vals[-1]
+                frac = min(1.0, abs(v)) if is_pct else 1.0 if is_eps else abs(v) / side_max
+                col = P.MUTED if is_pct or is_eps else (BAD if v < 0 else P.CALL)
+                col = P.ACCENT if ri == self.sel else col
+                row.append("    ")
+                row.append_text(hbar(frac, side_w, _lerp_hex(col, P.PANEL, 0.35), None))
             out.append_text(row)
             out.append("\n")
+        # the selected row, large
+        label, vals = rows[self.sel]
+        is_pct, is_eps = label.endswith("margin"), label.startswith("EPS")
+        ch_h = max(8, h - len(rows) - 3)
+        out.append("\n")
+        out.append_text(section(label.upper(), w, "j k: row"))
+        out.append("\n")
+        groups = []
+        for i, (p_, v) in enumerate(zip(periods, vals)):
+            col = _lerp_hex(BAD if v is not None and v < 0 else P.MUTED if is_pct else P.CALL, P.PANEL, 0.3)
+            g = None if is_pct or i < back else A.growth(v, vals[i - back])
+            groups.append((p_.strftime(fmt) + (f" {pctf(g, 0, True)}" if g is not None else ""), v, None, col))
+        fmt_v = (lambda v: pctf(v, 1)) if is_pct else (lambda v: f"{v:.2f}") if is_eps else (lambda v: big(v))
+        out.append_text(Text("\n").join(vbars(groups, w, ch_h - 1, fmt_v)))
         return out
 
 
@@ -622,7 +844,14 @@ class EeScreen(DataScreen):
                   "60daysAgo": e["avg"] * 0.93, "90daysAgo": e["avg"] * 0.9} for e in eps]
         hist = [{"quarter": date.today() - timedelta(days=91 * (4 - i)), "epsActual": base * (0.7 + 0.1 * i),
                  "epsEstimate": base * (0.68 + 0.1 * i)} for i in range(4)]
-        return {"eps": eps, "rev": rev, "trend": trend, "history": hist, "next": date.today() + timedelta(days=30)}
+        dates = []
+        e = base * 0.2
+        for i in range(16):
+            e *= 1 + rnd.uniform(-0.05, 0.2)
+            dates.append({"date": date.today() - timedelta(days=91 * (16 - i)), "estimate": e,
+                          "actual": e * (1 + rnd.uniform(-0.06, 0.15))})
+        return {"eps": eps, "rev": rev, "trend": trend, "history": hist, "next": date.today() + timedelta(days=30),
+                "dates": dates}
 
     def chips(self, room: int) -> Text:
         data, _ = self.data()
@@ -639,7 +868,7 @@ class EeScreen(DataScreen):
             if eps0.get("growth") is not None:
                 g = eps0["growth"]
                 items.append(chip("y/y", pctf(g, 0, True), GOOD if g > 0 else BAD))
-        beats = [A.surprise(r.get("epsActual"), r.get("epsEstimate")) for r in data["history"]]
+        beats = [A.surprise(a, e) for _, a, e in self._reported(data)[-4:]]
         beats = [b for b in beats if b is not None]
         if beats:
             items.append(chip("beats", f"{sum(1 for b in beats if b > 0)}/{len(beats)}",
@@ -697,43 +926,64 @@ class EeScreen(DataScreen):
             out.append("\n")
         return out
 
-    def draw(self, data, w: int, h: int) -> Text:
-        trend = {t.get("period"): t for t in data.get("trend", [])}
-        out = Text(no_wrap=True)
-        out.append_text(self._est_block("EPS ESTIMATES", data["eps"], trend, False, w))
-        out.append("\n")
-        out.append_text(self._est_block("REVENUE ESTIMATES", data["rev"], {}, True, w))
-        out.append("\n")
-        out.append_text(section("EPS SURPRISES", w, "actual · estimate · miss ◀ ▶ beat"))
-        out.append("\n")
-        hist = [r for r in data["history"] if r.get("epsActual") is not None]
-        sur = [A.surprise(r.get("epsActual"), r.get("epsEstimate")) for r in hist]
+    @staticmethod
+    def _reported(data) -> list[tuple[date, float, float | None]]:
+        """(date, actual, estimate) oldest first: the long earnings-dates history, else Yahoo's last 4."""
+        rows = [(r["date"], r["actual"], r.get("estimate")) for r in data.get("dates") or [] if r.get("actual") is not None]
+        if not rows:
+            rows = [(r.get("quarter"), r["epsActual"], r.get("epsEstimate")) for r in data["history"]
+                    if r.get("epsActual") is not None]
+        return rows
+
+    def _surprises(self, rows, w: int, limit: int) -> list[Text]:
+        rows = list(reversed(rows))[:max(1, limit)]
+        out = [section("EPS SURPRISES", w, "miss ◀ ▶ beat")]
+        sur = [A.surprise(a, e) for _, a, e in rows]
         mx = max([abs(x) for x in sur if x is not None] or [0.01]) or 0.01
-        half = max(5, min((w - 40) // 2, 30))
-        for r, sv in zip(hist, sur):
-            q = r.get("quarter")
-            act, est = r.get("epsActual"), r.get("epsEstimate")
+        half = max(4, min((w - 32) // 2, 40))
+        for (q, act, est), sv in zip(rows, sur):
             col = GOOD if sv and sv > 0 else BAD if sv and sv < 0 else P.MUTED
             line = Text(no_wrap=True)
-            line.append(f" {q.strftime('%b %y') if hasattr(q, 'strftime') else q:<9}", _st(P.MUTED))
-            line.append(f"{act:>7.2f}", _st(P.TEXT, None, True))
-            line.append(f"{est:>7.2f}" if est is not None else " " * 7, _st(P.DIM))
-            line.append(f" {pctf(sv, 1, True):>7} ", _st(col))
+            line.append(f" {q.strftime('%b %y') if hasattr(q, 'strftime') else q:<7}", _st(P.MUTED))
+            line.append(f"{act:>6.2f}", _st(P.TEXT, None, True))
+            line.append(f"{est:>6.2f}" if est is not None else " " * 6, _st(P.DIM))
+            line.append(f" {pctf(sv, 1, True):>6} ", _st(col))
             n = round(abs(sv or 0) / mx * half)
             fill = _lerp_hex(col, P.PANEL, 0.25)
-            if sv is not None and sv < 0:
-                line.append(" " * (half - n), _st(None, P.RAISED))
-                line.append(" " * n, _st(None, fill))
-                line.append("│", _st(P.MUTED))
-                line.append(" " * half, _st(None, P.RAISED))
-            else:
-                line.append(" " * half, _st(None, P.RAISED))
-                line.append("│", _st(P.MUTED))
-                line.append(" " * n, _st(None, fill))
-                line.append(" " * (half - n), _st(None, P.RAISED))
-            out.append_text(line)
-            out.append("\n")
+            left = n if sv is not None and sv < 0 else 0
+            right = 0 if left else n
+            line.append(" " * (half - left), _st(None, None))
+            line.append("▆" * left, _st(fill))
+            line.append("│", _st(P.MUTED))
+            line.append("▆" * right, _st(fill))
+            out.append(line)
         return out
+
+    def _history(self, rows, w: int, h: int) -> list[Text]:
+        rows = rows[-max(4, min(len(rows), w // 6)):]
+        groups = []
+        for q, act, est in rows:
+            sv = A.surprise(act, est)
+            col = _lerp_hex(GOOD if sv and sv > 0 else BAD if sv and sv < 0 else P.MUTED, P.PANEL, 0.3)
+            groups.append((q.strftime("%b%y") if hasattr(q, "strftime") else str(q), act, est, col))
+        return [section("EPS HISTORY", w, "━ estimate")] + vbars(groups, w, h - 1)
+
+    def draw(self, data, w: int, h: int) -> Text:
+        trend = {t.get("period"): t for t in data.get("trend", [])}
+        rows = self._reported(data)
+        if w >= 150:
+            lw = int(w * 0.6)
+            rw = w - lw - 3
+            left = as_lines(self._est_block("EPS ESTIMATES", data["eps"], trend, False, lw))
+            left += [Text("")] + as_lines(self._est_block("REVENUE ESTIMATES", data["rev"], {}, True, lw))
+            right = self._surprises(rows, rw, len(left) - 1)
+            top = hjoin([left, right], [lw, rw], 3) + [Text("")]
+            return Text("\n").join(top + self._history(rows, w, max(8, h - len(top))))
+        out = as_lines(self._est_block("EPS ESTIMATES", data["eps"], trend, False, w))
+        out += [Text("")] + as_lines(self._est_block("REVENUE ESTIMATES", data["rev"], {}, True, w)) + [Text("")]
+        out += self._surprises(rows, w, 8) + [Text("")]
+        out += self._history(rows, w, max(8, h - len(out)))
+        return Text("\n").join(out)
 
 
 # ---------------------------------------------------------------- ANR
@@ -750,19 +1000,67 @@ class AnrScreen(DataScreen):
     def fetch(self, symbol: str):
         from . import fund as F
 
-        return F.fetch_anr(symbol)
+        blob = F.fetch_anr(symbol)
+        blob["dates"], blob["closes"] = [], []
+        _CACHE[self.key()] = (time.monotonic(), blob, "")
+        self.app.call_from_thread(self.paint)
+        try:
+            dates, closes = F.fetch_daily(symbol)
+            blob["dates"], blob["closes"] = dates[-252:], closes[-252:]
+        except Exception:
+            pass
+        return blob
 
     def demo(self):
         rnd = random.Random(self.sec.ticker)
+        n = 252
+        dates = [date.today() - timedelta(days=int((n - 1 - i) * 1.45)) for i in range(n)]
+        px, closes = self.sec.last * 0.8, []
+        for _ in range(n):
+            px *= math.exp(rnd.gauss(0.001, 0.02))
+            closes.append(px)
         recs = [{"period": f"-{i}m" if i else "0m", "strongBuy": 10 + i, "buy": 40 - i, "hold": 6, "sell": 1,
                  "strongSell": 0} for i in range(4)]
         p = self.sec.last
-        acts = [{"date": date.today() - timedelta(days=4 * i), "firm": f"Broker {chr(65 + i)}",
+        acts = [{"date": date.today() - timedelta(days=9 * i), "firm": f"Broker {i + 1}",
                  "to": rnd.choice(["Buy", "Overweight", "Neutral"]), "from": "Buy",
                  "action": rnd.choice(["main", "up", "down", "init"]), "pt": p * (1.2 + rnd.random() * 0.4),
-                 "pt_prev": p * (1.1 + rnd.random() * 0.4)} for i in range(12)]
+                 "pt_prev": p * (1.1 + rnd.random() * 0.4)} for i in range(30)]
         return {"recs": recs, "targets": {"current": p, "low": p * 0.8, "high": p * 2, "mean": p * 1.4,
-                                          "median": p * 1.35}, "actions": acts}
+                                          "median": p * 1.35}, "actions": acts, "dates": dates, "closes": closes}
+
+    def _pt_chart(self, data, w: int, h: int) -> list[Text]:
+        """Price over the last year with each broker's new target as a dot on its date."""
+        dates, closes = data.get("dates") or [], data.get("closes") or []
+        if len(closes) < 2:
+            return [section("TARGETS VS PRICE 1Y", w), Text("  loading…", _st(P.DIM))]
+        n = len(dates)
+        idx = {d: i for i, d in enumerate(dates)}
+        ups: list[float | None] = [None] * n
+        downs: list[float | None] = [None] * n
+        other: list[float | None] = [None] * n
+        for a in data["actions"]:
+            d, pt, pp = a.get("date"), a.get("pt"), a.get("pt_prev")
+            if not pt or not hasattr(d, "year") or d < dates[0]:
+                continue
+            i = idx.get(d)
+            if i is None:
+                i = max((j for j, x in enumerate(dates) if x <= d), default=n - 1)
+            (ups if pp and pt > pp else downs if pp and pt < pp else other)[i] = pt
+        labels, last_m = [], None
+        for i, dt in enumerate(dates):
+            if dt.month != last_m and dt.day <= 7:
+                labels.append((i, dt.strftime("%b")))
+                last_m = dt.month
+        chart = line_chart(w, h - 1, [(closes, P.MUTED, False), (other, P.ACCENT, True), (downs, BAD, True),
+                                      (ups, GOOD, True)], y_fmt=lambda v: f"{v:,.0f}", x_labels=labels, n_points=n)
+        head = Text(no_wrap=True)
+        head.append_text(section("TARGETS VS PRICE 1Y", w - 33))
+        head.append(" ━ price", _st(P.MUTED))
+        head.append("  ● raised", _st(GOOD))
+        head.append("  ● cut", _st(BAD))
+        head.append("  ● held", _st(P.ACCENT))
+        return [head] + as_lines(chart)
 
     def _summary(self, data) -> tuple[dict, float | None]:
         now = next((r for r in data["recs"] if r.get("period") == "0m"), data["recs"][0] if data["recs"] else {})
@@ -842,8 +1140,10 @@ class AnrScreen(DataScreen):
             put(hi_, f"{hi_:,.0f}")
             out.append("  " + "".join(labels), _st(P.MUTED))
             out.append("\n\n")
-        out.append_text(section("RECENT ACTIONS", w))
-        out.append("\n")
+        top = as_lines(out)
+        aw = 78
+        side = w >= aw + 50
+        acts = [section("RECENT ACTIONS", aw if side else w)]
         for a in data["actions"]:
             act = (a.get("action") or "").lower()
             g, col = {"up": ("▲", GOOD), "down": ("▼", BAD), "init": ("●", P.ACCENT)}.get(act, ("·", P.DIM))
@@ -862,6 +1162,11 @@ class AnrScreen(DataScreen):
                 up = A.upside(pt, price)
                 if up is not None:
                     line.append(f" {pctf(up, 0, True):>6}", _st(GOOD if up > 0 else BAD))
-            out.append_text(line)
-            out.append("\n")
-        return out
+            acts.append(line)
+        if side:
+            rest = max(10, h - len(top) - 1)
+            cw = w - aw - 3
+            body = hjoin([acts[:rest], self._pt_chart(data, cw, rest)], [aw, cw], 3)
+        else:
+            body = self._pt_chart(data, w, 14) + [Text("")] + acts
+        return Text("\n").join(top + [Text("")] + body if top and top[-1].plain.strip() else top + body)

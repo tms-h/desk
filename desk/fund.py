@@ -44,12 +44,41 @@ def fetch_des(symbol: str) -> dict:
             "trailingAnnualDividendYield", "payoutRatio", "beta", "fiftyTwoWeekLow", "fiftyTwoWeekHigh",
             "averageVolume", "sharesOutstanding", "floatShares", "shortPercentOfFloat", "shortRatio",
             "heldPercentInsiders", "heldPercentInstitutions", "currentPrice", "regularMarketPrice",
-            "longBusinessSummary", "totalRevenue", "ebitda"]
+            "longBusinessSummary", "totalRevenue", "ebitda", "industryKey"]
     out = {k: info.get(k) for k in keys}
     for k, v in list(out.items()):
         if k not in ("shortName", "longName", "sector", "industry", "country", "website", "exchange",
-                     "longBusinessSummary"):
+                     "longBusinessSummary", "industryKey"):
             out[k] = _num(v)
+    return out
+
+
+PEER_KEYS = ("shortName", "marketCap", "trailingPE", "forwardPE", "grossMargins", "operatingMargins",
+             "revenueGrowth", "returnOnEquity")
+
+
+def fetch_peers(symbol: str, industry_key: str | None, n: int = 4) -> list[dict]:
+    """The largest companies in the same Yahoo industry (by market weight), excluding `symbol`."""
+    import yfinance as yf
+
+    if not industry_key:
+        return []
+    tc = yf.Industry(industry_key).top_companies
+    if tc is None or tc.empty:
+        return []
+    out = []
+    for sym in tc.index:
+        if sym == symbol or len(out) >= n:
+            continue
+        try:
+            info = yf.Ticker(sym).info or {}
+        except Exception:
+            continue
+        if not info.get("marketCap"):
+            continue  # foreign listings Yahoo can't quote (e.g. SKHY)
+        d = {k: (info.get(k) if k == "shortName" else _num(info.get(k))) for k in PEER_KEYS}
+        d["symbol"] = sym
+        out.append(d)
     return out
 
 
@@ -103,6 +132,16 @@ def fetch_ee(symbol: str) -> dict:
     for r in out["history"]:
         q = r.get("quarter")
         r["quarter"] = q.date() if hasattr(q, "date") else q
+    out["dates"] = []  # longer reported-vs-estimate history, oldest first
+    try:
+        ed = t.get_earnings_dates(limit=20)
+        if ed is not None and not ed.empty:
+            for when, r in ed.sort_index().iterrows():
+                act, est = _num(r.get("Reported EPS")), _num(r.get("EPS Estimate"))
+                if act is not None:
+                    out["dates"].append({"date": when.date(), "actual": act, "estimate": est})
+    except Exception:
+        pass
     return out
 
 

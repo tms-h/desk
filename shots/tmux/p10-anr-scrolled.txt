@@ -8,27 +8,27 @@
  │        ━━━━━━━━━┃━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━◆━━━●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━        │
  │      180       214                             329 +54%                                                   515      │
  │                                                                                                                    │
+ │  TARGETS VS PRICE 1Y ─────────────────────────────────────────────────────────── ━ price  ● raised  ● cut  ● held  │
+ │                                                                                                          │         │
+ │                                                                                          ●               │         │
+ │                                                                                                          │         │
+ │                                                                ●                                         │         │
+ │ ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  ●·   ·┤     400 │
+ │                                                                                         ●●         ●     │         │
+ │                                                                   ●         ●        ●                   │         │
+ │                                                               ● ●●                     ●    ●●           │         │
+ │                                                             ▄                                      ▄▄▄   │         │
+ │ ·  ▄▄▄  ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  ▄▄▄▄▄▄▄█▀▀▀█▄██▄▄▄▄▄▄·▄▄▄▄▄▄▄▄▄█▀▀▀▀█▄█▀▀▀▀██▀▀▀▀·▀▀▀█┤     200 │
+ │ ▀██▀ ▀▀▀▀▀██▄██▀█▄▄█▀▀▀▀▀▀▀█▀▀██▀▀▀▀▀▀███▀██▄▄▄▄█▀▀▀    ▀▀             ▀▀▀▀     ▀▀                       │         │
+ │                                                                                                          │         │
+ │     Nov     Dec      Jan     Feb     Mar      Apr      May     Jun      Jul      Aug      Sep     Oct    └──────── │
+ │                                                                                                                    │
  │  RECENT ACTIONS ─────────────────────────────────────────────────────────────────────────────────────────────────  │
  │  01 Oct  · Cantor Fitzgerald      Overweight         350 →     350 ▸   +63%                                        │
  │  29 Sep  · Rosenblatt             Buy                390 →     390 ▸   +82%                                        │
  │  10 Sep  ● Piper Sandler          Overweight                   300     +40%                                        │
  │  04 Sep  · Rosenblatt             Buy                390 →     390 ▸   +82%                                        │
  │  04 Sep  · Needham                Buy                300 →     300 ▸   +40%                                        │
- │  27 Aug  · Citigroup              Buy                300 →     315 ▲   +47%                                        │
- │  27 Aug  · Mizuho                 Outperform         300 →     315 ▲   +47%                                        │
- │  27 Aug  · JP Morgan              Overweight         280 →     320 ▲   +49%                                        │
- │  27 Aug  · Bernstein              Outperform         315 →     400 ▲   +87%                                        │
- │  27 Aug  · RBC Capital            Outperform         300 →     330 ▲   +54%                                        │
- │  27 Aug  · UBS                    Buy                280 →     300 ▲   +40%                                        │
- │  27 Aug  · Oppenheimer            Outperform         265 →     315 ▲   +47%                                        │
- │  27 Aug  · Rosenblatt             Buy                325 →     390 ▲   +82%                                        │
- │  27 Aug  · Morgan Stanley         Overweight         288 →     300 ▲   +40%                                        │
- │  27 Aug  · Wedbush                Outperform         330 →     345 ▲   +61%                                        │
- │  27 Aug  · DA Davidson            Buy                300 →     300 ▸   +40%                                        │
- │  27 Aug  · Benchmark              Buy                335 →     335 ▸   +56%                                        │
- │  27 Aug  · Truist Securities      Buy                307 →     346 ▲   +62%                                        │
- │  27 Aug  · Evercore ISI Group     Outperform         413 →     465 ▲  +117%                                        │
- │  27 Aug  · Keybanc                Overweight         330 →     330 ▸   +54%                                        │
  ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
    NVDA  ❯ command:  NVDA OMON  ·  SKEW  ·  GP  ·  esc back
   ANR   ↑↓ j k scroll  tab EE  a-z command  esc back

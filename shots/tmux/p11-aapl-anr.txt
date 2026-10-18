@@ -11,24 +11,24 @@
  │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━●━━━━◆━┃━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━        │
  │      215                                                        329 -4%  343                              405      │
  │                                                                                                                    │
+ │  TARGETS VS PRICE 1Y ─────────────────────────────────────────────────────────── ━ price  ● raised  ● cut  ● held  │
+ │                                                                                                          │         │
+ │ ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   · ● ·   ·   ·   ·   ·┤     400 │
+ │                                                                       ●          ●           ● ●●●       │         │
+ │                                                                        ●    ●● ●  ●         ●      ●  ●  │         │
+ │ ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  ●·   ·   ·●  ▄   ·   ·   ·   ▄▄▄ · ▄▄▄┤     350 │
+ │                                                                             ▄█▄█▀█        ▄▄▄█▀▀▀▀▀█▀▀▀  │         │
+ │                                                               ▄▄▄▄    ●  ▄▄██  ▀ █▄▄▄ ▄█▄█▀ ▀▀           │         │
+ │ ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   · ▄▄██▀ ▀▀█ ▄▄▄▄·█  ·   · ● ▀▀▀ ·  ●·●  ·   ·   ·┤     300 │
+ │             ▄█▄▄▄▄              ▄                       ▄█▀       ▀▀▀  ██▀        ●                      │         │
+ │ ▄▄▄█▀█▀█▀██▀▀    ▀▀▀▀▀█▄      █▀▀█▄▄██▄▄           █▀██▀▀              ▀          ● ●      ●             │         │
+ │ █ ▀ ·   ·   ·   ·   ·  ▀▀▀█▄█▀▀ · ▀▀·  ▀▀█▄█▄▄█▀█▀▀▀·   ·   ·   ·   ·   ·   ●   ·   ·   ·   ·   ·   ·   ·┤     250 │
+ │                                                                                                          │         │
+ │     Nov     Dec      Jan     Feb     Mar      Apr      May     Jun      Jul      Aug      Sep     Oct    └──────── │
+ │                                                                                                                    │
  │  RECENT ACTIONS ─────────────────────────────────────────────────────────────────────────────────────────────────  │
  │  12 Oct  · JP Morgan              Overweight         340 →     360 ▲    +5%                                        │
  │  01 Oct  · Morgan Stanley         Overweight         360 →     355 ▼    +3%                                        │
- │  01 Oct  · Needham                Hold                                                                             │
- │  29 Sep  · Morgan Stanley         Overweight         360 →     360 ▸    +5%                                        │
- │  23 Sep  · B of A Securities      Buy                370 →     370 ▸    +8%                                        │
- │  18 Sep  · Evercore ISI Group     Outperform         365 →     380 ▲   +11%                                        │
- │  17 Sep  · B of A Securities      Buy                370 →     370 ▸    +8%                                        │
- │  10 Sep  · TD Cowen               Buy                400 →     400 ▸   +16%                                        │
- │  10 Sep  · Rosenblatt             Neutral            303 →     303 ▸   -12%                                        │
- │  10 Sep  · B of A Securities      Buy                380 →     370 ▼    +8%                                        │
- │  08 Sep  · HSBC                   Buy                366 →     366 ▸    +7%                                        │
- │  08 Sep  · Needham                Hold                                                                             │
- │  02 Sep  · Morgan Stanley         Overweight         360 →     360 ▸    +5%                                        │
- │  02 Sep  · DA Davidson            Neutral            270 →     270 ▸   -21%                                        │
- │  01 Sep  · Rosenblatt             Neutral            300 →     303 ▲   -12%                                        │
- │  17 Aug  ▲ Rothschild & Co        Buy                260 →     400 ▲   +16%                                        │
- │  10 Aug  ▼ Jefferies              Underperform       286 →     264 ▼   -23%                                        │
  ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
    AAPL  ❯ command:  NVDA OMON  ·  SKEW  ·  GP  ·  esc back
   ANR   ↑↓ j k scroll  tab EE  a-z command  esc back

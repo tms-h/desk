@@ -1,28 +1,28 @@
 
   FA   NVDA NVIDIA Corporation           INCOME   BALANCE SHEET   CASH FLOW    QUARTERLY
  ╭──────────────────────────────────────────────────────────────────────────────────────╮
- │                      Jul 25   Oct 25   Jan 26   Apr 26   Jul 26  trend        QoQ    │
- │  Cash & ST inv.       54.0B    60.6B    62.6B    80.6B    62.5B  ▅▆▆█▆     -22% ▼    │
- │  Total assets          141B     161B     207B     259B     320B  ▄▄▅▆█     +23% ▲    │
- │  Total debt           10.6B    10.5B    11.0B    12.3B    38.4B  ▂▂▂▃█    +211% ▲    │
+ │                      Jul 25   Oct 25   Jan 26   Apr 26   Jul 26  trend        YoY    │
+ │ ▌Cash & ST inv.       54.0B    60.6B    62.6B    80.6B    62.5B  ▅▆▆█▆     +16% ▲    │
+ │  Total assets          141B     161B     207B     259B     320B  ▄▄▅▆█    +128% ▲    │
+ │  Total debt           10.6B    10.5B    11.0B    12.3B    38.4B  ▂▂▂▃█    +262% ▲    │
  │  Net debt                 –        –        –        –    10.9B      █        –      │
- │  Total liabilities    40.6B    42.3B    49.5B    64.0B    91.3B  ▄▄▄▆█     +43% ▲    │
- │  Equity                100B     119B     157B     195B     229B  ▃▄▅▇█     +17% ▲    │
- │  Working capital      78.0B    90.4B    93.4B     107B     154B  ▄▅▅▆█     +44% ▲    │
- │  Shares out           24.3B    24.3B    24.3B    24.2B    24.1B  █████      -0% ▼    │
+ │  Total liabilities    40.6B    42.3B    49.5B    64.0B    91.3B  ▄▄▄▆█    +125% ▲    │
+ │  Equity                100B     119B     157B     195B     229B  ▃▄▅▇█    +129% ▲    │
+ │  Working capital      78.0B    90.4B    93.4B     107B     154B  ▄▅▅▆█     +98% ▲    │
+ │  Shares out           24.3B    24.3B    24.3B    24.2B    24.1B  █████      -1% ▼    │
+ │                                                                                      │
+ │  CASH & ST INV. ────────────────────────────────────────────────────────── j k: row  │
+ │                                                                                      │
+ │                    ▂▂▂▂▂▂▂▂▂▂      ▃▃▃▃▃▃▃▃▃▃                      ▃▃▃▃▃▃▃▃▃▃        │
+ │    ▆▆▆▆▆▆▆▆▆▆                                                                        │
  │                                                                                      │
  │                                                                                      │
  │                                                                                      │
  │                                                                                      │
- │                                                                                      │
- │                                                                                      │
- │                                                                                      │
- │                                                                                      │
- │                                                                                      │
- │                                                                                      │
- │                                                                                      │
+ │      54.0B           60.6B           62.6B           80.6B           62.5B           │
+ │      Jul 25          Oct 25          Jan 26          Apr 26       Jul 26 +16%        │
  │                                                                                      │
  ╰──────────────────────────────────────────────────────────────────────────────────────╯
    NVDA  ❯ command:  NVDA OMON  ·  SKEW  ·  GP  ·  esc back
-  FA   [ ] statement  p annual/quarterly  ↑↓ j k scroll  tab DES  a-z command  esc back
+  FA   ↑↓ j k row  [ ] statement  p annual/quarterly  tab DES  a-z command  esc back
                                                                       delayed BTC ● LIVE
