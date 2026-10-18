@@ -375,7 +375,52 @@ pub async fn fa(y: &Yahoo, sym: &str, quarterly: bool) -> Result<Fa, String> {
 }
 
 pub async fn ee(y: &Yahoo, sym: &str) -> Result<Ee, String> {
-    Ok(parse_ee(&summary(y, sym, "earningsTrend,earningsHistory,calendarEvents").await?))
+    let mut ee = parse_ee(&summary(y, sym, "earningsTrend,earningsHistory,calendarEvents").await?);
+    // The quoteSummary history is the last 4 quarters; the earnings calendar page goes back years (as
+    // yfinance's get_earnings_dates). Keep the short history if the page fails or changes shape.
+    let url = format!("https://finance.yahoo.com/calendar/earnings?symbol={}&offset=0&size=25", enc(sym));
+    if let Ok(html) = y.get_text(&url).await {
+        let long = parse_earnings_calendar(&html);
+        if !long.is_empty() {
+            ee.reported = long;
+        }
+    }
+    Ok(ee)
+}
+
+/// Rows of finance.yahoo.com/calendar/earnings: (date, reported EPS, estimate), oldest first, reported only.
+pub fn parse_earnings_calendar(html: &str) -> Vec<(NaiveDate, f64, Option<f64>)> {
+    fn cell<'a>(row: &'a str, name: &str) -> Option<String> {
+        let key = format!("data-testid-cell=\"{name}\"");
+        let i = row.find(&key)?;
+        let rest = &row[i..];
+        let start = rest.find('>')? + 1;
+        let end = rest.find("</td>")?;
+        let mut out = String::new();
+        let mut in_tag = false;
+        for ch in rest[start..end].chars() {
+            match ch {
+                '<' => in_tag = true,
+                '>' => in_tag = false,
+                c if !in_tag => out.push(c),
+                _ => {}
+            }
+        }
+        Some(out.split_whitespace().collect::<Vec<_>>().join(" "))
+    }
+    let num = |t: Option<String>| t.and_then(|t| t.replace(',', "").parse::<f64>().ok());
+    let mut out = vec![];
+    for row in html.split("data-testid=\"data-table-v2-row\"").skip(1) {
+        let Some(when) = cell(row, "startdatetime") else { continue };
+        let day = when.split(" at ").next().unwrap_or("");
+        let Ok(d) = NaiveDate::parse_from_str(day, "%B %d, %Y") else { continue };
+        if let Some(a) = num(cell(row, "epsactual")) {
+            out.push((d, a, num(cell(row, "epsestimate"))));
+        }
+    }
+    out.sort_by_key(|r| r.0);
+    out.dedup_by_key(|r| r.0);
+    out
 }
 
 pub async fn anr(y: &Yahoo, sym: &str) -> Result<Anr, String> {
@@ -642,6 +687,21 @@ pub fn demo_anr(ticker: &str, last: f64, today: NaiveDate) -> Anr {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_earnings_calendar_like_pandas() {
+        let html = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/nvda_earnings.html")).unwrap();
+        let want: Vec<(String, f64, Option<f64>)> = serde_json::from_str(
+            &std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/nvda_earnings_expected.json")).unwrap(),
+        )
+        .unwrap();
+        let got = parse_earnings_calendar(&html);
+        assert_eq!(got.len(), want.len());
+        for ((d, a, e), (wd, wa, we)) in got.iter().zip(&want) {
+            assert_eq!(d.to_string(), *wd);
+            assert!((a - wa).abs() < 1e-12 && e.zip(*we).is_none_or(|(x, y)| (x - y).abs() < 1e-12) && e.is_some() == we.is_some());
+        }
+    }
 
     #[test]
     fn parses_timeseries_and_summary() {

@@ -746,7 +746,10 @@ fn des(d: &Des, ticker: &str, last: f64, w: usize, h: usize) -> Vec<Ln> {
         }
     }
     let peers = des_peers(d, ticker, w, h);
-    let chart_h = (h as i64 - lines.len() as i64 - peers.len() as i64 - biz.len() as i64 - 2).max(8) as usize;
+    // A long business summary must not squash the chart: size the chart as if the summary were at most
+    // 3 lines; the rest runs below the fold (j/k scrolls to it).
+    let biz_room = biz.len().min(4) as i64;
+    let chart_h = (h as i64 - lines.len() as i64 - peers.len() as i64 - biz_room - 2).max(8) as usize;
     lines.extend(price_block(d.daily.as_ref(), d.daily.is_none(), w, chart_h));
     lines.push(blank());
     lines.extend(peers);

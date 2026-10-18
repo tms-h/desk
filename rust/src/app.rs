@@ -690,6 +690,14 @@ impl App {
         if found.is_none() && self.looks_like_symbol(toks[0]) {
             found = Some(self.ensure_security(toks[0]));
         }
+        if found.is_none() && self.live.is_none() && !is_func(toks[0]) && Tf::parse(toks[0]).is_none()
+            && toks[0].chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '^')
+            && toks[0].chars().all(|c| c.is_ascii_alphanumeric() || ".-=^".contains(c))
+            && toks.get(1).is_none_or(|t| is_func(t) || MARKET_KEYS.contains(t))
+        {
+            self.flash_msg(format!("demo: no data for {}", toks[0]));
+            return false;
+        }
         if let Some(i) = found {
             self.load_security(i);
             toks.remove(0);

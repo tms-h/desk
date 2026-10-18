@@ -252,6 +252,16 @@ impl Yahoo {
         r.json::<Value>().await.map_err(|e| short_err(&e.to_string()))
     }
 
+    /// A page as text (the earnings calendar is only on the HTML site).
+    pub(crate) async fn get_text(&self, url: &str) -> Result<String, String> {
+        let r = self.http.get(url).send().await.map_err(|e| short_err(&e.to_string()))?;
+        let st = r.status();
+        if !st.is_success() {
+            return Err(format!("HTTP {}", st.as_u16()));
+        }
+        r.text().await.map_err(|e| short_err(&e.to_string()))
+    }
+
     /// Yahoo's cookie + crumb: a cookie from fc.yahoo.com, then the crumb that goes with it.
     async fn crumb(&self, fresh: bool) -> Result<String, String> {
         let mut g = self.crumb.lock().await;
