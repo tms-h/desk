@@ -1,0 +1,5 @@
+textual==8.2.8
+rich==15.0.0
+yfinance==1.7.0
+websockets==17.2
+feedparser==6.0.14
