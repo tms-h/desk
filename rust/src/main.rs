@@ -5,6 +5,7 @@ mod chart;
 mod demo;
 mod live;
 mod model;
+mod options;
 mod theme;
 mod ui;
 

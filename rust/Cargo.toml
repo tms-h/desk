@@ -11,6 +11,7 @@ crossterm = "0.29.0"
 feed-rs = "3.0.0"
 futures-util = "0.3.34"
 iana-time-zone = "0.1.65"
+libm = "0.2"
 ratatui = "0.30.2"
 regex = "1.13.1"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }

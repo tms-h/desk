@@ -573,6 +573,7 @@ dependencies = [
  "feed-rs",
  "futures-util",
  "iana-time-zone",
+ "libm",
  "ratatui",
  "regex",
  "rustls",
