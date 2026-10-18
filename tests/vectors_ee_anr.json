@@ -1,0 +1,55 @@
+{
+ "consensus": [
+  {
+   "counts": {
+    "strongBuy": 10,
+    "buy": 49,
+    "hold": 2,
+    "sell": 1,
+    "strongSell": 0
+   },
+   "score": 1.903225806451613,
+   "label": "BUY"
+  },
+  {
+   "counts": {
+    "strongBuy": 0,
+    "buy": 0,
+    "hold": 0,
+    "sell": 0,
+    "strongSell": 0
+   },
+   "score": null,
+   "label": "\u2013"
+  }
+ ],
+ "upside": [
+  {
+   "target": 328.7,
+   "price": 183.2,
+   "out": 0.7942139737991267
+  },
+  {
+   "target": 100,
+   "price": 0,
+   "out": null
+  }
+ ],
+ "surprise": [
+  {
+   "actual": 1.05,
+   "estimate": 1.0,
+   "out": 0.050000000000000044
+  },
+  {
+   "actual": -0.2,
+   "estimate": -0.25,
+   "out": 0.19999999999999996
+  },
+  {
+   "actual": 1,
+   "estimate": 0,
+   "out": null
+  }
+ ]
+}

@@ -1,0 +1,55 @@
+{
+ "growth": [
+  {
+   "new": 120,
+   "old": 100,
+   "out": 0.2
+  },
+  {
+   "new": -50,
+   "old": -100,
+   "out": 0.5
+  },
+  {
+   "new": 10,
+   "old": 0,
+   "out": null
+  },
+  {
+   "new": null,
+   "old": 5,
+   "out": null
+  }
+ ],
+ "margin": [
+  {
+   "part": 30,
+   "revenue": 120,
+   "out": 0.25
+  },
+  {
+   "part": 5,
+   "revenue": 0,
+   "out": null
+  },
+  {
+   "part": null,
+   "revenue": 10,
+   "out": null
+  }
+ ],
+ "cagr": [
+  {
+   "first": 100,
+   "last": 200,
+   "years": 3,
+   "out": 0.2599210498948732
+  },
+  {
+   "first": -1,
+   "last": 5,
+   "years": 2,
+   "out": null
+  }
+ ]
+}

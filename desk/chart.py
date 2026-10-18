@@ -252,3 +252,101 @@ def _time_labels(times: list[datetime], tf: str, pw: int) -> list[tuple[int, str
     if tf == "6M":
         return out
     return out
+
+
+def line_chart(width: int, height: int, series: list[tuple[list[float | None], str, bool]],
+               y_fmt=lambda v: f"{v:.1f}", x_labels: list[tuple[int, str]] | None = None,
+               n_points: int | None = None, y_floor: float | None = None) -> Text:
+    """Several lines on one chart at half-cell vertical resolution (▀/▄ with fg/bg colours).
+
+    series: (values aligned to the same x points, colour, markers). Markers draw ● at each point
+    instead of a line (for sparse data like a few recorded days). x_labels: (point index, text)."""
+    axis_w = 9
+    pw = max(10, width - axis_w)
+    ph = max(3, height - 1)
+    n = n_points or max((len(v) for v, _, _ in series), default=0)
+    vals = [x for v, _, _ in series for x in v if x is not None]
+    out = Text(no_wrap=True, overflow="crop")
+    if n < 1 or not vals:
+        out.append("  no data", _st(P.DIM))
+        return out
+    lo, hi = min(vals), max(vals)
+    if y_floor is not None:
+        lo = min(lo, y_floor)
+    pad = (hi - lo) * 0.08 or abs(hi) * 0.05 or 1.0
+    lo, hi = lo - pad, hi + pad
+    py = ph * 2  # pixel rows
+
+    def col_of(i: int) -> int:
+        return 0 if n <= 1 else round(i * (pw - 1) / (n - 1))
+
+    def pix(v: float) -> int:  # 0 = top pixel
+        return max(0, min(py - 1, py - 1 - int(round((v - lo) / (hi - lo) * (py - 1)))))
+
+    buf: dict[tuple[int, int], str] = {}
+    marks: dict[tuple[int, int], str] = {}
+    for values, colour, markers in series:
+        prev: tuple[int, int] | None = None
+        cols: dict[int, list[int]] = {}
+        for i, v in enumerate(values):
+            if v is None:
+                prev = None
+                continue
+            c, p = col_of(i), pix(v)
+            if markers:
+                marks[(c, p // 2)] = colour
+                continue
+            cols.setdefault(c, []).append(p)
+            if prev is not None:  # join to the previous point: fill columns in between
+                pc, pp = prev
+                for cc in range(pc + 1, c):
+                    t = (cc - pc) / (c - pc)
+                    cols.setdefault(cc, []).append(round(pp + (p - pp) * t))
+            prev = (c, p)
+        for c, ps in cols.items():
+            # vertical run so steep moves stay connected to the next column
+            nxt = cols.get(c + 1)
+            lo_p, hi_p = min(ps), max(ps)
+            if nxt:
+                mid = (min(nxt) + max(nxt)) / 2
+                lo_p, hi_p = min(lo_p, int((lo_p + mid) / 2)), max(hi_p, int((hi_p + mid) / 2 + 0.5))
+            for p in range(lo_p, hi_p + 1):
+                buf[(c, p)] = colour
+
+    ticks = _nice_ticks(lo, hi, max(2, ph // 3))
+    tick_rows = {}
+    for t in ticks:
+        tick_rows[pix(t) // 2] = t
+    for r in range(ph):
+        row = _Row()
+        for c in range(pw):
+            if (c, r) in marks:
+                row.add("●", _st(marks[(c, r)]))
+                continue
+            a, b = buf.get((c, 2 * r)), buf.get((c, 2 * r + 1))
+            if a and b:
+                row.add("▀" if a != b else "█", _st(a, b if a != b else None))
+            elif a:
+                row.add("▀", _st(a))
+            elif b:
+                row.add("▄", _st(b))
+            elif r in tick_rows and c % 4 == 0:
+                row.add("·", _st(P.GRID))
+            else:
+                row.add(" ", _st())
+        line = row.flush()
+        if r in tick_rows:
+            line.append("┤ ", _st(P.GRID))
+            line.append(f"{y_fmt(tick_rows[r]):>{axis_w - 2}}", _st(P.MUTED))
+        else:
+            line.append("│", _st(P.GRID))
+        out.append_text(line)
+        out.append("\n")
+    axis = [" "] * pw
+    for i, lab in x_labels or []:
+        pos = min(pw - len(lab), max(0, col_of(i) - len(lab) // 2))
+        if all(ch == " " for ch in axis[max(0, pos - 1): pos + len(lab) + 1]):
+            axis[pos: pos + len(lab)] = list(lab)
+    out.append("".join(axis), _st(P.MUTED))
+    out.append("└" + "─" * (axis_w - 1), _st(P.GRID))
+    return out
