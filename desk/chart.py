@@ -307,9 +307,8 @@ def line_chart(width: int, height: int, series: list[tuple[list[float | None], s
             # vertical run so steep moves stay connected to the next column
             nxt = cols.get(c + 1)
             lo_p, hi_p = min(ps), max(ps)
-            if nxt:
-                mid = (min(nxt) + max(nxt)) / 2
-                lo_p, hi_p = min(lo_p, int((lo_p + mid) / 2)), max(hi_p, int((hi_p + mid) / 2 + 0.5))
+            if nxt:  # reach the neighbour's nearest pixel: no gaps on steep moves
+                lo_p, hi_p = min(lo_p, max(nxt)), max(hi_p, min(nxt))
             for p in range(lo_p, hi_p + 1):
                 buf[(c, p)] = colour
 

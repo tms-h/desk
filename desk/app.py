@@ -24,7 +24,11 @@ from . import palette as P
 from . import sources as S
 from .research import OmonScreen, ResearchScreen, SkewScreen
 
-RESEARCH_SCREENS = {"OMON": OmonScreen, "SKEW": SkewScreen}
+from .research_fund import AnrScreen, DesScreen, EeScreen, FaScreen, HivgScreen
+
+RESEARCH_SCREENS = {"OMON": OmonScreen, "SKEW": SkewScreen, "HIVG": HivgScreen, "DES": DesScreen,
+                    "FA": FaScreen, "EE": EeScreen, "ANR": AnrScreen}
+OPTION_FUNCS = ("OMON", "SKEW", "HIVG")
 from .widgets import (
     ChartHeader,
     Completions,
@@ -50,18 +54,22 @@ from .widgets import (
 FUNCS = {
     "GP": "price graph",
     "N": "news for the loaded security",
-    "DES": "description",
+    "DES": "description and fundamentals",
     "TOP": "top market news",
     "WEI": "world equity indices",
     "ECO": "economic calendar",
     "PORT": "portfolio",
     "OMON": "options monitor: chain with IV and greeks",
     "SKEW": "IV smile and term structure",
+    "HIVG": "implied vs 20/60-day realised vol",
+    "FA": "financial statements: income, balance sheet, cash flow",
+    "EE": "earnings estimates and surprises",
+    "ANR": "analyst ratings and price targets",
     "ADD": "add the loaded security to the watchlist (saved)",
     "RM": "remove the loaded security from the watchlist (saved)",
     "HELP": "all keys and commands",
 }
-SEC_FUNCS = ("GP", "N", "DES", "OMON", "SKEW")
+SEC_FUNCS = ("GP", "N", "DES", "OMON", "SKEW", "HIVG", "FA", "EE", "ANR")
 
 ET = ZoneInfo("America/New_York")
 CLOCKS = [("NY", ET), ("LDN", ZoneInfo("Europe/London")), ("HK", ZoneInfo("Asia/Hong_Kong")),
@@ -367,6 +375,9 @@ def help_body() -> Text:
     row("ctrl+p", "fuzzy search every ticker and function")
     row("?", "this help")
     row("OMON SKEW", "full-screen research: esc back, tab swaps, [ ] expiry")
+    row("HIVG", "implied vs realised vol (tab: SKEW)")
+    row("DES FA", "fundamentals; FA: [ ] statement, p annual/quarterly")
+    row("EE ANR", "estimates; analyst ratings and targets (tab swaps)")
     row("esc", "clear command, back to the watchlist")
     row("ctrl+q", "quit")
     head("Lists (watchlist, portfolio, news)")
@@ -663,7 +674,7 @@ class DeskApp(App):
         view = [("[ ]", "view")] if self.views else []
         if isinstance(f, Input):
             mode, h = "CMD", [("⏎", "run"), ("tab", "complete"), ("↑↓", "pick"), ("esc", "cancel"),
-                              ("GP N DES OMON SKEW TOP", "functions")]
+                              ("GP N DES FA EE ANR OMON SKEW HIVG TOP", "functions")]
         elif isinstance(f, TopStrip):
             mode, h = "MARKETS", [("←→ h l", "index"), ("↓ ⏎", "watchlist"), ("1-5", "range"),
                                   ("N⏎", "its news"), ("TOP⏎", "top news")] + view + tail
@@ -887,7 +898,7 @@ class DeskApp(App):
             if head in self.lookup and len(done) == 1:
                 s = self.lookup[head]
                 for n, k in enumerate(SEC_FUNCS):
-                    if s.kind == "index" and k == "DES":
+                    if s.kind == "index" and k in ("DES", "FA", "EE", "ANR"):
                         continue
                     h = prefix_hits(k, typed, len(head) + 1)
                     if h is not None:
@@ -978,14 +989,17 @@ class DeskApp(App):
             self.query_one(Portfolio).focus()
         elif func == "WEI":
             self.push_screen(FuncScreen("WEI · world equity indices", wei_body(self.idx)))
-        elif func == "DES":
+        elif func == "DES" and self.sec.kind == "index":
             self.push_screen(FuncScreen(f"{self.sec.ticker} DES", des_body(self.sec)))
         elif func == "ECO":
             eco = EcoCalendar(id="eco-modal")
             eco.styles.height = len(D.ECO) + 1
             self.push_screen(FuncScreen("ECO · economic calendar", eco, width=72))
         elif func in RESEARCH_SCREENS:
-            if self.sec.kind != "equity" and self.sec.yahoo not in ("^GSPC", "^NDX"):
+            if func not in OPTION_FUNCS and self.sec.kind != "equity":
+                status.flash(f"{self.sec.ticker} has no company fundamentals")
+                return True
+            if func in ("OMON", "SKEW") and self.sec.kind != "equity" and self.sec.yahoo not in ("^GSPC", "^NDX"):
                 status.flash(f"{self.sec.ticker} has no listed options here (stocks, ETFs, SPX, NDX)")
                 return True
             self.open_research(func, self.sec)

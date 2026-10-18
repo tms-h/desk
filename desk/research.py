@@ -29,6 +29,11 @@ from .widgets import HintFooter, crop
 RESEARCH_FUNCS = {
     "OMON": "options monitor: chain with IV and greeks",
     "SKEW": "IV smile and term structure",
+    "HIVG": "implied vs realised vol",
+    "DES": "description and fundamentals",
+    "FA": "financial statements",
+    "EE": "earnings estimates",
+    "ANR": "analyst ratings and price targets",
 }
 
 # ---------------------------------------------------------------- caches (shared across screen instances)
