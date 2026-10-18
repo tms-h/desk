@@ -145,11 +145,46 @@ def fetch_info(symbol: str) -> dict:
 # ---------------------------------------------------------------- news
 
 YAHOO_RSS = "https://feeds.finance.yahoo.com/rss/2.0/headline?s={s}&region=US&lang=en-US"
+GOOGLE_RSS = "https://news.google.com/rss/search?q={q}+when:7d&hl=en-US&gl=US&ceid=US:en"
 MARKET_FEEDS = [
-    ("CNBC", "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100003114"),
+    # CNBC Finance + Economy (its "Top News" feed mixes in lifestyle and personal finance)
+    ("CNBC", "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=10000664"),
+    ("CNBC", "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=20910258"),
     ("MW", "https://feeds.content.dowjones.io/public/rss/mw_topstories"),
     ("YF", YAHOO_RSS.format(s="%5EGSPC")),
 ]
+
+# Extra words that mean a headline is about this security (display code -> aliases).
+ALIASES = {
+    "NVDA": ["Nvidia", "Jensen Huang"], "AAPL": ["Apple", "iPhone", "Tim Cook"],
+    "MSFT": ["Microsoft", "Satya Nadella", "Azure"], "AMZN": ["Amazon", "AWS", "Andy Jassy"],
+    "GOOGL": ["Alphabet", "Google", "Sundar Pichai", "YouTube"], "GOOG": ["Alphabet", "Google"],
+    "META": ["Meta Platforms", "Facebook", "Instagram", "Zuckerberg", "WhatsApp"],
+    "TSLA": ["Tesla"], "AVGO": ["Broadcom", "Hock Tan"], "JPM": ["JPMorgan", "JP Morgan", "Jamie Dimon"],
+    "TSM": ["TSMC", "Taiwan Semiconductor"], "BHP": ["BHP"], "CBA": ["Commonwealth Bank", "CommBank"],
+    "BTC": ["Bitcoin", "crypto"], "WTI": ["oil", "crude", "OPEC"], "XAU": ["gold"],
+    "AUDUSD": ["Australian dollar", "Aussie dollar", "AUD", "RBA"], "NKY": ["Nikkei", "Japanese stocks"],
+    "HSI": ["Hang Seng", "Hong Kong stocks"], "AS51": ["ASX", "Australian shares"],
+}
+_NAME_JUNK = re.compile(r"[,.]|\b(Inc|Corp|Corporation|Company|Co|Holdings?|Ltd|Limited|Group|plc|PLC|"
+                        r"Platforms|Class [A-C]|N\.?V|S\.?A|AG|SE)\b")
+_SHORT_SRC = {"Reuters": "RTRS", "Bloomberg": "BBG", "Bloomberg.com": "BBG", "CNBC": "CNBC",
+              "The Wall Street Journal": "WSJ", "WSJ": "WSJ", "Financial Times": "FT", "MarketWatch": "MW",
+              "Yahoo Finance": "YF", "Barron's": "BARR", "The Motley Fool": "FOOL", "Investopedia": "INVP",
+              "Associated Press": "AP", "AP News": "AP", "Business Insider": "BI", "Forbes": "FRBS",
+              "Seeking Alpha": "SA", "Benzinga": "BZ", "The Verge": "VERG", "TechCrunch": "TC",
+              "The Australian Financial Review": "AFR", "AFR": "AFR", "ABC News": "ABC", "Nasdaq": "NDAQ"}
+
+# Personal-finance / advice / first-person columns (MarketWatch "Moneyist" etc.) are not market news.
+_ADVICE = re.compile(r"\b(I|I[’']m|I[’']ve|I[’']d|my|we[’']re|Should I|retire(e|ment|d)?|Social Security|401\(k\)|"
+                     r"IRA|inheritance|mortgage|Medicare|financial (adviser|advisor|planner)|Gen Z|renters?|"
+                     r"Moneyist|ethical|my (wife|husband|son|daughter|kids))\b", re.I)
+_FIRST_PERSON = re.compile(r"(^|\s)(I|I[’']m|I[’']ve|my|My)\b")
+
+# Ticker-page spam from aggregators: option chains, 13F filings, quote pages.
+_JUNK = re.compile(r"\b(put|call) \(|Stock Price, News, Quote|Stock forecasts?\b|interactive stock chart|"
+                   r"Shares? of .{0,80}\b(Acquired|Sold|Purchased|Bought) by|\b(Stake|Position|Holdings?) in .{0,60}"
+                   r"\b(Raised|Lowered|Trimmed|Boosted|Increased|Decreased|Cut)\b|\$[A-Z]{1,5} (Acquired|Sold)", re.I)
 
 _POS = re.compile(r"\b(beat|beats|surge|surges|soar|soars|jump|jumps|rall(y|ies)|record|upgrade[sd]?|gain[s]?|"
                   r"rise[s]?|climb[s]?|tops|strong|boost[s]?|raise[sd]?|wins?|bullish|outperform)\b", re.I)
@@ -162,7 +197,35 @@ def sentiment(title: str) -> int:
     return 1 if p > n else -1 if n > p else 0
 
 
-def _parse_feed(label: str, url: str) -> list[tuple[str, int, str, int]]:
+def is_advice(title: str) -> bool:
+    return bool(_FIRST_PERSON.search(title) or _ADVICE.search(title) and "?" in title)
+
+
+def match_terms(code: str, name: str) -> list[str]:
+    terms = [code] + ALIASES.get(code, [])
+    core = " ".join(_NAME_JUNK.sub(" ", name or "").split())
+    if core and core.upper() != code and len(core) > 2:
+        terms.append(core)
+    return terms
+
+
+def _matcher(terms: list[str]):
+    # tickers match case-sensitively as whole words (so META != "meta"), names case-insensitively
+    pats = [re.compile(rf"(?<![\w$]){re.escape(t)}(?!\w)", 0 if t.isupper() else re.I) for t in terms if t]
+    return lambda text: any(p.search(text) for p in pats)
+
+
+def _short_src(name: str) -> str:
+    if name in _SHORT_SRC:
+        return _SHORT_SRC[name]
+    words = [w for w in re.sub(r"^The\s+|\.com$", "", name).split() if w[:1].isalnum()]
+    if len(words) >= 2:
+        return "".join(w[0] for w in words[:4]).upper()
+    return (words[0] if words else "WEB")[:4].upper()
+
+
+def _parse_feed(label: str, url: str) -> list[tuple[str, int, str, int, str]]:
+    """(source, age minutes, headline, sentiment, summary)."""
     import feedparser
 
     f = feedparser.parse(url, agent="Mozilla/5.0 (desk terminal)")
@@ -172,9 +235,16 @@ def _parse_feed(label: str, url: str) -> list[tuple[str, int, str, int]]:
         title = (e.get("title") or "").strip()
         if not title:
             continue
+        src = label
+        if label == "GN":  # Google News: "Headline - Publisher"
+            pub = (e.get("source") or {}).get("title") or ""
+            if pub and title.endswith(" - " + pub):
+                title = title[: -len(pub) - 3].strip()
+            src = _short_src(pub) if pub else "WEB"
         ts = e.get("published_parsed") or e.get("updated_parsed")
         age = int((now - time.mktime(ts) + _utc_offset()) // 60) if ts else 0
-        out.append((label, max(0, age), title, sentiment(title)))
+        summary = "" if label == "GN" else re.sub(r"<[^>]+>", " ", e.get("summary") or "")
+        out.append((src, max(0, age), title, sentiment(title), summary))
     return out
 
 
@@ -183,23 +253,34 @@ def _utc_offset() -> float:
     return datetime.now().astimezone().utcoffset().total_seconds()
 
 
-def fetch_news(symbol: str | None) -> list[tuple[str, int, str, int]]:
-    """Per-ticker Yahoo headlines, or market headlines (CNBC + MarketWatch + Yahoo S&P) for None."""
+def fetch_news(symbol: str | None, code: str = "", name: str = "") -> list[tuple[str, int, str, int]]:
+    """Company news for `symbol` (Yahoo + Google News, kept only if it names the company),
+    or market headlines (CNBC + MarketWatch + Yahoo S&P, minus personal-finance columns) for None."""
+    from urllib.parse import quote_plus
+
     if symbol:
-        items = _parse_feed("YF", YAHOO_RSS.format(s=symbol.replace("^", "%5E")))
+        terms = match_terms(code or display_code(symbol), name)
+        hit = _matcher(terms)
+        q = " OR ".join(f'"{t}"' for t in terms[:3] if t != "crypto")
+        feeds = [("YF", YAHOO_RSS.format(s=symbol.replace("^", "%5E"))), ("GN", GOOGLE_RSS.format(q=quote_plus(q)))]
+        keep = lambda it: hit(it[2]) or hit(it[4])  # noqa: E731
     else:
-        items = []
-        for label, url in MARKET_FEEDS:
-            try:
-                items += _parse_feed(label, url)
-            except Exception:
-                continue
+        feeds = MARKET_FEEDS
+        keep = lambda it: True  # noqa: E731
+    items = []
+    for label, url in feeds:
+        try:
+            items += _parse_feed(label, url)
+        except Exception:
+            continue
     seen, uniq = set(), []
     for it in sorted(items, key=lambda x: x[1]):
-        key = it[2].lower()[:60]
+        if it[1] > 7 * 24 * 60 or is_advice(it[2]) or _JUNK.search(it[2]) or not keep(it):
+            continue
+        key = re.sub(r"\W", "", it[2].lower())[:50]
         if key not in seen:
             seen.add(key)
-            uniq.append(it)
+            uniq.append(it[:4])
     return uniq[:30]
 
 

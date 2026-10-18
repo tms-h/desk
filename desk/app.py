@@ -1041,7 +1041,12 @@ class DeskApp(App):
     @work(thread=True, group="news")
     def _fetch_news(self, key: str) -> None:
         try:
-            items, err = L.fetch_news(None if key == "__market__" else key), ""
+            if key == "__market__":
+                items = L.fetch_news(None)
+            else:
+                s = next((x for x in self.lookup.values() if x.yahoo == key), None)
+                items = L.fetch_news(key, s.ticker if s else "", s.name if s else "")
+            err = ""
         except Exception as e:
             items, err = [], str(e)[:50]
         self.call_from_thread(self._apply_news, key, items, err)
@@ -1057,7 +1062,7 @@ class DeskApp(App):
             D.TOP_STORIES[:] = [(src, age, head) for src, age, head, _ in items[:12]]
             self.query_one(TopStories).refresh()
         showing = "__market__" if self.news_mode == "top" else self._news_key(self.sec)
-        if key == showing and items:
+        if key == showing:
             self.query_one(NewsFeed).set_items(items)
         self._notes()
 
@@ -1078,7 +1083,10 @@ class DeskApp(App):
         if nkey in self._news_inflight and nkey not in self._news:
             nnote = "loading…"
         elif nkey in self._news_err and nkey not in self._news:
-            nnote = "no feed"
+            nnote = "no feed" if self._news_err[nkey] != "no headlines" else ""
+        feed = self.query_one(NewsFeed)
+        feed.empty = ("loading headlines…" if nnote == "loading…" else
+                      "no recent market news" if nkey == "__market__" else "no recent company news")
         self.query_one("#news-panel").border_subtitle = nnote
         self.query_one("#watch-panel").border_subtitle = "" if self.quotes_at else (
             "no data" if self.quote_err else "loading…")

@@ -670,6 +670,7 @@ class NewsFeed(CursorList):
     def __init__(self, **kw) -> None:
         super().__init__(**kw)
         self.items: list[tuple[str, int, str, int]] = []
+        self.empty = ""
 
     def count(self) -> int:
         return len(self.items)
@@ -692,6 +693,8 @@ class NewsFeed(CursorList):
         out = Text(no_wrap=True, overflow="crop")
         focused = self.has_focus
         compact = h < 12 or w < 34  # one line per headline when space is tight
+        if not self.items and self.empty:
+            out.append(f"  {self.empty}", Style(color=P.DIM))
         wrapped = [wrap(it[2], w - 3, 1 if compact else 2) for it in self.items]
         heights = [1 + len(ls) + (0 if compact else 1) for ls in wrapped]
         # scroll so the cursor item is fully visible
