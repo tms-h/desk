@@ -60,6 +60,8 @@ class Security:
     series: dict[str, list[float]] = field(default_factory=dict)
     volumes: dict[str, list[float]] = field(default_factory=dict)
     spark: list[float] = field(default_factory=list)
+    kind: str = "equity"  # equity | index
+    fmt: str = "{:,.2f}"
 
     @property
     def prev_close(self) -> float:
@@ -141,14 +143,29 @@ def _make_series(rng: random.Random, sec: Security) -> None:
     sec.spark = sec.series["1M"][::8][-22:]
 
 
-def load() -> list[Security]:
+INDEX_VOL = {"SPX": 0.009, "NDX": 0.012, "DJI": 0.008, "NKY": 0.013, "HSI": 0.015, "AS51": 0.008,
+             "DXY": 0.004, "AUDUSD": 0.006, "WTI": 0.02, "XAU": 0.01, "BTC": 0.03}
+INDEX_KIND = {"SPX": "US equity index", "NDX": "US equity index", "DJI": "US equity index",
+              "NKY": "Japan equity index", "HSI": "Hong Kong equity index", "AS51": "Australia equity index",
+              "DXY": "Currency index", "AUDUSD": "FX spot", "WTI": "Crude oil future", "XAU": "Gold spot",
+              "BTC": "Crypto spot"}
+
+
+def load() -> tuple[list[Security], list[Security]]:
+    """Returns (equities, indices). Indices are full securities: chart, news, stats."""
     rng = random.Random(SEED)
     secs = []
     for t, name, ex, last, chg, vol, avg, cap, pe, sector, dvol in _RAW:
         s = Security(t, name, ex, last, chg, vol * 1e6, avg * 1e6, cap * 1e9, pe, sector, dvol)
         _make_series(rng, s)
         secs.append(s)
-    return secs
+    idx = []
+    for ix in INDICES:
+        s = Security(ix.code, INDEX_NAMES[ix.code], "INDEX", ix.last, ix.chg_pct, 0, 0, 0, 0,
+                     INDEX_KIND[ix.code], INDEX_VOL[ix.code], kind="index", fmt=ix.fmt)
+        _make_series(rng, s)
+        idx.append(s)
+    return secs, idx
 
 
 def axis_times(tf: str, n: int, now: datetime) -> list[datetime]:
@@ -225,6 +242,11 @@ _GENERIC = [
     ("FT", "{n} CFO says spending discipline will continue into 2027", 0),
     ("CNBC", "Unusual options activity spotted in {n} weekly calls", 0),
     ("BBG", "{n} cut to neutral on valuation after 30% run", -1),
+    ("RTRS", "{n} board approves $10B buyback extension", 1),
+    ("DJ", "{n} insiders sold shares last week, filings show", -1),
+    ("FT", "Activist builds small stake in {n}, people familiar say", 0),
+    ("WSJ", "{n} wins large multi-year supply contract", 1),
+    ("BBG", "{n} implied volatility drops to lowest in three months", 0),
 ]
 
 TOP_STORIES = [
@@ -235,14 +257,63 @@ TOP_STORIES = [
     ("AFR", 58, "RBA's Bullock: inflation 'back in band' opens door to easing"),
     ("WSJ", 77, "Treasury refunding to lean on bills, keeping coupon sizes unchanged"),
     ("BBG", 96, "Hong Kong IPO pipeline swells to busiest quarter since 2021"),
+    ("RTRS", 118, "ECB's Lagarde says policy 'in a good place' as inflation nears 2%"),
+    ("FT", 150, "Private credit funds face first test as default rates tick higher"),
+    ("CNBC", 190, "S&P 500 earnings season: 81% of reporters beat estimates so far"),
+    ("NIKKEI", 230, "Toyota raises full-year outlook on weaker yen and hybrid demand"),
+    ("AFR", 300, "Iron ore slips as China property starts fall for 19th month"),
+]
+
+MACRO = [
+    ("BBG", 2, "S&P 500 edges toward record as megacap tech offsets bank weakness", 1),
+    ("RTRS", 11, "Treasury 10-year yield falls to 4.02% after soft retail sales print", 1),
+    ("WSJ", 26, "Fed funds futures now price 80% chance of December cut", 1),
+    ("DJ", 39, "VIX slips below 15 as dealers' gamma turns positive", 0),
+    ("FT", 64, "Equity breadth narrows: top 10 stocks now 39% of S&P 500 weight", -1),
+    ("CNBC", 82, "Small caps lag again as Russell 2000 falls 0.9%", -1),
+    ("BBG", 115, "Buyback blackout window ends for most S&P 500 companies next week", 1),
+    ("RTRS", 160, "Strategists lift year-end S&P 500 targets to as high as 7,000", 1),
+    ("DJ", 210, "Energy sector drags as crude extends weekly decline", -1),
+    ("WSJ", 280, "Corporate bond spreads tighten to tightest since 1998", 0),
+    ("FT", 340, "Margin debt hits record, raising froth concerns", -1),
+    ("BBG", 400, "Options volume on index products sets another daily record", 0),
+]
+
+ASSET_NEWS = {
+    "NKY": [("NIKKEI", 8, "Nikkei 225 closes at record as exporters rally on weak yen", 1),
+            ("BBG", 40, "BOJ's Ueda keeps door open to December hike", -1)],
+    "HSI": [("BBG", 14, "Hang Seng slides as property developers sink on funding worries", -1),
+            ("RTRS", 55, "Southbound flows into Hong Kong stocks hit weekly record", 1)],
+    "AS51": [("AFR", 5, "ASX 200 lifts as banks offset miners; CBA hits fresh high", 1),
+             ("AFR", 47, "RBA rate-cut bets firm after soft monthly CPI", 1)],
+    "WTI": [("RTRS", 7, "Oil heads for weekly loss as OPEC+ readies December supply hike", -1),
+            ("BBG", 36, "US crude inventories rise 3.1M barrels, more than expected", -1)],
+    "XAU": [("BBG", 9, "Gold climbs as real yields fall and central banks keep buying", 1),
+            ("FT", 70, "Gold ETF inflows on track for best quarter since 2020", 1)],
+    "BTC": [("BBG", 3, "Bitcoin tops $112,000 as spot ETF inflows resume", 1),
+            ("CNBC", 44, "Crypto exchange volumes jump to six-month high", 0)],
+    "DXY": [("RTRS", 18, "Dollar softens as traders add to Fed easing bets", -1)],
+    "AUDUSD": [("AFR", 21, "Aussie dollar firms on strong China data", 1)],
+}
+
+# Portfolio: ticker, qty, avg cost
+PORTFOLIO = [
+    ("NVDA", 120, 142.10),
+    ("MSFT", 40, 421.55),
+    ("TSLA", 25, 480.20),
+    ("AVGO", 60, 288.40),
+    ("JPM", 80, 251.75),
 ]
 
 
 def news_for(sec: Security) -> list[tuple[str, int, str, int]]:
+    if sec.kind == "index":
+        own = ASSET_NEWS.get(sec.ticker, [])
+        return sorted(own + MACRO, key=lambda x: x[1])
     rng = random.Random(sec.ticker)
     short = sec.name.split(" ")[0]
     own = NEWS.get(sec.ticker, [])
-    items = rng.sample(_GENERIC, min(len(_GENERIC), max(0, 8 - len(own))))
+    items = rng.sample(_GENERIC, min(len(_GENERIC), max(0, 12 - len(own))))
     start = own[-1][1] if own else 3
     ages = sorted(rng.randint(start + 5, start + 900) for _ in items)
     return own + [(src, age, h.format(n=short), s) for (src, h, s), age in zip(items, ages)]
