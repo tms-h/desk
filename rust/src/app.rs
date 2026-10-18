@@ -10,18 +10,22 @@ use std::time::{Duration, Instant};
 pub const FUNCS: &[(&str, &str)] = &[
     ("GP", "price graph"),
     ("N", "news for the loaded security"),
-    ("DES", "description"),
+    ("DES", "description: valuation, margins, balance, peers"),
     ("TOP", "top market news"),
     ("WEI", "world equity indices"),
     ("ECO", "economic calendar"),
     ("PORT", "portfolio"),
     ("OMON", "options monitor: chain with IV and greeks"),
     ("SKEW", "IV smile and term structure"),
+    ("HIVG", "realised vs implied vol"),
+    ("FA", "financial statements"),
+    ("EE", "earnings estimates and surprises"),
+    ("ANR", "analyst ratings and price targets"),
     ("ADD", "add the loaded security to the watchlist (saved)"),
     ("RM", "remove the loaded security from the watchlist (saved)"),
     ("HELP", "all keys and commands"),
 ];
-const SEC_FUNCS: &[&str] = &["GP", "N", "DES", "OMON", "SKEW"];
+const SEC_FUNCS: &[&str] = &["GP", "N", "DES", "OMON", "SKEW", "HIVG", "FA", "EE", "ANR"];
 /// Bloomberg yellow keys and country codes after a ticker: `NVDA US Equity GP`.
 const MARKET_KEYS: &[&str] = &["EQUITY", "INDEX", "CURNCY", "COMDTY", "GOVT", "CORP", "US", "AU", "HK", "JP", "LN"];
 
@@ -740,13 +744,9 @@ impl App {
                 self.fix_focus();
             }
             "WEI" => self.modal_func("WEI · world equity indices", crate::ui::wei_body(self), 66),
-            "DES" => {
-                let b = crate::ui::des_body(self.sec(), self.demo);
-                self.modal_func(&format!("{} DES", self.sec().ticker), b, 66)
-            }
             "ECO" => self.modal_func("ECO · economic calendar", crate::ui::eco_body(70), 72),
             "HELP" => self.help(),
-            "OMON" | "SKEW" => {
+            "OMON" | "SKEW" | "HIVG" | "DES" | "FA" | "EE" | "ANR" => {
                 if let Some(f) = crate::research::Func::parse(&func) {
                     self.open_research(f, self.sel);
                 }

@@ -124,15 +124,46 @@ pub fn draw(buf: &mut Buffer, area: Rect, app: &mut App) -> Rect {
     let focused = app.focus != Focus::Cmd;
     let sub = if app.demo { "SIMULATED" } else { "" };
     let inner = ui::panel(buf, panel_r, &Ln::new(), sub, focused);
+    let mut scroll: Option<(usize, Option<usize>)> = None;
     match r.func {
         Func::Omon => draw_omon(buf, inner, app, r),
         Func::Skew => draw_skew(buf, inner, app, r),
+        _ => scroll = Some(draw_data(buf, inner, app, r)),
     }
     let cmd = Rect::new(1, h - 3, w.saturating_sub(2), 1);
     draw_cmdline(buf, cmd, app, r);
     ui::draw_hints(buf, Rect::new(1, h - 2, w.saturating_sub(2), 1), app);
     draw_status(buf, Rect::new(1, h - 1, w.saturating_sub(2), 1), app);
+    if let (Some((top, sel)), Some(r)) = (scroll, app.research.as_mut()) {
+        // keep scroll and cursor within what was drawn, so keys never run off the end
+        r.top = top;
+        if let Some(s) = sel {
+            r.fa_sel = s;
+        }
+    }
     cmd
+}
+
+/// HIVG/DES/FA/EE/ANR: lines from ui_fund, scrolled. Returns the clamped (top, cursor row).
+fn draw_data(buf: &mut Buffer, a: Rect, app: &App, r: &Research) -> (usize, Option<usize>) {
+    let (w, h) = (a.width as usize, a.height as usize);
+    if w < 20 || h < 4 {
+        return (r.top, None);
+    }
+    let (lines, focus, sel) = crate::ui_fund::body(app, r, w, h);
+    let mut top = r.top;
+    if r.func != Func::Hivg {
+        if let Some(f) = focus {
+            top = top.max((f + 1).saturating_sub(h)).min(f);
+        }
+        top = top.min(lines.len().saturating_sub(h));
+    } else {
+        top = 0;
+    }
+    for (i, ln) in lines.iter().skip(top).take(h).enumerate() {
+        draw_ln(buf, a.x, a.y + i as u16, a.width, ln);
+    }
+    (top, sel)
 }
 
 fn chip(label: &str, value: &str, colour: Color) -> Ln {
@@ -140,6 +171,9 @@ fn chip(label: &str, value: &str, colour: Color) -> Ln {
 }
 
 fn chips(app: &App, r: &Research, room: usize) -> Ln {
+    if !r.func.is_options() {
+        return fill_chips(crate::ui_fund::chips(app, r), room);
+    }
     let (ch, _) = r.chain(&app.opt, r.exp_i);
     let sec = &app.all[r.sec];
     let mut items = vec![];
@@ -180,6 +214,10 @@ fn chips(app: &App, r: &Research, room: usize) -> Ln {
     {
         items.push(chip("vs", &short_date(*d), T::MUTED));
     }
+    fill_chips(items, room)
+}
+
+fn fill_chips(items: Vec<Ln>, room: usize) -> Ln {
     let mut out = Ln::new();
     for c in items {
         if out.width() + c.width() + 1 > room {
@@ -220,10 +258,7 @@ fn draw_cmdline(buf: &mut Buffer, rr: Rect, app: &App, r: &Research) {
         ln.push(" ", fg_bg(T::BG, T::ACCENT));
     }
     if app.cmd.is_empty() {
-        ln.push(format!("command:  {} {}  ·  {}  ·  GP  ·  esc back", sec.ticker, r.func.label(), match r.func {
-            Func::Omon => "SKEW",
-            Func::Skew => "OMON",
-        }), fg(T::DIM));
+        ln.push(format!("command:  {} {}  ·  {}  ·  GP  ·  esc back", sec.ticker, r.func.label(), r.func.swap().label()), fg(T::DIM));
     }
     draw_ln(buf, rr.x, rr.y, rr.width, &ln);
 }
@@ -251,6 +286,7 @@ pub fn hints(func: Func) -> Vec<(&'static str, &'static str)> {
     match func {
         Func::Omon => vec![("↑↓ j k", "strike"), ("[ ]", "expiry"), ("home", "ATM"), ("tab", "SKEW"), ("a-z", "command"), ("esc", "back")],
         Func::Skew => vec![("[ ]", "expiry"), ("c", "compare"), ("m", "strike/%"), ("tab", "OMON"), ("a-z", "command"), ("esc", "back")],
+        _ => crate::ui_fund::hints(func),
     }
 }
 

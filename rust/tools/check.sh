@@ -42,6 +42,20 @@ tmux resize-window -t $S -x 80 -y 24; sleep 0.4; cap skew-80x24
 tmux send-keys -t $S Tab; sleep 0.3; cap omon-80x24
 type "AAPL OMON"; tmux send-keys -t $S Enter; sleep 0.4; cap omon-aapl
 tmux send-keys -t $S Escape; sleep 0.3; cap back-to-dashboard
+# phase-2 research screens: open each, scroll, swap, resize small and large
+tmux resize-window -t $S -x 200 -y 50; sleep 0.3
+for f in HIVG DES FA EE ANR; do
+  type "NVDA $f"; tmux send-keys -t $S Enter; sleep 0.5; cap fund-$f
+  for k in j j j PageDown PageUp; do tmux send-keys -t $S "$k"; sleep 0.08; done
+done
+type "NVDA FA"; tmux send-keys -t $S Enter; sleep 0.3
+for k in ']' ']' p j j j '[' p; do tmux send-keys -t $S "$k"; sleep 0.1; done; sleep 0.3; cap fa-keys
+tmux resize-window -t $S -x 80 -y 24; sleep 0.4; cap fa-80x24
+tmux send-keys -t $S Tab; sleep 0.3; cap des-80x24
+tmux resize-window -t $S -x 300 -y 80; sleep 0.4; cap des-300x80
+type "AAPL EE"; tmux send-keys -t $S Enter; sleep 0.4; tmux send-keys -t $S Tab; sleep 0.3; cap anr-aapl
+tmux resize-window -t $S -x 200 -y 50; sleep 0.3
+tmux send-keys -t $S Escape; sleep 0.3; cap back-again
 for i in $(seq 1 30); do tmux send-keys -t $S j; sleep 0.05; tmux send-keys -t $S k; sleep 0.05; done
 tmux send-keys -t $S C-q; sleep 0.3
 tmux kill-session -t $S 2>/dev/null

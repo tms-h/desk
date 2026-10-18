@@ -3,6 +3,8 @@
 //! back over the UI channel; the render path never touches the network.
 use crate::model::{NewsItem, Tf};
 use crate::options::{self, Chain};
+use crate::fund;
+use crate::research::Func;
 use crate::Msg;
 use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
 use regex::Regex;
@@ -56,6 +58,8 @@ pub enum Req {
     Chain(String, Option<NaiveDate>, Option<f64>),
     /// Several expiries one after another (the term structure), so Yahoo sees one request at a time.
     Term(String, Vec<NaiveDate>, Option<f64>),
+    /// Research data: key, function, Yahoo symbol, quarterly (FA)
+    Fund(String, Func, String, bool),
 }
 
 /// One options response: every listed expiry plus the chain for the requested one.
@@ -74,6 +78,8 @@ pub enum Resp {
     Btc(f64, f64),
     BtcDown,
     Chain(String, Option<NaiveDate>, Result<OptData, String>),
+    /// May arrive several times per key as parts load (fundamentals first, then chart, peers…).
+    Fund(String, Result<fund::Blob, String>),
 }
 
 /// Start the data runtime on its own thread. Returns the request sender.
@@ -94,6 +100,10 @@ pub fn spawn(ui: mpsc::Sender<Msg>) -> tokio::sync::mpsc::UnboundedSender<Req> {
                 tokio::spawn(btc_stream(ui.clone()));
                 while let Some(req) = rx.recv().await {
                     let (y, ui) = (y.clone(), ui.clone());
+                    if let Req::Fund(key, func, sym, q) = req {
+                        tokio::spawn(fund_task(y, ui, key, func, sym, q));
+                        continue;
+                    }
                     tokio::spawn(async move {
                         for r in handle(&y, req).await {
                             if ui.send(Msg::Data(r)).is_err() {
@@ -136,6 +146,7 @@ async fn handle(y: &Yahoo, req: Req) -> Vec<Resp> {
             let r = y.chain(&sym, date, spot).await;
             vec![Resp::Chain(sym, date, r)]
         }
+        Req::Fund(..) => vec![],
         Req::Term(sym, dates, spot) => {
             let mut out = vec![];
             for d in dates {
@@ -143,6 +154,66 @@ async fn handle(y: &Yahoo, req: Req) -> Vec<Resp> {
             }
             out
         }
+    }
+}
+
+/// Fetch one research screen's data, sending each part as soon as it lands.
+async fn fund_task(y: Arc<Yahoo>, ui: mpsc::Sender<Msg>, key: String, func: Func, sym: String, quarterly: bool) {
+    use fund::Blob;
+    let send = |r: Result<Blob, String>| {
+        let _ = ui.send(Msg::Data(Resp::Fund(key.clone(), r)));
+    };
+    match func {
+        Func::Hivg => {
+            let opt = if sym == "^GSPC" { "^SPX".to_string() } else { sym.clone() };
+            let daily = match fund::daily(&y, &sym).await {
+                Ok(d) => d,
+                Err(e) => return send(Err(e)),
+            };
+            let mut hist = fund::iv_history(&opt);
+            if hist.is_empty() {
+                hist = fund::iv_history(&sym);
+            }
+            let mut h = fund::Hivg { daily, iv_hist: hist, iv_now: None, iv_done: false };
+            send(Ok(Blob::Hivg(h.clone())));
+            h.iv_now = fund::iv30_now(&y, &opt).await;
+            h.iv_done = true;
+            send(Ok(Blob::Hivg(h)));
+        }
+        Func::Des => {
+            let mut d = match fund::des(&y, &sym).await {
+                Ok(d) => d,
+                Err(e) => return send(Err(e)),
+            };
+            send(Ok(Blob::Des(d.clone())));
+            d.daily = Some(fund::daily(&y, &sym).await.map(|mut x| {
+                let n = x.closes.len().saturating_sub(252);
+                x.dates.drain(..n);
+                x.closes.drain(..n);
+                x
+            }).unwrap_or_default());
+            send(Ok(Blob::Des(d.clone())));
+            let ik = d.text("industryKey").to_string();
+            d.peers = Some(fund::peers(&y, &sym, &ik, 4).await);
+            send(Ok(Blob::Des(d)));
+        }
+        Func::Fa => send(fund::fa(&y, &sym, quarterly).await.map(Blob::Fa)),
+        Func::Ee => send(fund::ee(&y, &sym).await.map(Blob::Ee)),
+        Func::Anr => {
+            let mut a = match fund::anr(&y, &sym).await {
+                Ok(a) => a,
+                Err(e) => return send(Err(e)),
+            };
+            send(Ok(Blob::Anr(a.clone())));
+            a.daily = Some(fund::daily(&y, &sym).await.map(|mut x| {
+                let n = x.closes.len().saturating_sub(252);
+                x.dates.drain(..n);
+                x.closes.drain(..n);
+                x
+            }).unwrap_or_default());
+            send(Ok(Blob::Anr(a)));
+        }
+        Func::Omon | Func::Skew => {}
     }
 }
 
@@ -172,7 +243,7 @@ impl Yahoo {
         Ok(Yahoo { http, crumb: Mutex::new(None), rate: Mutex::new(None) })
     }
 
-    async fn get_json(&self, url: &str) -> Result<Value, String> {
+    pub(crate) async fn get_json(&self, url: &str) -> Result<Value, String> {
         let r = self.http.get(url).send().await.map_err(|e| short_err(&e.to_string()))?;
         let st = r.status();
         if !st.is_success() {
@@ -204,7 +275,7 @@ impl Yahoo {
     }
 
     /// GET a crumbed endpoint; on 401/403 refresh the crumb once.
-    async fn get_crumbed(&self, url: &str) -> Result<Value, String> {
+    pub(crate) async fn get_crumbed(&self, url: &str) -> Result<Value, String> {
         for fresh in [false, true] {
             let c = self.crumb(fresh).await?;
             let sep = if url.contains('?') { '&' } else { '?' };
@@ -284,7 +355,7 @@ impl Yahoo {
         })
     }
 
-    async fn chart(&self, sym: &str, range: &str, interval: &str) -> Result<Value, String> {
+    pub(crate) async fn chart(&self, sym: &str, range: &str, interval: &str) -> Result<Value, String> {
         let url = format!("https://query1.finance.yahoo.com/v8/finance/chart/{}?range={range}&interval={interval}", enc(sym));
         let v = self.get_json(&url).await?;
         let r = &v["chart"]["result"][0];
@@ -402,7 +473,7 @@ impl Yahoo {
 
     /// v7 options chain (needs the crumb). `date` = expiry as unix seconds, None = nearest.
     /// 13-week T-bill yield (^IRX, in percent) as a decimal; cached for an hour, 4% if unreachable.
-    async fn risk_free(&self) -> f64 {
+    pub(crate) async fn risk_free(&self) -> f64 {
         let mut g = self.rate.lock().await;
         if let Some((at, r)) = *g
             && at.elapsed() < Duration::from_secs(3600)
@@ -934,6 +1005,14 @@ pub fn probe(sym: &str) -> anyhow::Result<()> {
                 }
             }
             Err(e) => println!("options  ERR {e}"),
+        }
+        match crate::fund::des(&y, sym).await {
+            Ok(d) => {
+                let ik = d.text("industryKey").to_string();
+                let p = crate::fund::peers(&y, sym, &ik, 4).await;
+                println!("des      pe {:?} peers {:?}", d.n.get("trailingPE"), p.iter().map(|p| &p.symbol).collect::<Vec<_>>());
+            }
+            Err(e) => println!("des      ERR {e}"),
         }
         match fetch_news(&y.http, Some(sym), "", "").await {
             Ok(n) => println!("news     {} items, first: {:?}", n.len(), n.first().map(|n| &n.head)),

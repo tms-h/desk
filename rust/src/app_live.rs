@@ -492,6 +492,7 @@ impl App {
                 }
             }
             Resp::Chain(sym, date, res) => self.on_chain(sym, date, res),
+            Resp::Fund(key, res) => self.on_fund(key, res),
         }
         self.notes();
     }

@@ -13,25 +13,55 @@ const CHAIN_TTL: Duration = Duration::from_secs(300);
 const TERM_MAX: usize = 14;
 const REFRESH: Duration = Duration::from_secs(60);
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Func {
     Omon,
     Skew,
+    Hivg,
+    Des,
+    Fa,
+    Ee,
+    Anr,
 }
 impl Func {
+    pub const ALL: [Func; 7] = [Func::Omon, Func::Skew, Func::Hivg, Func::Des, Func::Fa, Func::Ee, Func::Anr];
     pub fn label(self) -> &'static str {
         match self {
             Func::Omon => "OMON",
             Func::Skew => "SKEW",
+            Func::Hivg => "HIVG",
+            Func::Des => "DES",
+            Func::Fa => "FA",
+            Func::Ee => "EE",
+            Func::Anr => "ANR",
         }
     }
     pub fn parse(s: &str) -> Option<Func> {
-        match s {
-            "OMON" => Some(Func::Omon),
-            "SKEW" => Some(Func::Skew),
-            _ => None,
+        Func::ALL.into_iter().find(|f| f.label() == s)
+    }
+    pub fn is_options(self) -> bool {
+        matches!(self, Func::Omon | Func::Skew)
+    }
+    /// What tab switches to.
+    pub fn swap(self) -> Func {
+        match self {
+            Func::Omon => Func::Skew,
+            Func::Skew => Func::Omon,
+            Func::Hivg => Func::Skew,
+            Func::Des => Func::Fa,
+            Func::Fa => Func::Des,
+            Func::Ee => Func::Anr,
+            Func::Anr => Func::Ee,
         }
     }
+}
+
+const FUND_TTL: Duration = Duration::from_secs(1800);
+
+pub struct FundSlot {
+    pub at: Instant,
+    pub blob: Option<crate::fund::Blob>,
+    pub err: String,
 }
 
 pub struct Slot {
@@ -47,6 +77,9 @@ pub struct OptStore {
     pub expiries: HashMap<String, (Instant, Option<Vec<NaiveDate>>, String)>,
     pub chains: HashMap<(String, NaiveDate), Slot>,
     inflight: HashSet<(String, Option<NaiveDate>)>,
+    /// HIVG/DES/FA/EE/ANR data by fund_key.
+    pub fund: HashMap<String, FundSlot>,
+    fund_inflight: HashSet<String>,
 }
 
 /// Bid/ask cells that changed on the last refresh: (strike bits, call, bid) -> (when, direction).
@@ -55,7 +88,16 @@ pub type Flash = HashMap<(u64, bool, bool), (Instant, i8)>;
 pub struct Research {
     pub func: Func,
     pub sec: usize,
+    /// Options symbol (^GSPC trades options as ^SPX).
     pub symbol: String,
+    /// Yahoo symbol for everything else.
+    pub ysym: String,
+    opt_started: bool,
+    /// Scroll offset for the data screens.
+    pub top: usize,
+    pub fa_stmt: usize,
+    pub fa_quarterly: bool,
+    pub fa_sel: usize,
     pub expiries: Vec<NaiveDate>,
     pub exp_note: String,
     pub exp_i: usize,
@@ -87,6 +129,17 @@ pub fn last_close(now: DateTime<Utc>) -> String {
 }
 
 impl Research {
+    pub fn fund_key(&self) -> String {
+        let v = if self.func == Func::Fa { if self.fa_quarterly { ":Q" } else { ":A" } } else { "" };
+        format!("{}:{}{}", self.func.label(), self.ysym, v)
+    }
+    /// The loaded blob (if any) and a note ("loading…", "no data", "stale").
+    pub fn fund<'a>(&self, store: &'a OptStore) -> (Option<&'a crate::fund::Blob>, String) {
+        match store.fund.get(&self.fund_key()) {
+            None => (None, "loading…".into()),
+            Some(s) => (s.blob.as_ref(), s.err.clone()),
+        }
+    }
     pub fn chain<'a>(&self, store: &'a OptStore, i: usize) -> (Option<&'a Chain>, String) {
         let Some(d) = self.expiries.get(i) else { return (None, self.exp_note.clone()) };
         match store.chains.get(&(self.symbol.clone(), *d)) {
@@ -127,32 +180,53 @@ impl App {
     }
 
     pub fn open_research(&mut self, func: Func, i: usize) {
-        if let Some(r) = self.research.as_mut()
-            && r.sec == i
-        {
-            r.func = func;
-            return;
-        }
-        let s = &self.all[i];
-        let sym = if s.yahoo.is_empty() { s.ticker.clone() } else { s.yahoo.clone() };
-        let symbol = if sym == "^GSPC" { "^SPX".into() } else { sym }; // S&P options trade on ^SPX
-        self.research = Some(Research {
-            func,
-            sec: i,
-            symbol: symbol.clone(),
-            expiries: vec![],
-            exp_note: "loading expiries…".into(),
-            exp_i: 0,
-            term_picks: vec![],
-            cursor_k: None,
-            moneyness: true,
-            compare: None,
-            flash: HashMap::new(),
-            next_refresh: Instant::now() + REFRESH,
-        });
         self.cmd.clear();
         self.completions.clear();
         self.focus_list();
+        match self.research.as_mut() {
+            Some(r) if r.sec == i => r.func = func,
+            _ => {
+                let s = &self.all[i];
+                let sym = if s.yahoo.is_empty() { s.ticker.clone() } else { s.yahoo.clone() };
+                let symbol = if sym == "^GSPC" { "^SPX".into() } else { sym.clone() };
+                self.research = Some(Research {
+                    func,
+                    sec: i,
+                    symbol,
+                    ysym: sym,
+                    opt_started: false,
+                    top: 0,
+                    fa_stmt: 0,
+                    fa_quarterly: false,
+                    fa_sel: 0,
+                    expiries: vec![],
+                    exp_note: "loading expiries…".into(),
+                    exp_i: 0,
+                    term_picks: vec![],
+                    cursor_k: None,
+                    moneyness: true,
+                    compare: None,
+                    flash: HashMap::new(),
+                    next_refresh: Instant::now() + REFRESH,
+                });
+            }
+        }
+        self.research_activate();
+    }
+
+    /// Start whatever the current function needs (options chains or a data blob).
+    fn research_activate(&mut self) {
+        let Some(r) = self.research.as_mut() else { return };
+        r.top = 0;
+        if !r.func.is_options() {
+            self.fund_load();
+            return;
+        }
+        if r.opt_started {
+            return;
+        }
+        r.opt_started = true;
+        let symbol = r.symbol.clone();
         if self.demo {
             self.got_expiries(O::demo_expiries(chrono::Local::now().date_naive()), "");
             return;
@@ -165,6 +239,62 @@ impl App {
             return;
         }
         self.send_chain(None);
+    }
+
+    fn fund_load(&mut self) {
+        let Some(r) = self.research.as_ref() else { return };
+        let key = r.fund_key();
+        if self.opt.fund.get(&key).is_some_and(|s| s.blob.is_some() && s.at.elapsed() < FUND_TTL) {
+            return;
+        }
+        if self.demo {
+            use crate::fund::{self as F, Blob};
+            let today = chrono::Local::now().date_naive();
+            let s = &self.all[r.sec];
+            let blob = match r.func {
+                Func::Hivg => Blob::Hivg(F::demo_hivg(&s.ticker, today)),
+                Func::Des => Blob::Des(F::demo_des(s, today)),
+                Func::Fa => Blob::Fa(F::demo_fa(&s.ticker, r.fa_quarterly, today)),
+                Func::Ee => Blob::Ee(F::demo_ee(&s.ticker, today)),
+                Func::Anr => Blob::Anr(F::demo_anr(&s.ticker, s.last, today)),
+                _ => return,
+            };
+            self.opt.fund.insert(key, FundSlot { at: Instant::now(), blob: Some(blob), err: String::new() });
+            return;
+        }
+        let (func, sym, q) = (r.func, r.ysym.clone(), r.fa_quarterly);
+        if let Some(l) = &self.live
+            && self.opt.fund_inflight.insert(key.clone())
+        {
+            let _ = l.tx.send(Req::Fund(key, func, sym, q));
+        }
+    }
+
+    pub fn on_fund(&mut self, key: String, res: Result<crate::fund::Blob, String>) {
+        let now = Instant::now();
+        match res {
+            Ok(b) => {
+                // parts keep arriving; the last one ends the request
+                let done = match &b {
+                    crate::fund::Blob::Hivg(h) => h.iv_done,
+                    crate::fund::Blob::Des(d) => d.peers.is_some(),
+                    crate::fund::Blob::Anr(a) => a.daily.is_some(),
+                    _ => true,
+                };
+                if done {
+                    self.opt.fund_inflight.remove(&key);
+                }
+                self.opt.fund.insert(key, FundSlot { at: now, blob: Some(b), err: String::new() });
+            }
+            Err(e) => {
+                self.opt.fund_inflight.remove(&key);
+                let slot = match self.opt.fund.remove(&key) {
+                    Some(o) if o.blob.is_some() => FundSlot { err: "stale".into(), ..o },
+                    _ => FundSlot { at: now, blob: None, err: if e.is_empty() { "no data".into() } else { e } },
+                };
+                self.opt.fund.insert(key, slot);
+            }
+        }
     }
 
     fn send_chain(&mut self, date: Option<NaiveDate>) {
@@ -340,26 +470,45 @@ impl App {
         }
     }
 
-    /// Keys while OMON/SKEW is up and the command line is not focused. True when handled.
+    /// Keys while a research screen is up and the command line is not focused. True when handled.
     pub fn research_key(&mut self, k: KeyEvent) -> bool {
         let Some(r) = self.research.as_mut() else { return false };
         let ctrl = k.modifiers.contains(KeyModifiers::CONTROL);
-        let omon = r.func == Func::Omon;
+        let func = r.func;
+        let omon = func == Func::Omon;
+        let skew = func == Func::Skew;
+        let data = !func.is_options();
         match k.code {
             KeyCode::Esc => {
                 self.research = None;
                 self.focus_list();
             }
-            KeyCode::Tab | KeyCode::BackTab => r.func = if omon { Func::Skew } else { Func::Omon },
-            KeyCode::Char('[') => self.set_expiry(-1),
-            KeyCode::Char(']') => self.set_expiry(1),
+            KeyCode::Tab | KeyCode::BackTab => {
+                r.func = func.swap();
+                self.research_activate();
+            }
+            KeyCode::Char('[') if func.is_options() => self.set_expiry(-1),
+            KeyCode::Char(']') if func.is_options() => self.set_expiry(1),
+            KeyCode::Char('[') if func == Func::Fa => r.fa_stmt = (r.fa_stmt + 2) % 3,
+            KeyCode::Char(']') if func == Func::Fa => r.fa_stmt = (r.fa_stmt + 1) % 3,
+            KeyCode::Char('p') if func == Func::Fa && !ctrl => {
+                r.fa_quarterly = !r.fa_quarterly;
+                self.fund_load();
+            }
             KeyCode::Up | KeyCode::Char('k') if omon && !ctrl => self.move_strike(-1),
             KeyCode::Down | KeyCode::Char('j') if omon && !ctrl => self.move_strike(1),
             KeyCode::PageUp if omon => self.move_strike(-10),
             KeyCode::PageDown if omon => self.move_strike(10),
             KeyCode::Home if omon => r.cursor_k = None,
-            KeyCode::Char('m') if !omon && !ctrl => r.moneyness = !r.moneyness,
-            KeyCode::Char('c') if !omon && !ctrl => self.toggle_compare(),
+            KeyCode::Char('m') if skew && !ctrl => r.moneyness = !r.moneyness,
+            KeyCode::Char('c') if skew && !ctrl => self.toggle_compare(),
+            KeyCode::Up | KeyCode::Char('k') if func == Func::Fa && !ctrl => r.fa_sel = r.fa_sel.saturating_sub(1),
+            KeyCode::Down | KeyCode::Char('j') if func == Func::Fa && !ctrl => r.fa_sel += 1, // clamped when drawn
+            KeyCode::Up | KeyCode::Char('k') if data && !ctrl => r.top = r.top.saturating_sub(1),
+            KeyCode::Down | KeyCode::Char('j') if data && !ctrl => r.top += 1,
+            KeyCode::PageUp if data => r.top = r.top.saturating_sub(10),
+            KeyCode::PageDown if data => r.top += 10,
+            KeyCode::Home if data => r.top = 0,
             KeyCode::Char('/') => self.focus = Focus::Cmd,
             KeyCode::Char('?') => return false,
             KeyCode::Char(c) if c.is_alphabetic() && !ctrl => {
