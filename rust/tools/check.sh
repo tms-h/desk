@@ -34,6 +34,14 @@ tmux send-keys -t $S ']'; sleep 0.3; cap view-N-80x24
 tmux send-keys -t $S ']'; sleep 0.3; cap view-PORT-80x24
 tmux resize-window -t $S -x 200 -y 50; sleep 0.3
 for k in 2 3 4 5 1; do tmux send-keys -t $S $k; sleep 0.15; done; cap tf-cycle
+type "NVDA OMON"; tmux send-keys -t $S Enter; sleep 0.5; cap omon
+for k in j j j PageDown Home ']'; do tmux send-keys -t $S "$k"; sleep 0.1; done; sleep 0.3; cap omon-moved
+tmux send-keys -t $S Tab; sleep 0.2; tmux send-keys -t $S c; sleep 0.2; tmux send-keys -t $S m; sleep 0.3; cap skew-compare-strike
+tmux resize-window -t $S -x 300 -y 80; sleep 0.4; cap skew-300x80
+tmux resize-window -t $S -x 80 -y 24; sleep 0.4; cap skew-80x24
+tmux send-keys -t $S Tab; sleep 0.3; cap omon-80x24
+type "AAPL OMON"; tmux send-keys -t $S Enter; sleep 0.4; cap omon-aapl
+tmux send-keys -t $S Escape; sleep 0.3; cap back-to-dashboard
 for i in $(seq 1 30); do tmux send-keys -t $S j; sleep 0.05; tmux send-keys -t $S k; sleep 0.05; done
 tmux send-keys -t $S C-q; sleep 0.3
 tmux kill-session -t $S 2>/dev/null

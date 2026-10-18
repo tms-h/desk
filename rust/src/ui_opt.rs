@@ -921,7 +921,13 @@ fn smile_plot(buf: &mut Buffer, x: u16, y: u16, w: usize, ph: usize, app: &App, 
     let mut axis = vec![' '; pw];
     for t in nice_ticks(x0, x1, (pw / 24).max(2)) {
         let lab = if money {
-            if t.round() != 0.0 { format!("{:+.0}%", t) } else { "0%".into() }
+            if t.abs() < 1e-9 {
+                "0%".into()
+            } else if (t - t.round()).abs() > 1e-6 {
+                format!("{t:+.1}%")
+            } else {
+                format!("{t:+.0}%")
+            }
         } else {
             strike((t * 100.0).round() / 100.0)
         };
@@ -946,7 +952,8 @@ fn term_plot(buf: &mut Buffer, x: u16, y: u16, w: usize, th: usize, app: &App, r
         all.iter().filter_map(|&(i, d, v)| v.filter(|v| *v != 0.0 && d > 0).map(|v| (i, d, v))).collect();
     let mut p = Pen::new(buf, x, y, w as u16);
     p.s(" TERM", st(Some(T::MUTED), None, true));
-    let loaded = all.iter().filter(|t| t.2.is_some_and(|v| v != 0.0)).count();
+    // fetched (even if it has no usable IV, e.g. expiring today) counts as loaded
+    let loaded = r.term_picks.iter().filter(|&&i| r.slot(&app.opt, i).is_some()).count();
     if !r.term_picks.is_empty() && loaded < r.term_picks.len() {
         p.s(&format!("  {loaded}/{}", r.term_picks.len()), fg(T::DIM));
     }
