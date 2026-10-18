@@ -4,6 +4,7 @@ mod analytics;
 mod app_live;
 mod chart;
 mod demo;
+mod expr;
 mod fund;
 mod live;
 mod model;
