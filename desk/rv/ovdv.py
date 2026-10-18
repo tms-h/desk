@@ -50,7 +50,7 @@ class OvdvBody(Widget, can_focus=True):
         labels = DELTA_LABELS if scr.by_delta else [("ATM" if m == 0 else f"{m * 100:+.0f}%") for m in MONEY]
         lab_w, side_w = 13, 26 if w >= 110 else 0
         cw = max(4, min(9, (w - lab_w - side_w - 2) // len(cols)))
-        grid = []
+        grid, side = [], {}
         for i in scr.picks:
             ch = scr.chain(i)
             if ch is None:
@@ -58,6 +58,7 @@ class OvdvBody(Widget, can_focus=True):
                 continue
             pts = otm_points(ch)
             vals = M.surface_row(pts, ch.spot, ch.t, ch.r, ch.q, cols, scr.by_delta)
+            side[i] = M.surface_row(pts, ch.spot, ch.t, ch.r, ch.q, [0.75, 0.5, 0.25], True)  # by delta on both axes
             grid.append((i, ch, vals))
         allv = [v for _, _, vs in grid if vs for v in vs if v]
         lo, hi = (min(allv), max(allv)) if allv else (0.2, 0.6)
@@ -70,7 +71,6 @@ class OvdvBody(Widget, can_focus=True):
         out.append(hdr)
         row_h = max(1, min(3, (h - 6) // max(1, len(grid)))) if cw >= 6 else 1
         mid = row_h // 2
-        rr_scale = max([abs(self._rr(vs)) for _, _, vs in grid if vs and self._rr(vs) is not None] + [0.01])
         em = (C.CACHE.get(f"em:{scr.symbol}") or (0, None, ""))[1] or {}
         e_exp = em.get("post")  # first expiry after the next earnings print, when EM has looked
         for n, (i, ch, vals) in enumerate(grid):
@@ -95,7 +95,7 @@ class OvdvBody(Widget, can_focus=True):
                         atm_col = cols[c] in (0.5, 0.0)
                         t.append(txt.center(cw), st(P.ACCENT if atm_col else P.TEXT, bg, atm_col or sel))
                 if side_w and vals is not None and sub == mid:
-                    atm, rr, fly = self._atm(vals), self._rr(vals), self._fly(vals)
+                    atm, rr, fly = self._side(side[i])
                     t.append("   " + (f"{atm * 100:.1f}" if atm else "·").rjust(6), st(P.ACCENT if sel else P.TEXT))
                     t.append(C.signed(rr * 100 if rr is not None else None, "{:+.1f}").rjust(8),
                              st(P.TEXT if rr is None else (P.PUT if rr < 0 else P.CALL)))
@@ -110,24 +110,13 @@ class OvdvBody(Widget, can_focus=True):
         out += [Text(""), key]
         return C.lines(out, w)
 
-    def _at(self, vals, target):
-        cols = DELTAS if self.scr.by_delta else MONEY
-        return vals[cols.index(target)] if target in cols else None
-
-    def _atm(self, vals):
-        return self._at(vals, 0.5 if self.scr.by_delta else 0.0)
-
-    def _rr(self, vals):
-        if not self.scr.by_delta:
-            return None
-        c, p = self._at(vals, 0.25), self._at(vals, 0.75)
-        return c - p if c is not None and p is not None else None
-
-    def _fly(self, vals):
-        if not self.scr.by_delta:
-            return None
-        c, p, a = self._at(vals, 0.25), self._at(vals, 0.75), self._at(vals, 0.5)
-        return (c + p) / 2 - a if None not in (c, p, a) else None
+    @staticmethod
+    def _side(vals):
+        """(ATM, RR25 = 25d call - 25d put, FLY25 = wings average - ATM) from IVs at call deltas .75/.5/.25."""
+        p, a, c = vals
+        rr = c - p if c is not None and p is not None else None
+        fly = (c + p) / 2 - a if None not in (c, p, a) else None
+        return a, rr, fly
 
 
 class OvdvScreen(C.LensScreen):
