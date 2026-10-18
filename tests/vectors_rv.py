@@ -100,7 +100,19 @@ def fvd() -> list[dict]:
     return out
 
 
-SCREENS = {"fwd": fwd, "etf": etf, "adr": adr, "em": em, "fvd": fvd}
+def ovdv() -> list[dict]:
+    s_, t, r, q = 100.0, 30 / 365, 0.04, 0.005
+    pts = [(80.0, 0.48), (90.0, 0.40), (95.0, 0.36), (100.0, 0.33), (105.0, 0.31), (110.0, 0.30), (120.0, 0.31)]
+    out = [case("interp", {"xs": [0.0, 1.0, 3.0], "ys": [1.0, 3.0, 2.0], "x": x}, M.interp([0.0, 1.0, 3.0], [1.0, 3.0, 2.0], x))
+           for x in (-0.5, 0.0, 0.5, 2.0, 3.0, 3.5)]
+    out.append(case("call_delta", {"s": s_, "k": 105.0, "t": t, "r": r, "q": q, "vol": 0.31}, M.call_delta(s_, 105.0, t, r, q, 0.31)))
+    for by_delta, cols in ((True, [0.9, 0.75, 0.5, 0.25, 0.1]), (False, [-0.2, -0.1, 0.0, 0.1, 0.25])):
+        a = {"points": [list(p) for p in pts], "s": s_, "t": t, "r": r, "q": q, "cols": cols, "by_delta": by_delta}
+        out.append(case("surface_row", a, M.surface_row(pts, s_, t, r, q, cols, by_delta)))
+    return out
+
+
+SCREENS = {"fwd": fwd, "etf": etf, "adr": adr, "em": em, "fvd": fvd, "ovdv": ovdv}
 
 
 def _close(a, b) -> bool:
