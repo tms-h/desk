@@ -491,7 +491,7 @@ impl App {
                     l.btc_live = false;
                 }
             }
-            Resp::Chain(..) => {}
+            Resp::Chain(sym, date, res) => self.on_chain(sym, date, res),
         }
         self.notes();
     }

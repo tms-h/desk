@@ -1,0 +1,392 @@
+//! OMON and SKEW: full-screen options functions on one security. State, keys and the options
+//! cache live here; drawing is in ui_opt.rs; chains arrive from live.rs (or demo chains).
+use crate::app::{App, Focus};
+use crate::live::{OptData, Req};
+use crate::options::{self as O, Chain};
+use chrono::{DateTime, Datelike, Duration as CDuration, NaiveDate, Timelike, Utc, Weekday};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use std::collections::{HashMap, HashSet};
+use std::time::{Duration, Instant};
+
+const EXP_TTL: Duration = Duration::from_secs(3600);
+const CHAIN_TTL: Duration = Duration::from_secs(300);
+const TERM_MAX: usize = 14;
+const REFRESH: Duration = Duration::from_secs(60);
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Func {
+    Omon,
+    Skew,
+}
+impl Func {
+    pub fn label(self) -> &'static str {
+        match self {
+            Func::Omon => "OMON",
+            Func::Skew => "SKEW",
+        }
+    }
+    pub fn parse(s: &str) -> Option<Func> {
+        match s {
+            "OMON" => Some(Func::Omon),
+            "SKEW" => Some(Func::Skew),
+            _ => None,
+        }
+    }
+}
+
+pub struct Slot {
+    pub at: Instant,
+    pub chain: Option<Chain>,
+    pub err: String,
+    pub fetched: DateTime<Utc>,
+}
+
+/// Options data shared by every OMON/SKEW view, keyed by options symbol.
+#[derive(Default)]
+pub struct OptStore {
+    pub expiries: HashMap<String, (Instant, Option<Vec<NaiveDate>>, String)>,
+    pub chains: HashMap<(String, NaiveDate), Slot>,
+    inflight: HashSet<(String, Option<NaiveDate>)>,
+}
+
+/// Bid/ask cells that changed on the last refresh: (strike bits, call, bid) -> (when, direction).
+pub type Flash = HashMap<(u64, bool, bool), (Instant, i8)>;
+
+pub struct Research {
+    pub func: Func,
+    pub sec: usize,
+    pub symbol: String,
+    pub expiries: Vec<NaiveDate>,
+    pub exp_note: String,
+    pub exp_i: usize,
+    pub term_picks: Vec<usize>,
+    /// Selected strike, kept across refreshes; None = ATM.
+    pub cursor_k: Option<f64>,
+    pub moneyness: bool,
+    pub compare: Option<usize>,
+    pub flash: Flash,
+    next_refresh: Instant,
+}
+
+pub fn today_et(now: DateTime<Utc>) -> NaiveDate {
+    now.with_timezone(&chrono_tz::America::New_York).date_naive()
+}
+
+/// Which session's close the quotes are from while the market is shut, e.g. "Fri close".
+pub fn last_close(now: DateTime<Utc>) -> String {
+    let et = now.with_timezone(&chrono_tz::America::New_York);
+    let wk = |d: NaiveDate| !matches!(d.weekday(), Weekday::Sat | Weekday::Sun);
+    let mut d = et.date_naive();
+    if !(wk(d) && et.hour() >= 16) {
+        d -= CDuration::days(1);
+        while !wk(d) {
+            d -= CDuration::days(1);
+        }
+    }
+    format!("{} close", d.format("%a"))
+}
+
+impl Research {
+    pub fn chain<'a>(&self, store: &'a OptStore, i: usize) -> (Option<&'a Chain>, String) {
+        let Some(d) = self.expiries.get(i) else { return (None, self.exp_note.clone()) };
+        match store.chains.get(&(self.symbol.clone(), *d)) {
+            None => (None, "loading…".into()),
+            Some(s) => (s.chain.as_ref(), s.err.clone()),
+        }
+    }
+    pub fn slot<'a>(&self, store: &'a OptStore, i: usize) -> Option<&'a Slot> {
+        store.chains.get(&(self.symbol.clone(), *self.expiries.get(i)?))
+    }
+    /// [(expiry index, dte, ATM IV)] for the term picks.
+    pub fn term(&self, store: &OptStore, now: DateTime<Utc>) -> Vec<(usize, i64, Option<f64>)> {
+        let today = today_et(now);
+        self.term_picks
+            .iter()
+            .map(|&i| {
+                let d = self.expiries[i];
+                let v = self.chain(store, i).0.and_then(O::atm_iv);
+                (i, (d - today).num_days(), v)
+            })
+            .collect()
+    }
+    /// Row index of the selected strike (ATM when none is picked).
+    pub fn index(&self, ch: &Chain) -> usize {
+        if let Some(k) = self.cursor_k
+            && let Some(i) = ch.rows.iter().position(|r| r.strike >= k - 1e-9)
+        {
+            return i;
+        }
+        O::atm_index(ch)
+    }
+}
+
+impl App {
+    fn opt_spot(&self, i: usize) -> Option<f64> {
+        let s = &self.all[i];
+        (s.has_quote || self.demo).then_some(s.last).filter(|v| *v != 0.0)
+    }
+
+    pub fn open_research(&mut self, func: Func, i: usize) {
+        if let Some(r) = self.research.as_mut()
+            && r.sec == i
+        {
+            r.func = func;
+            return;
+        }
+        let s = &self.all[i];
+        let sym = if s.yahoo.is_empty() { s.ticker.clone() } else { s.yahoo.clone() };
+        let symbol = if sym == "^GSPC" { "^SPX".into() } else { sym }; // S&P options trade on ^SPX
+        self.research = Some(Research {
+            func,
+            sec: i,
+            symbol: symbol.clone(),
+            expiries: vec![],
+            exp_note: "loading expiries…".into(),
+            exp_i: 0,
+            term_picks: vec![],
+            cursor_k: None,
+            moneyness: true,
+            compare: None,
+            flash: HashMap::new(),
+            next_refresh: Instant::now() + REFRESH,
+        });
+        self.cmd.clear();
+        self.completions.clear();
+        self.focus_list();
+        if self.demo {
+            self.got_expiries(O::demo_expiries(chrono::Local::now().date_naive()), "");
+            return;
+        }
+        if let Some((at, Some(ex), _)) = self.opt.expiries.get(&symbol)
+            && at.elapsed() < EXP_TTL
+        {
+            let ex = ex.clone();
+            self.got_expiries(ex, "");
+            return;
+        }
+        self.send_chain(None);
+    }
+
+    fn send_chain(&mut self, date: Option<NaiveDate>) {
+        let Some(r) = &self.research else { return };
+        let (sym, spot) = (r.symbol.clone(), self.opt_spot(r.sec));
+        let Some(l) = &self.live else { return };
+        if self.opt.inflight.insert((sym.clone(), date)) {
+            let _ = l.tx.send(Req::Chain(sym, date, spot));
+        }
+    }
+
+    fn got_expiries(&mut self, ex: Vec<NaiveDate>, err: &str) {
+        let now = Utc::now();
+        let today = if self.demo { chrono::Local::now().date_naive() } else { today_et(now) };
+        let Some(r) = self.research.as_mut() else { return };
+        if ex.is_empty() {
+            r.exp_note = if err.is_empty() { "no listed options".into() } else { "no data".into() };
+            return;
+        }
+        r.exp_i = ex.iter().position(|d| (*d - today).num_days() >= 7).unwrap_or(0);
+        r.term_picks = (0..ex.len()).filter(|&i| (ex[i] - today).num_days() <= 400).take(TERM_MAX).collect();
+        r.expiries = ex;
+        r.exp_note.clear();
+        let (exp_i, picks) = (r.exp_i, r.term_picks.clone());
+        self.want_chain(exp_i);
+        if self.demo {
+            for i in picks {
+                self.want_chain(i);
+            }
+        } else {
+            let r = self.research.as_ref().unwrap();
+            let todo: Vec<NaiveDate> = picks
+                .iter()
+                .map(|&i| r.expiries[i])
+                .filter(|d| {
+                    let fresh = self.opt.chains.get(&(r.symbol.clone(), *d)).is_some_and(|s| s.chain.is_some() && s.at.elapsed() < CHAIN_TTL);
+                    !fresh && *d != r.expiries[exp_i]
+                })
+                .collect();
+            let (sym, spot) = (r.symbol.clone(), self.opt_spot(r.sec));
+            if !todo.is_empty()
+                && let Some(l) = &self.live
+            {
+                let _ = l.tx.send(Req::Term(sym, todo, spot));
+            }
+        }
+    }
+
+    pub fn want_chain(&mut self, i: usize) {
+        let Some(r) = &self.research else { return };
+        let Some(&d) = r.expiries.get(i) else { return };
+        let key = (r.symbol.clone(), d);
+        if self.opt.chains.get(&key).is_some_and(|s| s.chain.is_some() && s.at.elapsed() < CHAIN_TTL) {
+            return;
+        }
+        if self.demo {
+            let s = &self.all[r.sec];
+            let spot = if s.last != 0.0 { s.last } else { 100.0 };
+            let ch = O::demo_chain(&s.ticker, spot, d, Utc::now());
+            self.opt.chains.insert(key, Slot { at: Instant::now(), chain: Some(ch), err: String::new(), fetched: Utc::now() });
+            return;
+        }
+        self.send_chain(Some(d));
+    }
+
+    /// A chain (and, for the first request, the expiry list) arrived from the data thread.
+    pub fn on_chain(&mut self, sym: String, date: Option<NaiveDate>, res: Result<OptData, String>) {
+        self.opt.inflight.remove(&(sym.clone(), date));
+        let now = Instant::now();
+        let (expiries, got) = match res {
+            Ok(od) => (Some(od.expiries), Ok(od.chain)),
+            Err(e) => (None, Err(e)),
+        };
+        if date.is_none() {
+            let err = got.as_ref().err().cloned().unwrap_or_default();
+            self.opt.expiries.insert(sym.clone(), (now, expiries.clone().filter(|e| !e.is_empty()), err.clone()));
+            if let Some(r) = &self.research
+                && r.symbol == sym
+                && r.expiries.is_empty()
+            {
+                // store the nearest chain first so got_expiries sees it as fresh
+                if let Ok(ch) = &got {
+                    self.store_chain(&sym, ch.expiry, Ok(ch.clone()));
+                }
+                self.got_expiries(expiries.unwrap_or_default(), &err);
+                return;
+            }
+        }
+        let d = match (&got, date) {
+            (_, Some(d)) => d,
+            (Ok(ch), None) => ch.expiry,
+            (Err(_), None) => return,
+        };
+        self.store_chain(&sym, d, got);
+    }
+
+    fn store_chain(&mut self, sym: &str, d: NaiveDate, got: Result<Chain, String>) {
+        let key = (sym.to_string(), d);
+        let old = self.opt.chains.remove(&key);
+        let now = Instant::now();
+        let slot = match (got, old) {
+            (Ok(ch), old) => {
+                if let Some(r) = self.research.as_mut()
+                    && r.symbol == sym
+                    && r.expiries.get(r.exp_i) == Some(&d)
+                    && let Some(Some(o)) = old.as_ref().map(|s| s.chain.as_ref())
+                {
+                    diff(&mut r.flash, o, &ch, now);
+                }
+                Slot { at: now, chain: Some(ch), err: String::new(), fetched: Utc::now() }
+            }
+            (Err(_), Some(o)) if o.chain.is_some() => Slot { err: "stale".into(), ..o },
+            (Err(e), _) => Slot { at: now, chain: None, err: if e == "no strikes" { e } else { "no data".into() }, fetched: Utc::now() },
+        };
+        self.opt.chains.insert(key, slot);
+    }
+
+    /// Re-fetch the selected expiry every minute while the US market is open; never when shut.
+    pub fn research_tick(&mut self, now: Instant) {
+        if self.demo {
+            return;
+        }
+        let Some(r) = self.research.as_mut() else { return };
+        if now < r.next_refresh {
+            return;
+        }
+        r.next_refresh = now + REFRESH;
+        if r.expiries.is_empty() || !crate::ui::market_status(Utc::now()).0 {
+            return;
+        }
+        let d = r.expiries[r.exp_i];
+        self.send_chain(Some(d));
+    }
+
+    fn set_expiry(&mut self, d: i32) {
+        let Some(r) = self.research.as_mut() else { return };
+        if r.expiries.is_empty() {
+            return;
+        }
+        r.exp_i = (r.exp_i as i32 + d).clamp(0, r.expiries.len() as i32 - 1) as usize;
+        if r.func == Func::Omon {
+            r.cursor_k = None; // new expiry: back to ATM
+        }
+        let i = r.exp_i;
+        self.want_chain(i);
+    }
+
+    fn move_strike(&mut self, d: i32) {
+        let Some(r) = self.research.as_ref() else { return };
+        let Some(ch) = r.chain(&self.opt, r.exp_i).0 else { return };
+        if ch.rows.is_empty() {
+            return;
+        }
+        let i = (r.index(ch) as i32 + d).clamp(0, ch.rows.len() as i32 - 1) as usize;
+        let k = ch.rows[i].strike;
+        self.research.as_mut().unwrap().cursor_k = Some(k);
+    }
+
+    fn toggle_compare(&mut self) {
+        let Some(r) = self.research.as_mut() else { return };
+        if r.compare.is_some() || r.expiries.is_empty() {
+            r.compare = None;
+            return;
+        }
+        let cur = r.expiries[r.exp_i];
+        r.compare = r
+            .expiries
+            .iter()
+            .position(|d| (*d - cur).num_days() >= 25)
+            .or(if r.exp_i > 0 { Some(r.exp_i - 1) } else { None });
+        if let Some(c) = r.compare {
+            self.want_chain(c);
+        }
+    }
+
+    /// Keys while OMON/SKEW is up and the command line is not focused. True when handled.
+    pub fn research_key(&mut self, k: KeyEvent) -> bool {
+        let Some(r) = self.research.as_mut() else { return false };
+        let ctrl = k.modifiers.contains(KeyModifiers::CONTROL);
+        let omon = r.func == Func::Omon;
+        match k.code {
+            KeyCode::Esc => {
+                self.research = None;
+                self.focus_list();
+            }
+            KeyCode::Tab | KeyCode::BackTab => r.func = if omon { Func::Skew } else { Func::Omon },
+            KeyCode::Char('[') => self.set_expiry(-1),
+            KeyCode::Char(']') => self.set_expiry(1),
+            KeyCode::Up | KeyCode::Char('k') if omon && !ctrl => self.move_strike(-1),
+            KeyCode::Down | KeyCode::Char('j') if omon && !ctrl => self.move_strike(1),
+            KeyCode::PageUp if omon => self.move_strike(-10),
+            KeyCode::PageDown if omon => self.move_strike(10),
+            KeyCode::Home if omon => r.cursor_k = None,
+            KeyCode::Char('m') if !omon && !ctrl => r.moneyness = !r.moneyness,
+            KeyCode::Char('c') if !omon && !ctrl => self.toggle_compare(),
+            KeyCode::Char('/') => self.focus = Focus::Cmd,
+            KeyCode::Char('?') => return false,
+            KeyCode::Char(c) if c.is_alphabetic() && !ctrl => {
+                self.focus = Focus::Cmd;
+                self.cmd = c.to_uppercase().collect();
+                self.update_completions();
+            }
+            _ => {}
+        }
+        true
+    }
+}
+
+/// Mark bid/ask cells that moved between two snapshots of the same expiry.
+fn diff(flash: &mut Flash, old: &Chain, new: &Chain, now: Instant) {
+    let prev: HashMap<u64, &O::Row> = old.rows.iter().map(|r| (r.strike.to_bits(), r)).collect();
+    for r in &new.rows {
+        let Some(o) = prev.get(&r.strike.to_bits()) else { continue };
+        for call in [true, false] {
+            let (Some(a), Some(b)) = (o.leg(call), r.leg(call)) else { continue };
+            for (bid, va, vb) in [(true, a.bid, b.bid), (false, a.ask, b.ask)] {
+                if let (Some(va), Some(vb)) = (va.filter(|v| *v != 0.0), vb.filter(|v| *v != 0.0))
+                    && va != vb
+                {
+                    flash.insert((r.strike.to_bits(), call, bid), (now, if vb > va { 1 } else { -1 }));
+                }
+            }
+        }
+    }
+}

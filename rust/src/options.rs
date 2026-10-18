@@ -332,6 +332,7 @@ pub fn rr25(ch: &Chain) -> Option<f64> {
     Some(iv_at_delta(ch, 0.25, true)? - iv_at_delta(ch, -0.25, false)?)
 }
 
+#[allow(dead_code)] // IV30 for HIVG (next phase)
 /// ATM IV at `days` by linear interpolation in total variance between bracketing expiries.
 pub fn constant_maturity(term: &[(i64, f64)], days: i64) -> Option<f64> {
     let mut term: Vec<(i64, f64)> = term.iter().copied().filter(|&(d, v)| v != 0.0 && d > 0).collect();

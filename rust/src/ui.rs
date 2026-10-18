@@ -126,7 +126,7 @@ pub fn wrap(text: &str, w: usize, max_lines: usize) -> Vec<String> {
 // ---------------------------------------------------------------- panels
 
 /// Rounded border on the panel background; title in the top edge, subtitle bottom right.
-fn panel(buf: &mut Buffer, r: Rect, title: &Ln, subtitle: &str, focused: bool) -> Rect {
+pub(crate) fn panel(buf: &mut Buffer, r: Rect, title: &Ln, subtitle: &str, focused: bool) -> Rect {
     if r.width < 4 || r.height < 2 {
         return Rect::default();
     }
@@ -304,6 +304,16 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     fill(buf, area, T::BG);
     if area.width < 20 || area.height < 8 {
         put(buf, 0, 0, "desk: window too small", area.width, fg(T::DIM));
+        return;
+    }
+    if app.research.is_some() {
+        let cmd = crate::ui_opt::draw(buf, area, app);
+        if !app.completions.is_empty() && app.focus == Focus::Cmd {
+            draw_completions(buf, area, cmd, app);
+        }
+        if let Some(m) = &mut app.modal {
+            draw_modal(buf, area, m);
+        }
         return;
     }
     let a = layout(app, area);
@@ -965,6 +975,13 @@ fn hints_for(app: &App) -> (&'static str, Vec<(&'static str, &'static str)>) {
     let tail = [("?", "help"), ("^P", "search")];
     let view: Vec<(&str, &str)> = if app.shape.views.is_empty() { vec![] } else { vec![("[ ]", "view")] };
     let mut h: Vec<(&str, &str)>;
+    if let Some(r) = &app.research
+        && app.focus != Focus::Cmd
+    {
+        let mut h = crate::ui_opt::hints(r.func);
+        h.extend(tail);
+        return (r.func.label(), h);
+    }
     let mode = match app.focus {
         Focus::Cmd => {
             h = vec![("⏎", "run"), ("tab", "complete"), ("↑↓", "pick"), ("esc", "cancel"), ("GP N DES TOP WEI", "functions")];
@@ -1004,7 +1021,7 @@ fn hints_for(app: &App) -> (&'static str, Vec<(&'static str, &'static str)>) {
     (mode, h)
 }
 
-fn draw_hints(buf: &mut Buffer, r: Rect, app: &App) {
+pub(crate) fn draw_hints(buf: &mut Buffer, r: Rect, app: &App) {
     let (mode, hints) = if app.modal.is_some() {
         ("VIEW", vec![("esc", "close"), ("↑↓", "scroll")])
     } else {
@@ -1109,7 +1126,7 @@ fn draw_status(buf: &mut Buffer, r: Rect, app: &App) {
     draw_ln(buf, r.x, r.y, r.width, &out);
 }
 
-fn app_data_label(app: &App, w: usize) -> Ln {
+pub(crate) fn app_data_label(app: &App, w: usize) -> Ln {
     let mut t = Ln::new();
     let Some(l) = &app.live else { return t };
     match l.quotes_at {

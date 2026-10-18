@@ -6,6 +6,8 @@ mod demo;
 mod live;
 mod model;
 mod options;
+mod research;
+mod ui_opt;
 mod theme;
 mod ui;
 
@@ -145,6 +147,7 @@ fn main() -> anyhow::Result<()> {
                 next_clock = now + Duration::from_millis(250);
                 dirty = true; // clock, flash fade, status message expiry
                 app.live_tick(now);
+                app.research_tick(now);
             }
             if dirty {
                 let size = terminal.size()?;

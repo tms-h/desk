@@ -153,6 +153,9 @@ pub struct App {
     pub news_note: String,
     pub watch_note: String,
     pub live: Option<crate::app_live::Live>,
+    /// OMON/SKEW full screen, when up.
+    pub research: Option<crate::research::Research>,
+    pub opt: crate::research::OptStore,
 }
 
 impl App {
@@ -211,6 +214,8 @@ impl App {
             news_note: String::new(),
             watch_note: String::new(),
             live: None,
+            research: None,
+            opt: Default::default(),
         }
     }
 
@@ -329,6 +334,9 @@ impl App {
         }
         if self.focus == Focus::Cmd {
             self.cmd_key(k);
+            return;
+        }
+        if self.research.is_some() && self.research_key(k) {
             return;
         }
         match k.code {
@@ -502,6 +510,11 @@ impl App {
     fn cmd_key(&mut self, k: KeyEvent) {
         let ctrl = k.modifiers.contains(KeyModifiers::CONTROL);
         match k.code {
+            KeyCode::Esc if self.research.is_some() => {
+                self.cmd.clear();
+                self.completions.clear();
+                self.focus_list();
+            }
             KeyCode::Esc => self.home(),
             KeyCode::Enter => self.submit(),
             KeyCode::Tab => {
@@ -688,6 +701,9 @@ impl App {
             args = vec![func.clone()];
             func = "GP".into();
         }
+        if matches!(func.as_str(), "GP" | "N" | "TOP" | "PORT") {
+            self.research = None; // back to the dashboard
+        }
         match func.as_str() {
             "GP" => {
                 if let Some(tf) = args.first().and_then(|a| Tf::parse(a)) {
@@ -731,7 +747,9 @@ impl App {
             "ECO" => self.modal_func("ECO · economic calendar", crate::ui::eco_body(70), 72),
             "HELP" => self.help(),
             "OMON" | "SKEW" => {
-                self.flash_msg(format!("{func} is coming to desk-rs (milestone 3); the Python desk has it"));
+                if let Some(f) = crate::research::Func::parse(&func) {
+                    self.open_research(f, self.sel);
+                }
                 return true;
             }
             "ADD" => {

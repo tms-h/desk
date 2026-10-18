@@ -1,0 +1,1014 @@
+//! OMON (chain) and SKEW (smile + term) screens, drawn into the frame buffer.
+//! A port of the redesigned desk/research.py views: encode, don't print; exact figures only in
+//! the selected strike's card.
+use crate::app::{App, Focus};
+use crate::chart::{nice_ticks, put};
+use crate::options::{self as O, Chain, Leg, Row};
+use crate::research::{Func, Research, last_close};
+use crate::theme::{self as T, fg, fg_bg, on};
+use crate::ui::{self, Ln, draw_ln};
+use chrono::Utc;
+use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
+use ratatui::style::{Color, Modifier, Style};
+use std::collections::HashMap;
+use std::time::Instant;
+
+const TICKS: [&str; 9] = [" ", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
+const GUIDE: Color = Color::Rgb(0x1a, 0x1f, 0x28);
+/// bid/ask text when the spread is very wide (>12% of mid)
+const WIDE: Color = Color::Rgb(0x9a, 0x6a, 0x34);
+const HEAT_LO: Color = Color::Rgb(0x12, 0x26, 0x3a);
+const HEAT_HI: Color = Color::Rgb(0x3d, 0x24, 0x12);
+const COMPARE: Color = Color::Rgb(0x4b, 0x53, 0x63);
+const LIQ_MAX: usize = 26;
+
+fn st(f: Option<Color>, b: Option<Color>, bold: bool) -> Style {
+    let mut s = Style::new();
+    if let Some(c) = f {
+        s = s.fg(c);
+    }
+    if let Some(c) = b {
+        s = s.bg(c);
+    }
+    if bold { s.add_modifier(Modifier::BOLD) } else { s }
+}
+
+/// A write head on one row: each `s` call appends at the cursor, clipped at the right edge.
+struct Pen<'a> {
+    buf: &'a mut Buffer,
+    x: u16,
+    y: u16,
+    end: u16,
+}
+impl<'a> Pen<'a> {
+    fn new(buf: &'a mut Buffer, x: u16, y: u16, w: u16) -> Self {
+        Pen { buf, x, y, end: x.saturating_add(w) }
+    }
+    fn s(&mut self, t: &str, style: Style) {
+        if self.x < self.end && !t.is_empty() {
+            self.x = put(self.buf, self.x, self.y, t, self.end - self.x, style);
+        }
+    }
+    fn pad(&mut self, n: usize, style: Style) {
+        if n > 0 {
+            self.s(&" ".repeat(n), style);
+        }
+    }
+}
+
+fn clen(s: &str) -> usize {
+    s.chars().count()
+}
+fn rj(s: &str, w: usize) -> String {
+    format!("{s:>w$}")
+}
+fn lj(s: &str, w: usize) -> String {
+    format!("{s:<w$}")
+}
+/// Python's str.center (odd padding goes left when the width is odd).
+fn center(s: &str, w: usize) -> String {
+    let n = clen(s);
+    if n >= w {
+        return s.to_string();
+    }
+    let marg = w - n;
+    let left = marg / 2 + (marg & w & 1);
+    format!("{}{}{}", " ".repeat(left), s, " ".repeat(marg - left))
+}
+
+pub fn px(v: f64) -> String {
+    if v < 1000.0 { format!("{v:.2}") } else { crate::model::num(v, 0, true) }
+}
+fn px_opt(v: Option<f64>) -> String {
+    v.map(px).unwrap_or_else(|| "–".into())
+}
+pub fn strike(k: f64) -> String {
+    if k == k.trunc() {
+        format!("{k:.0}")
+    } else {
+        let s = format!("{k:.2}");
+        s.trim_end_matches('0').to_string()
+    }
+}
+fn compact(n: f64) -> String {
+    if n >= 1e6 {
+        format!("{:.1}M", n / 1e6)
+    } else if n >= 1e4 {
+        format!("{:.0}k", n / 1e3)
+    } else if n >= 1e3 {
+        format!("{:.1}k", n / 1e3)
+    } else {
+        format!("{n:.0}")
+    }
+}
+fn short_date(d: chrono::NaiveDate) -> String {
+    d.format("%d %b").to_string().trim_start_matches('0').to_string()
+}
+fn delta_txt(d: Option<f64>) -> String {
+    match d {
+        None => String::new(),
+        Some(d) if d.abs() >= 0.995 => "1.0".into(),
+        Some(d) => format!(".{:02}", (d.abs() * 100.0).round() as i64),
+    }
+}
+
+// ---------------------------------------------------------------- screen chrome
+
+pub fn draw(buf: &mut Buffer, area: Rect, app: &mut App) -> Rect {
+    let r = app.research.as_ref().unwrap();
+    let w = area.width;
+    let h = area.height;
+    draw_head(buf, Rect::new(1, 1, w.saturating_sub(2), 1), app, r);
+    let panel_r = Rect::new(1, 2, w.saturating_sub(2), h.saturating_sub(5));
+    let focused = app.focus != Focus::Cmd;
+    let sub = if app.demo { "SIMULATED" } else { "" };
+    let inner = ui::panel(buf, panel_r, &Ln::new(), sub, focused);
+    match r.func {
+        Func::Omon => draw_omon(buf, inner, app, r),
+        Func::Skew => draw_skew(buf, inner, app, r),
+    }
+    let cmd = Rect::new(1, h - 3, w.saturating_sub(2), 1);
+    draw_cmdline(buf, cmd, app, r);
+    ui::draw_hints(buf, Rect::new(1, h - 2, w.saturating_sub(2), 1), app);
+    draw_status(buf, Rect::new(1, h - 1, w.saturating_sub(2), 1), app);
+    cmd
+}
+
+fn chip(label: &str, value: &str, colour: Color) -> Ln {
+    Ln::new().s(format!(" {label} "), fg_bg(T::DIM, T::RAISED)).s(format!("{value} "), st(Some(colour), Some(T::RAISED), true))
+}
+
+fn chips(app: &App, r: &Research, room: usize) -> Ln {
+    let (ch, _) = r.chain(&app.opt, r.exp_i);
+    let sec = &app.all[r.sec];
+    let mut items = vec![];
+    let spot = ch.map(|c| c.spot).filter(|s| *s != 0.0).or((sec.has_quote || app.demo).then_some(sec.last).filter(|v| *v != 0.0));
+    if let Some(s) = spot {
+        let mv = (sec.has_quote || app.demo).then_some(sec.chg_pct);
+        let mut val = px(s);
+        if let Some(m) = mv {
+            val += &format!(" {}{:.1}%", if m >= 0.0 { "▲" } else { "▼" }, m.abs());
+        }
+        let c = match mv {
+            None => T::TEXT,
+            Some(m) if m >= 0.0 => T::UP,
+            _ => T::DOWN,
+        };
+        items.push(chip("SPOT", &val, c));
+    }
+    if let Some(ch) = ch {
+        let atm = O::atm_iv(ch).filter(|v| *v != 0.0);
+        items.push(chip("ATM IV", &atm.map(|a| format!("{:.0}%", a * 100.0)).unwrap_or("–".into()), T::ACCENT));
+        let rr = O::rr25(ch).map(|v| format!("{:+.1}", v * 100.0).replace('-', "−")).unwrap_or("–".into());
+        items.push(chip("RR", &rr, T::TEXT));
+        items.push(chip("", &format!("{}d", O::dte(ch.expiry, Utc::now())), T::TEXT));
+    }
+    let now = Utc::now();
+    if !app.demo {
+        if !ui::market_status(now).0 {
+            items.push(chip("quotes", &last_close(now), T::ACCENT));
+        } else if let Some(s) = r.slot(&app.opt, r.exp_i).filter(|s| s.chain.is_some()) {
+            let age = (now - s.fetched).num_seconds().max(0);
+            let v = if age < 120 { format!("{age}s ago") } else { format!("{}m ago", age / 60) };
+            items.push(chip("updated", &v, T::MUTED));
+        }
+    }
+    if r.func == Func::Skew
+        && let Some(c) = r.compare
+        && let Some(d) = r.expiries.get(c)
+    {
+        items.push(chip("vs", &short_date(*d), T::MUTED));
+    }
+    let mut out = Ln::new();
+    for c in items {
+        if out.width() + c.width() + 1 > room {
+            break;
+        }
+        if out.width() > 0 {
+            out.push(" ", Style::new());
+        }
+        out.append(c);
+    }
+    out
+}
+
+fn draw_head(buf: &mut Buffer, rr: Rect, app: &App, r: &Research) {
+    let sec = &app.all[r.sec];
+    let w = rr.width as usize;
+    let mut head = Ln::new()
+        .s(format!(" {} ", r.func.label()), st(Some(T::BG), Some(T::ACCENT), true))
+        .s(format!("  {} ", sec.ticker), st(Some(T::ACCENT), None, true))
+        .s(sec.name.clone(), fg(T::MUTED));
+    let c = chips(app, r, w.saturating_sub(head.width() + 6));
+    let gap = (w as i64 - 2 - head.width() as i64 - c.width() as i64).max(2) as usize;
+    head.push(" ".repeat(gap), Style::new());
+    head.append(c);
+    draw_ln(buf, rr.x, rr.y, rr.width, &head);
+}
+
+fn draw_cmdline(buf: &mut Buffer, rr: Rect, app: &App, r: &Research) {
+    let sec = &app.all[r.sec];
+    let focused = app.focus == Focus::Cmd;
+    let mut ln = Ln::new()
+        .s(format!(" {} ", sec.ticker), st(Some(T::BG), Some(T::ACCENT), true))
+        .s(" ❯ ", fg(T::ACCENT));
+    if !app.cmd.is_empty() || focused {
+        ln.push(app.cmd.clone(), fg(T::TEXT));
+    }
+    if focused {
+        ln.push(" ", fg_bg(T::BG, T::ACCENT));
+    }
+    if app.cmd.is_empty() {
+        ln.push(format!("command:  {} {}  ·  {}  ·  GP  ·  esc back", sec.ticker, r.func.label(), match r.func {
+            Func::Omon => "SKEW",
+            Func::Skew => "OMON",
+        }), fg(T::DIM));
+    }
+    draw_ln(buf, rr.x, rr.y, rr.width, &ln);
+}
+
+fn draw_status(buf: &mut Buffer, rr: Rect, app: &App) {
+    let w = rr.width as usize;
+    let mut left = Ln::new();
+    if let Some((m, until)) = &app.status_msg
+        && Instant::now() < *until
+    {
+        left.push(format!(" {m}"), fg(T::ACCENT));
+    }
+    let right = if app.demo {
+        Ln::new().s("SIMULATED · 15m delayed ", fg(T::DIM))
+    } else {
+        ui::app_data_label(app, w)
+    };
+    let gap = (w as i64 - left.width() as i64 - right.width() as i64).max(1) as usize;
+    left.push(" ".repeat(gap), Style::new());
+    left.append(right);
+    draw_ln(buf, rr.x, rr.y, rr.width, &left);
+}
+
+pub fn hints(func: Func) -> Vec<(&'static str, &'static str)> {
+    match func {
+        Func::Omon => vec![("↑↓ j k", "strike"), ("[ ]", "expiry"), ("home", "ATM"), ("tab", "SKEW"), ("a-z", "command"), ("esc", "back")],
+        Func::Skew => vec![("[ ]", "expiry"), ("c", "compare"), ("m", "strike/%"), ("tab", "OMON"), ("a-z", "command"), ("esc", "back")],
+    }
+}
+
+/// Two rows: an ATM-IV tick above each expiry (the term structure at a glance), then the dates.
+fn expiry_strip(buf: &mut Buffer, x: u16, y: u16, w: u16, app: &App, r: &Research) {
+    if r.expiries.is_empty() {
+        put(buf, x, y + 1, &format!(" {}", r.exp_note), w, fg(T::DIM));
+        return;
+    }
+    let term: HashMap<usize, Option<f64>> = r.term(&app.opt, Utc::now()).into_iter().map(|(i, _, v)| (i, v)).collect();
+    let vals: Vec<f64> = term.values().flatten().copied().filter(|v| *v != 0.0).collect();
+    let (lo, hi) = if vals.is_empty() { (0.0, 1.0) } else { (crate::model::min(&vals), crate::model::max(&vals)) };
+    let labels: Vec<String> = r.expiries.iter().map(|d| short_date(*d)).collect();
+    let cell = labels.iter().map(|l| clen(l)).max().unwrap_or(6) + 2;
+    let n_fit = ((w as usize).saturating_sub(4) / cell).max(1);
+    let start = (r.exp_i as i64 - n_fit as i64 / 2).min(labels.len() as i64 - n_fit as i64).max(0) as usize;
+    let mut ticks = Pen::new(buf, x, y, w);
+    ticks.s("  ", Style::new());
+    for i in start..labels.len().min(start + n_fit) {
+        let sel = i == r.exp_i;
+        let g = match term.get(&i).copied().flatten().filter(|v| *v != 0.0) {
+            Some(v) if hi > lo => TICKS[1 + ((v - lo) / (hi - lo) * 7.0).round() as usize],
+            Some(_) => TICKS[4],
+            None => " ",
+        };
+        ticks.s(&center(g, cell), fg(if sel { T::ACCENT } else { T::DIM }));
+    }
+    let mut labs = Pen::new(buf, x, y + 1, w);
+    labs.s(if start > 0 { "‹ " } else { "  " }, fg(T::DIM));
+    for (i, lab) in labels.iter().enumerate().take(start + n_fit).skip(start) {
+        let s = if i == r.exp_i { st(Some(T::BG), Some(T::ACCENT), true) } else { fg(T::DIM) };
+        labs.s(&center(lab, cell), s);
+    }
+    if start + n_fit < labels.len() {
+        labs.s(" ›", fg(T::DIM));
+    }
+}
+
+// ---------------------------------------------------------------- OMON
+
+fn draw_omon(buf: &mut Buffer, a: Rect, app: &App, r: &Research) {
+    if a.width < 20 || a.height < 6 {
+        return;
+    }
+    let (w, h) = (a.width as usize, a.height as usize);
+    expiry_strip(buf, a.x, a.y, a.width, app, r);
+    let (ch, note) = r.chain(&app.opt, r.exp_i);
+    let y0 = a.y + 3;
+    let Some(ch) = ch.filter(|c| !c.rows.is_empty()) else {
+        let n = if note.is_empty() { "loading…".to_string() } else { note };
+        put(buf, a.x, y0, &format!("  {n}"), a.width, fg(T::DIM));
+        return;
+    };
+    let card_right = w >= 150;
+    let card_w = if card_right { 34 } else { 0 };
+    let card_h = if card_right { 0 } else { 4 };
+    let tw = w - card_w - if card_right { 2 } else { 0 };
+    let th = h.saturating_sub(3 + card_h + usize::from(card_h > 0));
+    let cur = r.index(ch);
+    table(buf, a.x, y0, tw, th, ch, cur, &r.flash);
+    let row = &ch.rows[cur];
+    if card_right {
+        card_v(buf, a.x + tw as u16 + 2, y0, card_w, ch, row);
+    } else {
+        card_h_draw(buf, a.x, y0 + th as u16 + 1, w, ch, row);
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum ColK {
+    Liq,
+    D,
+    Iv,
+    Bid,
+    Ask,
+}
+
+/// Columns for one side, outermost first: liquidity bars, delta bar, IV, bid, ask.
+fn specs(side: usize) -> Vec<(ColK, usize)> {
+    let (num_w, iv_w, d_w) = (7, 4, 9);
+    let fixed = 2 * num_w + iv_w + d_w + 4;
+    let mut s = vec![(ColK::D, d_w), (ColK::Iv, iv_w), (ColK::Bid, num_w), (ColK::Ask, num_w)];
+    let mut room = side as i64 - fixed as i64;
+    if room < 6 {
+        s = vec![(ColK::Iv, iv_w), (ColK::Bid, num_w), (ColK::Ask, num_w)];
+        room = side as i64 - (2 * num_w + iv_w + 3) as i64;
+    }
+    if room >= 4 {
+        s.insert(0, (ColK::Liq, LIQ_MAX.min(room as usize)));
+    }
+    s
+}
+
+/// Put side order: bid, ask, IV, then the rest outward.
+fn put_order(s: &[(ColK, usize)]) -> Vec<(ColK, usize)> {
+    let n = s.len();
+    let mut o = vec![s[n - 2], s[n - 1], s[n - 3]];
+    o.extend(s[..n - 3].iter().rev());
+    o
+}
+
+struct Ctx<'a> {
+    ch: &'a Chain,
+    specs: Vec<(ColK, usize)>,
+    side: usize,
+    iv_lo: f64,
+    iv_hi: f64,
+    liq_max: f64,
+    flash: &'a crate::research::Flash,
+}
+
+const STRIKE_W: usize = 8;
+
+#[allow(clippy::too_many_arguments)]
+fn table(buf: &mut Buffer, x: u16, y: u16, w: usize, h: usize, ch: &Chain, cur: usize, flash: &crate::research::Flash) {
+    let side = (w - STRIKE_W) / 2;
+    let sp = specs(side);
+    let legs: Vec<&Leg> = ch.rows.iter().flat_map(|r| [r.call.as_ref(), r.put.as_ref()]).flatten().collect();
+    let mut ivs: Vec<f64> = legs.iter().filter(|l| l.usable() && !l.parity).filter_map(|l| l.iv).collect();
+    ivs.sort_by(f64::total_cmp);
+    let iv_lo = if ivs.is_empty() { 0.2 } else { ivs[ivs.len() / 10] };
+    let iv_hi = if ivs.is_empty() { 0.6 } else { ivs[(ivs.len() - 1).min(ivs.len() * 9 / 10)] };
+    let liq_max = legs.iter().map(|l| l.oi.max(l.vol)).max().unwrap_or(1).max(1) as f64;
+    let ctx = Ctx { ch, specs: sp.clone(), side, iv_lo, iv_hi, liq_max, flash };
+
+    // header
+    let mut p = Pen::new(buf, x, y, w as u16);
+    for call in [true, false] {
+        let order = if call { sp.clone() } else { put_order(&sp) };
+        let mut hdr = Ln::new();
+        for (k, (name, wd)) in order.iter().enumerate() {
+            let mut lab = match name {
+                ColK::Liq => "OI ━VOL",
+                ColK::D => "Δ",
+                ColK::Iv => "IV",
+                ColK::Bid => "BID",
+                ColK::Ask => "ASK",
+            };
+            if *name == ColK::Liq && *wd < clen(lab) {
+                lab = "OI";
+            }
+            let right = call || matches!(name, ColK::Bid | ColK::Ask | ColK::Iv);
+            let txt = if right { rj(lab, *wd) } else { lj(lab, *wd) };
+            let col = if *name == ColK::Liq { if call { T::CALL } else { T::PUT } } else { T::DIM };
+            hdr.push(txt, fg(col));
+            if k < order.len() - 1 {
+                hdr.push(" ", Style::new());
+            }
+        }
+        if call {
+            p.pad(side.saturating_sub(hdr.width()), Style::new());
+            for (t, s) in &hdr.0 {
+                p.s(t, *s);
+            }
+            p.pad(STRIKE_W, Style::new());
+        } else {
+            for (t, s) in &hdr.0 {
+                p.s(t, *s);
+            }
+        }
+    }
+
+    let rows = &ch.rows;
+    let body_h = h.saturating_sub(2).max(1);
+    let top = (cur as i64 - body_h as i64 / 2).min(rows.len() as i64 - body_h as i64).max(0) as usize;
+    let atm = O::atm_index(ch);
+    let mut spot_drawn = false;
+    let mut lines = 0;
+    let mut yy = y + 1;
+    let now = Instant::now();
+    for i in top..rows.len() {
+        if lines >= body_h {
+            break;
+        }
+        let r = &rows[i];
+        if !spot_drawn && r.strike > ch.spot && (i == 0 || rows[i - 1].strike <= ch.spot) {
+            spot_drawn = true;
+            if i > top {
+                let lab = format!(" {} ", px(ch.spot));
+                let pad = (w - clen(&lab)) / 2;
+                let mut p = Pen::new(buf, x, yy, w as u16);
+                p.s(&"╌".repeat(pad), fg(GUIDE));
+                p.s(&lab, fg(T::ACCENT));
+                p.s(&"╌".repeat(w - pad - clen(&lab)), fg(GUIDE));
+                yy += 1;
+                lines += 1;
+                if lines >= body_h {
+                    break;
+                }
+            }
+        }
+        row_draw(buf, x, yy, w, r, &ctx, i == atm, i == cur, now);
+        yy += 1;
+        lines += 1;
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn row_draw(buf: &mut Buffer, x: u16, y: u16, w: usize, r: &Row, c: &Ctx, is_atm: bool, sel: bool, now: Instant) {
+    let mut p = Pen::new(buf, x, y, w as u16);
+    for call in [true, false] {
+        let leg = r.leg(call);
+        let itm = if call { r.strike < c.ch.spot } else { r.strike > c.ch.spot };
+        let bg = if sel { Some(T::SELECT_BG) } else if itm { Some(T::ITM_BG) } else { None };
+        let col = if call { T::CALL } else { T::PUT };
+        let ok = leg.is_some_and(|l| l.usable());
+        let order = if call { c.specs.clone() } else { put_order(&c.specs) };
+        // build the side's cells first so the call side can be right-aligned
+        let mut seg: Vec<(String, Style)> = vec![];
+        for (k, (name, wd)) in order.iter().enumerate() {
+            let wd = *wd;
+            match name {
+                ColK::Liq => match leg.filter(|l| l.oi != 0 || l.vol != 0) {
+                    Some(l) => {
+                        // OI as a dim solid bar, VOL as a thin bright line inside it; both grow outward
+                        let oi_c = (l.oi as f64 / c.liq_max * wd as f64).round() as usize;
+                        let vol_c = (l.vol as f64 / c.liq_max * wd as f64).round() as usize;
+                        let oi_bg = T::lerp(col, T::PANEL, if ok { 0.78 } else { 0.9 });
+                        let vol_fg = T::lerp(col, T::PANEL, if ok { 0.1 } else { 0.6 });
+                        let mut cells: Vec<(String, Style)> = (0..wd)
+                            .map(|j| {
+                                let cbg = if j < oi_c || (j == 0 && l.oi != 0) { Some(oi_bg) } else { bg };
+                                ((if j < vol_c { "━" } else { " " }).to_string(), on(fg(vol_fg), cbg))
+                            })
+                            .collect();
+                        if call {
+                            cells.reverse();
+                        }
+                        seg.extend(cells);
+                    }
+                    None => seg.push((" ".repeat(wd), on(Style::new(), bg))),
+                },
+                ColK::D => {
+                    let d = leg.and_then(|l| l.delta);
+                    let num = rj(&delta_txt(d), 3);
+                    let bar_w = wd - 4;
+                    let filled = d.map(|d| d.abs() * bar_w as f64).unwrap_or(0.0);
+                    let (full, half) = (filled as usize, filled - filled.trunc() >= 0.5);
+                    let barc = T::lerp(col, T::PANEL, if ok { 0.25 } else { 0.7 });
+                    let mut bar: Vec<&str> = vec!["━"; full.min(bar_w)];
+                    if half && bar.len() < bar_w {
+                        bar.push(if call { "╺" } else { "╸" });
+                    }
+                    while bar.len() < bar_w {
+                        bar.push(" ");
+                    }
+                    if call {
+                        bar.reverse();
+                        seg.push((num, on(fg(T::DIM), bg)));
+                        seg.push((format!(" {}", bar.concat()), on(fg(barc), bg)));
+                    } else {
+                        seg.push((format!("{} ", bar.concat()), on(fg(barc), bg)));
+                        seg.push((num, on(fg(T::DIM), bg)));
+                    }
+                }
+                ColK::Iv => match leg.filter(|l| l.iv.is_some_and(|v| v != 0.0) && (ok || l.parity)) {
+                    Some(l) => {
+                        let v = l.iv.unwrap();
+                        let t = rj(&format!("{:.0}", v * 100.0), wd);
+                        if l.parity {
+                            // ITM leg: the OTM leg's IV, shown dim and untinted
+                            seg.push((t, on(fg(T::DIM), bg)));
+                        } else {
+                            let xx = if c.iv_hi > c.iv_lo { ((v - c.iv_lo) / (c.iv_hi - c.iv_lo)).clamp(0.0, 1.0) } else { 0.5 };
+                            seg.push((t, fg_bg(T::TEXT, T::lerp(HEAT_LO, HEAT_HI, xx))));
+                        }
+                    }
+                    None => seg.push((rj("·", wd), on(fg(T::DIM), bg))),
+                },
+                ColK::Bid | ColK::Ask => {
+                    // coloured by spread: tight bright, wide dim, very wide warm
+                    let is_bid = *name == ColK::Bid;
+                    let v = leg.and_then(|l| if is_bid { l.bid } else { l.ask }).filter(|v| *v != 0.0);
+                    let sp = leg.and_then(|l| l.spread_pct());
+                    let f = if !ok {
+                        T::DIM
+                    } else {
+                        match sp {
+                            Some(s) if s <= 0.04 => T::TEXT,
+                            Some(s) if s <= 0.12 => T::MUTED,
+                            _ => WIDE,
+                        }
+                    };
+                    let mut fbg = bg;
+                    if let Some((at, dir)) = c.flash.get(&(r.strike.to_bits(), call, is_bid))
+                        && now.duration_since(*at).as_secs_f64() < 0.8
+                    {
+                        fbg = Some(T::lerp(if *dir > 0 { T::UP } else { T::DOWN }, T::PANEL, 0.55));
+                    }
+                    seg.push((rj(&v.map(px).unwrap_or("–".into()), wd), on(fg(f), fbg)));
+                }
+            }
+            if k < order.len() - 1 {
+                seg.push((" ".into(), on(Style::new(), bg)));
+            }
+        }
+        let seg_w: usize = seg.iter().map(|(t, _)| clen(t)).sum();
+        let pad = c.side.saturating_sub(seg_w);
+        if call {
+            p.pad(pad, on(Style::new(), bg));
+            for (t, s) in &seg {
+                p.s(t, *s);
+            }
+            let k = center(&strike(r.strike), STRIKE_W);
+            if is_atm {
+                p.s(&k, st(Some(T::BG), Some(T::ACCENT), true));
+            } else {
+                let s = st(Some(if sel { T::ACCENT } else { T::TEXT }), Some(if sel { T::SELECT_BG } else { T::RAISED }), true);
+                p.s(&k, s);
+            }
+        } else {
+            for (t, s) in &seg {
+                p.s(t, *s);
+            }
+            p.pad(pad, on(Style::new(), bg));
+        }
+    }
+}
+
+// -------- detail card for the selected strike
+
+#[derive(Default)]
+struct Card {
+    mid: Option<f64>,
+    spread: Option<f64>,
+    spread_pct: Option<f64>,
+    iv: Option<f64>,
+    g: Option<O::Greeks>,
+    oi: Option<f64>,
+    vol: Option<f64>,
+    be: Option<f64>,
+    be_pct: Option<f64>,
+    lot: Option<f64>,
+}
+
+fn card_of(ch: &Chain, r: &Row, call: bool) -> Card {
+    let Some(leg) = r.leg(call) else { return Card::default() };
+    let vol = leg.iv.filter(|v| *v != 0.0).or(leg.yiv).filter(|v| *v != 0.0);
+    let g = vol.and_then(|v| O::bs_full(call, ch.spot, r.strike, ch.t, ch.r, ch.q, v));
+    let mid = leg.mid().filter(|v| *v != 0.0).or(leg.last).filter(|v| *v != 0.0);
+    let be = mid.map(|m| if call { r.strike + m } else { r.strike - m }).filter(|v| *v != 0.0);
+    Card {
+        mid,
+        spread: leg.spread(),
+        spread_pct: leg.spread_pct().map(|v| v * 100.0),
+        iv: leg.iv,
+        g,
+        oi: Some(leg.oi as f64),
+        vol: Some(leg.vol as f64),
+        be,
+        be_pct: be.map(|b| (b / ch.spot - 1.0) * 100.0),
+        lot: mid.map(|m| m * 100.0),
+    }
+}
+
+fn card_fmt(key: &str, c: &Card) -> String {
+    let dash = || "–".to_string();
+    let g = c.g;
+    match key {
+        "mid" => px_opt(c.mid),
+        "spread" => px_opt(c.spread),
+        "spread_pct" => c.spread_pct.map(|v| format!("{v:.1}%")).unwrap_or_else(dash),
+        "iv" => c.iv.map(|v| format!("{:.1}%", v * 100.0)).unwrap_or_else(dash),
+        "delta" => g.map(|g| format!("{:+.2}", g.delta)).unwrap_or_else(dash),
+        "gamma" => g.map(|g| format!("{:.4}", g.gamma)).unwrap_or_else(dash),
+        "theta" => g.map(|g| format!("{:+.2}", g.theta)).unwrap_or_else(dash),
+        "vega" => g.map(|g| format!("{:.2}", g.vega)).unwrap_or_else(dash),
+        "oi" => c.oi.map(compact).unwrap_or_else(dash),
+        "vol" => c.vol.map(compact).unwrap_or_else(dash),
+        "be" => px_opt(c.be),
+        "be_pct" => c.be_pct.map(|v| format!("{v:+.1}%")).unwrap_or_else(dash),
+        "lot" => c.lot.map(|v| format!("${}", crate::model::num(v, 0, true))).unwrap_or_else(dash),
+        _ => dash(),
+    }
+}
+
+const CARD_ROWS: [(&str, &str); 13] = [
+    ("mid", "mid"),
+    ("spread", "spread"),
+    ("spread_pct", ""),
+    ("iv", "IV"),
+    ("delta", "Δ"),
+    ("gamma", "Γ"),
+    ("theta", "Θ /day"),
+    ("vega", "vega"),
+    ("oi", "OI"),
+    ("vol", "VOL"),
+    ("be", "breakeven"),
+    ("be_pct", ""),
+    ("lot", "1 contract"),
+];
+
+fn card_v(buf: &mut Buffer, x: u16, y: u16, w: usize, ch: &Chain, r: &Row) {
+    let (gc, gp) = (card_of(ch, r, true), card_of(ch, r, false));
+    let mut p = Pen::new(buf, x, y, w as u16);
+    p.s(&format!(" {} ", strike(r.strike)), st(Some(T::BG), Some(T::ACCENT), true));
+    p.s(&format!("  {} · {}d", short_date(ch.expiry), O::dte(ch.expiry, Utc::now())), fg(T::MUTED));
+    let (lab_w, col_w) = (w - 22, 11);
+    let mut p = Pen::new(buf, x, y + 2, w as u16);
+    p.s(&format!("{}{}", " ".repeat(lab_w), rj("CALL", col_w)), st(Some(T::CALL), None, true));
+    p.s(&rj("PUT", col_w), st(Some(T::PUT), None, true));
+    for (i, (key, lab)) in CARD_ROWS.iter().enumerate() {
+        let mut p = Pen::new(buf, x, y + 3 + i as u16, w as u16);
+        p.s(&lj(lab, lab_w), fg(T::DIM));
+        let c = if matches!(*key, "be_pct" | "spread_pct") { T::MUTED } else { T::TEXT };
+        for g in [&gc, &gp] {
+            p.s(&rj(&card_fmt(key, g), col_w), fg(c));
+        }
+    }
+}
+
+fn card_h_draw(buf: &mut Buffer, x: u16, y: u16, w: usize, ch: &Chain, r: &Row) {
+    let (gc, gp) = (card_of(ch, r, true), card_of(ch, r, false));
+    let mut keys: Vec<(&str, &str, usize)> = vec![
+        ("mid", "mid", 8),
+        ("spread", "sprd", 7),
+        ("iv", "IV", 7),
+        ("delta", "Δ", 7),
+        ("gamma", "Γ", 8),
+        ("theta", "Θ/d", 7),
+        ("vega", "vega", 6),
+        ("oi", "OI", 7),
+        ("vol", "VOL", 7),
+        ("be", "b/e", 8),
+        ("be_pct", "", 7),
+        ("lot", "1 lot", 9),
+    ];
+    let lead = 12;
+    while keys.iter().map(|k| k.2).sum::<usize>() + lead > w && keys.len() > 4 {
+        let i = if keys.len() > 5 { 5 } else { keys.len() - 1 };
+        keys.remove(i);
+    }
+    put(buf, x, y, &"─".repeat(w), w as u16, fg(GUIDE));
+    let mut p = Pen::new(buf, x, y + 1, w as u16);
+    p.s(&lj(&format!(" {} ", strike(r.strike)), lead), st(Some(T::ACCENT), None, true));
+    for (_, lab, kw) in &keys {
+        p.s(&rj(lab, *kw), fg(T::DIM));
+    }
+    for (row, (name, g, col)) in [("CALL", &gc, T::CALL), ("PUT", &gp, T::PUT)].into_iter().enumerate() {
+        let mut p = Pen::new(buf, x, y + 2 + row as u16, w as u16);
+        p.s(&lj(&format!(" {name}"), lead), st(Some(col), None, true));
+        for (key, _, kw) in &keys {
+            p.s(&rj(&card_fmt(key, g), *kw), fg(if *key == "be_pct" { T::MUTED } else { T::TEXT }));
+        }
+    }
+}
+
+// ---------------------------------------------------------------- SKEW
+
+fn smooth(v: &[f64]) -> Vec<f64> {
+    if v.len() < 3 {
+        return v.to_vec();
+    }
+    let mut out = vec![v[0]];
+    for i in 1..v.len() - 1 {
+        out.push(0.25 * v[i - 1] + 0.5 * v[i] + 0.25 * v[i + 1]);
+    }
+    out.push(v[v.len() - 1]);
+    out
+}
+
+fn interp(xs: &[f64], ys: &[f64], x: f64) -> Option<f64> {
+    if xs.is_empty() || x < xs[0] || x > xs[xs.len() - 1] {
+        return None;
+    }
+    for i in 1..xs.len() {
+        if x <= xs[i] {
+            let (x0, x1) = (xs[i - 1], xs[i]);
+            let f = if x1 > x0 { (x - x0) / (x1 - x0) } else { 0.0 };
+            return Some(ys[i - 1] + (ys[i] - ys[i - 1]) * f);
+        }
+    }
+    Some(ys[ys.len() - 1])
+}
+
+/// Half-block pixel canvas: two pixels per cell vertically, a shaded area under one curve, and
+/// per-cell glyph overlays.
+struct Canvas {
+    w: usize,
+    h: usize,
+    px: HashMap<(usize, usize), Color>,
+    /// column -> (first shaded pixel row, tint): everything from there down is under the curve
+    shade: HashMap<usize, (usize, Color)>,
+    glyph: HashMap<(usize, usize), (char, Color)>,
+}
+
+impl Canvas {
+    fn new(w: usize, h: usize) -> Self {
+        Canvas { w, h, px: HashMap::new(), shade: HashMap::new(), glyph: HashMap::new() }
+    }
+    /// pts: (col, pixel row from top, colour), one per column; joins neighbouring columns vertically.
+    fn line(&mut self, pts: &[(usize, usize, Color)]) {
+        let mut prev: Option<(usize, usize)> = None;
+        for &(c, p, col) in pts {
+            if let Some((pc, pp)) = prev
+                && pc + 1 == c
+            {
+                let (a, b) = (pp.min(p), pp.max(p));
+                let mid = (a + b) / 2;
+                for q in a..=b {
+                    let cc = if p < pp { if q >= mid { c } else { c - 1 } } else if q <= mid { c } else { c - 1 };
+                    self.px.insert((cc, q), col);
+                }
+            }
+            self.px.insert((c, p), col);
+            prev = Some((c, p));
+        }
+    }
+    fn tint(&self, c: usize, pixel: usize) -> Option<Color> {
+        self.shade.get(&c).filter(|(from, _)| pixel >= *from).map(|s| s.1)
+    }
+    fn render(&self, buf: &mut Buffer, x: u16, y: u16, guides: &[usize]) {
+        for r in 0..self.h {
+            for c in 0..self.w {
+                let (top, bot) = (2 * r, 2 * r + 1);
+                let (st_top, st_bot) = (self.tint(c, top), self.tint(c, bot));
+                let (sym, s): (String, Style) = if let Some((g, col)) = self.glyph.get(&(c, r)) {
+                    (g.to_string(), on(fg(*col), st_bot))
+                } else {
+                    let a = self.px.get(&(c, top)).copied().or(st_top.map(|_| Color::Reset));
+                    let b = self.px.get(&(c, bot)).copied().or(st_bot.map(|_| Color::Reset));
+                    // Reset marks "shaded, no line": paint it in the tint
+                    let a = a.map(|v| if v == Color::Reset { st_top.unwrap() } else { v });
+                    let b = b.map(|v| if v == Color::Reset { st_bot.unwrap() } else { v });
+                    match (a, b) {
+                        (Some(a), Some(b)) if a == b => (" ".into(), Style::new().bg(a)),
+                        (Some(a), Some(b)) => ("▀".into(), fg_bg(a, b)),
+                        (Some(a), None) => ("▀".into(), fg(a)),
+                        (None, Some(b)) => ("▄".into(), fg(b)),
+                        (None, None) if guides.contains(&r) => ("─".into(), fg(GUIDE)),
+                        (None, None) => continue,
+                    }
+                };
+                put(buf, x + c as u16, y + r as u16, &sym, 1, s);
+            }
+        }
+    }
+}
+
+fn draw_skew(buf: &mut Buffer, a: Rect, app: &App, r: &Research) {
+    if a.width < 20 || a.height < 8 {
+        return;
+    }
+    let (w, h) = (a.width as usize, a.height as usize);
+    expiry_strip(buf, a.x, a.y, a.width, app, r);
+    let term_h = if h >= 24 { 7 } else { 0 };
+    let plot_h = h.saturating_sub(3 + term_h + 1).max(4);
+    let (ch, note) = r.chain(&app.opt, r.exp_i);
+    let y0 = a.y + 3;
+    match ch {
+        None => {
+            let n = if note.is_empty() { "loading…".to_string() } else { note };
+            put(buf, a.x, y0, &format!("  {n}"), a.width, fg(T::DIM));
+        }
+        Some(ch) => smile_plot(buf, a.x, y0, w, plot_h, app, r, ch),
+    }
+    if term_h > 0 {
+        term_plot(buf, a.x, y0 + plot_h as u16 + 1, w, term_h, app, r);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn smile_plot(buf: &mut Buffer, x: u16, y: u16, w: usize, ph: usize, app: &App, r: &Research, ch: &Chain) {
+    let curve = O::smile_curve(ch);
+    if curve.len() < 3 {
+        put(buf, x, y, "  too few clean strikes", w as u16, fg(T::DIM));
+        return;
+    }
+    let spot = ch.spot;
+    let money = r.moneyness;
+    let xv = |k: f64, s: f64| if money { (k / s - 1.0) * 100.0 } else { k };
+    let ks: Vec<f64> = curve.iter().map(|c| c.0).collect();
+    let ys = smooth(&curve.iter().map(|c| c.1).collect::<Vec<_>>());
+    let xs: Vec<f64> = ks.iter().map(|k| xv(*k, spot)).collect();
+    let (x0, x1) = (xs[0], xs[xs.len() - 1]);
+    let mut allv = ys.clone();
+    let mut cmp_xy: Option<(Vec<f64>, Vec<f64>)> = None;
+    if let Some(ci) = r.compare
+        && let (Some(cc), _) = r.chain(&app.opt, ci)
+    {
+        let cv = O::smile_curve(cc);
+        if cv.len() >= 3 {
+            let cx_: Vec<f64> = cv.iter().map(|c| xv(c.0, cc.spot)).collect();
+            let cy = smooth(&cv.iter().map(|c| c.1).collect::<Vec<_>>());
+            allv.extend(cx_.iter().zip(&cy).filter(|(xx, _)| x0 <= **xx && **xx <= x1).map(|(_, v)| *v));
+            cmp_xy = Some((cx_, cy));
+        }
+    }
+    let (mut y0, mut y1) = (crate::model::min(&allv), crate::model::max(&allv));
+    let pad = if y1 - y0 > 0.0 { (y1 - y0) * 0.12 } else { 0.02 };
+    y0 = (y0 - pad).max(0.0);
+    y1 += pad;
+    let axis_w = 7;
+    let pw = w.saturating_sub(axis_w).max(10);
+    let mut cv = Canvas::new(pw, ph);
+    let py = ph * 2;
+    let col_x = |c: usize| x0 + (x1 - x0) * c as f64 / (pw - 1) as f64;
+    let cx = |xx: f64| (((xx - x0) / (x1 - x0) * (pw - 1) as f64).round() as i64).clamp(0, pw as i64 - 1) as usize;
+    let pix = |v: f64| (py as i64 - 1 - ((v - y0) / (y1 - y0) * (py - 1) as f64).round() as i64).clamp(0, py as i64 - 1) as usize;
+    let sx = xv(spot, spot);
+    if let Some((cxs, cys)) = &cmp_xy {
+        let pts: Vec<_> = (0..pw).filter_map(|c| interp(cxs, cys, col_x(c)).map(|v| (c, pix(v), COMPARE))).collect();
+        cv.line(&pts);
+    }
+    let mut pts = vec![];
+    for c in 0..pw {
+        let xx = col_x(c);
+        let Some(v) = interp(&xs, &ys, xx) else { continue };
+        let colour = if xx < sx { T::PUT } else { T::CALL };
+        let p = pix(v);
+        pts.push((c, p, colour));
+        cv.shade.insert(c, (p, T::lerp(colour, T::PANEL, 0.9)));
+    }
+    cv.line(&pts);
+    // shade from the highest line pixel in each column, so vertical joins have no gap under them
+    let main: HashMap<usize, Color> = pts.iter().map(|p| (p.0, p.2)).collect();
+    for (&(c, q), col) in &cv.px {
+        if main.get(&c) == Some(col)
+            && let Some(sh) = cv.shade.get_mut(&c)
+        {
+            sh.0 = sh.0.min(q);
+        }
+    }
+
+    let label = |cv: &mut Canvas, k: f64, v: f64, text: &str, colour: Color, marker: char| {
+        let (c, row) = (cx(xv(k, spot)), pix(v) / 2);
+        cv.glyph.insert((c, row), (marker, colour));
+        let lr = if row >= 1 { row - 1 } else { row + 1 };
+        let n = clen(text);
+        let start = (c as i64 - n as i64 / 2).min(pw as i64 - n as i64).max(0) as usize;
+        if (start..start + n).all(|cc| !cv.glyph.contains_key(&(cc, lr))) {
+            for (j, chr) in text.chars().enumerate() {
+                cv.glyph.insert((start + j, lr), (chr, colour));
+            }
+        }
+    };
+    let atm = O::atm_iv(ch).filter(|v| *v != 0.0);
+    let imin = (0..ys.len()).fold(0, |b, i| if ys[i] < ys[b] { i } else { b });
+    if (xs[imin] - sx).abs() > (x1 - x0) * 0.06 {
+        label(&mut cv, ks[imin], ys[imin], &format!("min {:.0}%", ys[imin] * 100.0), T::MUTED, '•');
+    }
+    for (target, is_call, name) in [(-0.25, false, "25Δp"), (0.25, true, "25Δc")] {
+        if let Some((k, iv, _)) = O::nearest_delta(ch, target, is_call).filter(|b| b.2 < 0.12)
+            && x0 <= xv(k, spot)
+            && xv(k, spot) <= x1
+        {
+            let v = interp(&xs, &ys, xv(k, spot)).filter(|v| *v != 0.0).unwrap_or(iv);
+            label(&mut cv, k, v, &format!("{name} {:.0}%", iv * 100.0), if is_call { T::CALL } else { T::PUT }, '◆');
+        }
+    }
+    if let Some(a) = atm
+        && x0 <= sx
+        && sx <= x1
+    {
+        let v = interp(&xs, &ys, sx).filter(|v| *v != 0.0).unwrap_or(a);
+        label(&mut cv, spot, v, &format!("ATM {:.0}%", a * 100.0), T::ACCENT, '●');
+    }
+    let mut guides: Vec<(usize, String)> = vec![];
+    for t in nice_ticks(y0, y1, 3).into_iter().take(4) {
+        guides.push((pix(t) / 2, format!("{:.0}%", t * 100.0)));
+    }
+    let gl: Vec<usize> = guides.iter().map(|g| g.0).collect();
+    cv.render(buf, x, y, &gl);
+    for (row, lab) in &guides {
+        put(buf, x + pw as u16, y + *row as u16, &format!(" {:>w$}", lab, w = axis_w - 1), axis_w as u16, fg(T::DIM));
+    }
+    // x axis
+    let mut axis = vec![' '; pw];
+    for t in nice_ticks(x0, x1, (pw / 24).max(2)) {
+        let lab = if money {
+            if t.round() != 0.0 { format!("{:+.0}%", t) } else { "0%".into() }
+        } else {
+            strike((t * 100.0).round() / 100.0)
+        };
+        let n = clen(&lab);
+        if n > pw {
+            continue;
+        }
+        let pos = (cx(t) as i64 - n as i64 / 2).max(0).min(pw as i64 - n as i64) as usize;
+        let (lo, hi) = (pos.saturating_sub(2), (pos + n + 2).min(pw));
+        if axis[lo..hi].iter().all(|c| *c == ' ') {
+            for (j, chr) in lab.chars().enumerate() {
+                axis[pos + j] = chr;
+            }
+        }
+    }
+    put(buf, x, y + ph as u16, &axis.iter().collect::<String>(), pw as u16, fg(T::DIM));
+}
+
+fn term_plot(buf: &mut Buffer, x: u16, y: u16, w: usize, th: usize, app: &App, r: &Research) {
+    let all = r.term(&app.opt, Utc::now());
+    let term: Vec<(usize, i64, f64)> =
+        all.iter().filter_map(|&(i, d, v)| v.filter(|v| *v != 0.0 && d > 0).map(|v| (i, d, v))).collect();
+    let mut p = Pen::new(buf, x, y, w as u16);
+    p.s(" TERM", st(Some(T::MUTED), None, true));
+    let loaded = all.iter().filter(|t| t.2.is_some_and(|v| v != 0.0)).count();
+    if !r.term_picks.is_empty() && loaded < r.term_picks.len() {
+        p.s(&format!("  {loaded}/{}", r.term_picks.len()), fg(T::DIM));
+    }
+    let ph = th - 2;
+    if term.len() < 2 {
+        return;
+    }
+    let lab_w = 7;
+    let pw = w.saturating_sub(2 * lab_w).max(10);
+    let xs: Vec<f64> = term.iter().map(|t| (t.1 as f64).sqrt()).collect();
+    let vs: Vec<f64> = term.iter().map(|t| t.2).collect();
+    let (x0, x1) = (xs[0], xs[xs.len() - 1]);
+    let (mut lo, mut hi) = (crate::model::min(&vs), crate::model::max(&vs));
+    let pad = if hi - lo > 0.0 { (hi - lo) * 0.15 } else { 0.01 };
+    lo -= pad;
+    hi += pad;
+    let py = ph * 2;
+    let mut cv = Canvas::new(pw, ph);
+    let cx = |xx: f64| {
+        if x1 > x0 { (((xx - x0) / (x1 - x0) * (pw - 1) as f64).round() as i64).clamp(0, pw as i64 - 1) as usize } else { 0 }
+    };
+    let pix = |v: f64| (py as i64 - 1 - ((v - lo) / (hi - lo) * (py - 1) as f64).round() as i64).clamp(0, py as i64 - 1) as usize;
+    let pts: Vec<_> = (0..pw)
+        .filter_map(|c| interp(&xs, &vs, x0 + (x1 - x0) * c as f64 / (pw - 1) as f64).map(|v| (c, pix(v), T::MUTED)))
+        .collect();
+    cv.line(&pts);
+    let sel = term.iter().zip(&xs).find(|(t, _)| t.0 == r.exp_i).map(|(t, xx)| (*xx, t.1, t.2));
+    for (xx, v) in [(xs[0], vs[0]), (xs[xs.len() - 1], vs[vs.len() - 1])] {
+        cv.glyph.insert((cx(xx), pix(v) / 2), ('•', T::MUTED));
+    }
+    if let Some((xx, _, v)) = sel {
+        cv.glyph.insert((cx(xx), pix(v) / 2), ('●', T::ACCENT));
+    }
+    let y1 = y + 1;
+    cv.render(buf, x + lab_w as u16, y1, &[]);
+    let (first_r, last_r) = (pix(vs[0]) / 2, pix(vs[vs.len() - 1]) / 2);
+    put(buf, x, y1 + first_r as u16, &rj(&format!("{:.0}% ", vs[0] * 100.0), lab_w), lab_w as u16, fg(T::MUTED));
+    put(buf, x + (lab_w + pw) as u16, y1 + last_r as u16, &lj(&format!(" {:.0}%", vs[vs.len() - 1] * 100.0), lab_w), lab_w as u16, fg(T::MUTED));
+    let mut axis = vec![' '; pw];
+    for (xx, lab) in [(xs[0], format!("{}d", term[0].1)), (xs[xs.len() - 1], format!("{}d", term[term.len() - 1].1))] {
+        let n = clen(&lab);
+        let pos = (cx(xx) as i64 - n as i64 / 2).max(0).min(pw as i64 - n as i64).max(0) as usize;
+        for (j, chr) in lab.chars().enumerate() {
+            if pos + j < pw {
+                axis[pos + j] = chr;
+            }
+        }
+    }
+    let ay = y1 + ph as u16;
+    let ax: String = axis.iter().collect();
+    match sel {
+        Some((xx, d, v)) => {
+            let lab = format!("{:.0}% · {d}d", v * 100.0);
+            let n = clen(&lab);
+            let pos = (cx(xx) as i64 - n as i64 / 2).max(0).min(pw as i64 - n as i64).max(0) as usize;
+            let mut p = Pen::new(buf, x + lab_w as u16, ay, pw as u16);
+            p.s(&ax.chars().take(pos).collect::<String>(), fg(T::DIM));
+            p.s(&lab, st(Some(T::ACCENT), None, true));
+            p.s(&ax.chars().skip(pos + n).collect::<String>(), fg(T::DIM));
+        }
+        None => {
+            put(buf, x + lab_w as u16, ay, &ax, pw as u16, fg(T::DIM));
+        }
+    }
+}
