@@ -216,12 +216,20 @@ pub(crate) fn chips(app: &App, r: &Research, room: usize) -> Ln {
         } else if !ui::market_status(now).0 {
             items.push(chip("quotes", &last_close(now), T::ACCENT));
         }
-        if ui::market_status(now).0
-            && let Some(s) = r.slot(&app.opt, r.exp_i).filter(|s| s.chain.is_some())
-        {
-            let age = (now - s.fetched).num_seconds().max(0);
-            let v = if age < 120 { format!("{age}s ago") } else { format!("{}m ago", age / 60) };
-            items.push(chip("updated", &v, T::MUTED));
+        let slot = r.slot(&app.opt, r.exp_i).filter(|s| s.chain.is_some());
+        match slot.and_then(|s| s.chain.as_ref()).map(|c| c.quotes) {
+            Some(O::Quotes::Saved(at)) => {
+                let m = (now - at).num_minutes().max(0);
+                let v = if m < 60 { format!("{m}m") } else if m < 48 * 60 { format!("{}h", m / 60) } else { format!("{}d", m / 1440) };
+                items.push(chip("quotes", &format!("close · {v}"), T::MUTED));
+            }
+            Some(O::Quotes::Last) => items.push(chip("quotes", "last trades", T::MUTED)),
+            _ if ui::market_status(now).0 && let Some(s) = slot => {
+                let age = (now - s.fetched).num_seconds().max(0);
+                let v = if age < 120 { format!("{age}s ago") } else { format!("{}m ago", age / 60) };
+                items.push(chip("updated", &v, T::MUTED));
+            }
+            _ => {}
         }
     }
     if r.func == Func::Skew
@@ -539,6 +547,7 @@ fn row_draw(buf: &mut Buffer, x: u16, y: u16, w: usize, r: &Row, c: &Ctx, is_atm
         let bg = if sel { Some(T::SELECT_BG) } else if itm { Some(T::ITM_BG) } else { None };
         let col = if call { T::CALL } else { T::PUT };
         let ok = leg.is_some_and(|l| l.usable());
+        let last = c.ch.quotes == O::Quotes::Last;
         let order = if call { c.specs.clone() } else { put_order(&c.specs) };
         // build the side's cells first so the call side can be right-aligned
         let mut seg: Vec<(String, Style)> = vec![];
@@ -588,12 +597,12 @@ fn row_draw(buf: &mut Buffer, x: u16, y: u16, w: usize, r: &Row, c: &Ctx, is_atm
                         seg.push((num, on(fg(T::DIM), bg)));
                     }
                 }
-                ColK::Iv => match leg.filter(|l| l.iv.is_some_and(|v| v != 0.0) && (ok || l.parity)) {
+                ColK::Iv => match leg.filter(|l| l.iv.is_some_and(|v| v != 0.0) && (ok || l.parity || last)) {
                     Some(l) => {
                         let v = l.iv.unwrap();
                         let t = rj(&format!("{:.0}", v * 100.0), wd);
-                        if l.parity {
-                            // ITM leg: the OTM leg's IV, shown dim and untinted
+                        if l.parity || last {
+                            // ITM leg: the OTM leg's IV; or off a last trade. Dim and untinted
                             seg.push((t, on(fg(T::DIM), bg)));
                         } else {
                             let xx = if c.iv_hi > c.iv_lo { ((v - c.iv_lo) / (c.iv_hi - c.iv_lo)).clamp(0.0, 1.0) } else { 0.5 };
@@ -670,7 +679,7 @@ struct Card {
 
 fn card_of(ch: &Chain, r: &Row, call: bool) -> Card {
     let Some(leg) = r.leg(call) else { return Card::default() };
-    let vol = leg.iv.filter(|v| *v != 0.0).or(leg.yiv).filter(|v| *v != 0.0);
+    let vol = leg.iv.filter(|v| *v != 0.0).or(leg.yahoo_iv()).filter(|v| *v != 0.0);
     let g = vol.and_then(|v| O::bs_full(call, ch.spot, r.strike, ch.t, ch.r, ch.q, v));
     let mid = leg.mid().filter(|v| *v != 0.0).or(leg.last).filter(|v| *v != 0.0);
     let be = mid.map(|m| if call { r.strike + m } else { r.strike - m }).filter(|v| *v != 0.0);

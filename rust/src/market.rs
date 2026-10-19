@@ -11,7 +11,7 @@ use std::path::PathBuf;
 
 // ---------------------------------------------------------------- disk cache (market.py load_json/save_json)
 
-fn cache_dir() -> PathBuf {
+pub(crate) fn cache_dir() -> PathBuf {
     PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".cache/desk")
 }
 

@@ -137,6 +137,14 @@ impl Leg {
             _ => None,
         }
     }
+    /// Some bid or ask. Off-hours Yahoo zeroes both and sends placeholder IVs (0.00001, 0.0156, 0.125…).
+    pub fn quoted(&self) -> bool {
+        truthy(self.bid).or(truthy(self.ask)).is_some()
+    }
+    /// Yahoo's IV, only while the leg is quoted.
+    pub fn yahoo_iv(&self) -> Option<f64> {
+        self.yiv.filter(|_| self.quoted())
+    }
     pub fn spread_pct(&self) -> Option<f64> {
         let m = truthy(self.mid())?;
         Some(self.spread()? / m)
@@ -160,6 +168,17 @@ impl Row {
     }
 }
 
+/// Where a chain's prices come from.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Quotes {
+    #[default]
+    Live,
+    /// No bid/ask now (US shut): the last chain that had them, fetched at this time.
+    Saved(DateTime<Utc>),
+    /// No bid/ask and nothing remembered: IV from each leg's last trade.
+    Last,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Chain {
     pub symbol: String,
@@ -170,6 +189,15 @@ pub struct Chain {
     /// Years to expiry.
     pub t: f64,
     pub rows: Vec<Row>,
+    pub quotes: Quotes,
+}
+
+impl Chain {
+    /// A quarter of the legs with a bid or ask (shut, Yahoo keeps a stray few: ~1-8%).
+    pub fn quoted(&self) -> bool {
+        let legs = || self.rows.iter().flat_map(|r| [&r.call, &r.put]).flatten();
+        4 * legs().filter(|l| l.quoted()).count() >= legs().count().max(1)
+    }
 }
 
 /// Calendar days from today (New York) to `expiry`, floored at 0.
@@ -189,16 +217,18 @@ pub fn year_frac(expiry: NaiveDate, now: DateTime<Utc>) -> f64 {
 }
 
 /// IV the way a trader quotes it: solve only from the OTM leg at each strike (puts below spot,
-/// calls at or above) and give the ITM leg that same IV, flagged `parity`.
+/// calls at or above) and give the ITM leg that same IV, flagged `parity`. Priced off the mid, or
+/// the last trade when the chain is `Quotes::Last`.
 pub fn enrich(ch: &mut Chain) {
     let (s, t, r, q) = (ch.spot, ch.t, ch.r, ch.q);
+    let last = ch.quotes == Quotes::Last;
     for row in ch.rows.iter_mut() {
         let k = row.strike;
         let otm_call = k >= s;
         let (otm, itm) = if otm_call { (&mut row.call, &mut row.put) } else { (&mut row.put, &mut row.call) };
         let mut iv = None;
         if let Some(o) = otm.as_mut() {
-            if let Some(m) = truthy(o.mid()) {
+            if let Some(m) = truthy(o.mid()).or(truthy(o.last).filter(|_| last)) {
                 iv = implied_vol(otm_call, m, s, k, t, r, q);
             }
             o.iv = iv;
@@ -209,7 +239,7 @@ pub fn enrich(ch: &mut Chain) {
         }
         for (call, leg) in [(true, &mut row.call), (false, &mut row.put)] {
             let Some(leg) = leg.as_mut() else { continue };
-            let vol = truthy(leg.iv).or(leg.yiv);
+            let vol = truthy(leg.iv).or(leg.yahoo_iv());
             if let Some(vol) = vol.filter(|v| 0.01 < *v && *v < 5.0) {
                 let (d, g) = bs_greeks(call, s, k, t, r, q, vol);
                 leg.delta = Some(d);
@@ -572,7 +602,7 @@ pub fn demo_chain(symbol: &str, spot: f64, expiry: NaiveDate, now: DateTime<Utc>
         let put = legs.pop();
         rows.push(Row { strike: k, call: legs.pop(), put });
     }
-    let mut ch = Chain { symbol: symbol.into(), expiry, spot, r: 0.04, q: 0.005, t, rows };
+    let mut ch = Chain { symbol: symbol.into(), expiry, spot, r: 0.04, q: 0.005, t, rows, quotes: Quotes::Live };
     enrich(&mut ch);
     ch
 }
@@ -663,6 +693,7 @@ mod tests {
                     .iter()
                     .map(|r| Row { strike: f(&r["strike"]).unwrap(), call: leg_of(&r["call"]), put: leg_of(&r["put"]) })
                     .collect(),
+                quotes: Quotes::Live,
             };
             enrich(&mut ch);
             check_chain(name, &ch, c);
@@ -779,6 +810,7 @@ mod tests {
             q: 0.0,
             t: T30,
             rows,
+            quotes: Quotes::Live,
         };
         enrich(&mut ch);
         ch
@@ -833,6 +865,32 @@ mod tests {
         assert!((fit.atm() - 0.30).abs() < 0.01, "atm {}", fit.atm());
         assert!((fit.iv(99.9) - fit.iv(100.1)).abs() < 0.001);
         assert_eq!(fit_atm(&ch), Some(fit.atm()));
+    }
+
+    #[test]
+    fn zero_quotes_ignore_yahoo_placeholder_iv() {
+        // off-hours Yahoo: bid = ask = 0, placeholder IVs, last still real
+        let mut ch = synth(|_, _| 0.0);
+        for row in ch.rows.iter_mut() {
+            for (leg, yiv) in [(row.call.as_mut(), 0.0156), (row.put.as_mut(), 0.125)] {
+                let l = leg.unwrap();
+                *l = Leg { bid: Some(0.0), ask: Some(0.0), last: l.mid(), oi: 500, yiv: Some(yiv), ..Default::default() };
+            }
+        }
+        enrich(&mut ch);
+        for row in &ch.rows {
+            for leg in [row.call.as_ref(), row.put.as_ref()].into_iter().flatten() {
+                assert_eq!((leg.iv, leg.delta, leg.gamma), (None, None, None), "{}", row.strike);
+            }
+        }
+        assert!(atm_iv(&ch).is_none() && smile_fit(&ch).is_none());
+        assert!(!ch.quoted());
+        // nothing remembered: IV and greeks off the last trade
+        ch.quotes = Quotes::Last;
+        enrich(&mut ch);
+        let atm = &ch.rows[8];
+        assert!((atm.call.as_ref().unwrap().iv.unwrap() - true_vol(100.0)).abs() < 1e-3);
+        assert!(atm.put.as_ref().unwrap().parity && atm.call.as_ref().unwrap().delta.is_some_and(|d| (0.4..0.6).contains(&d)));
     }
 
     #[test]
