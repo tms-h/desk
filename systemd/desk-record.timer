@@ -1,7 +1,8 @@
 [Unit]
-Description=desk: IV snapshot after the US close (Tue-Sat 06:30 Perth = Mon-Fri evening ET)
+Description=desk: IV snapshot just after the US close (16:20 ET), retried 06:30 Perth
 
 [Timer]
+OnCalendar=Mon..Fri 16:20 America/New_York
 OnCalendar=Tue..Sat 06:30 Australia/Perth
 Persistent=true
 RandomizedDelaySec=5min

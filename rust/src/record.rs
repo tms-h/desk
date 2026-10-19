@@ -146,12 +146,13 @@ pub fn main() -> anyhow::Result<i32> {
     let day = trading_day(Utc::now()).format("%Y-%m-%d").to_string();
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     let y = Yahoo::new()?;
-    let mut ok = 0;
+    let (mut ok, mut zeroed) = (0, 0);
     for sym in &cfg.watchlist {
         let t0 = Instant::now();
         let snap = match rt.block_on(snapshot(&y, sym)) {
             Err(e) if e == ZEROED => {
                 println!("{sym:10} {e}");
+                zeroed += 1;
                 continue;
             }
             Err(e) => {
@@ -179,7 +180,8 @@ pub fn main() -> anyhow::Result<i32> {
         );
     }
     println!("recorded {ok}/{} into {}", cfg.watchlist.len(), path.display());
-    Ok(if ok > 0 { 0 } else { 1 })
+    // a run that only met zeroed (out-of-hours) chains isn't a failure: the other timer slot records
+    Ok(if ok > 0 || zeroed > 0 { 0 } else { 1 })
 }
 
 #[cfg(test)]
