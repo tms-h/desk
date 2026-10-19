@@ -178,7 +178,7 @@ async fn handle(y: &Yahoo, req: Req) -> Vec<Resp> {
             vec![Resp::Resolve(key, r)]
         }
         Req::Chain(sym, date, spot) => {
-            let r = y.chain(&sym, date, spot).await;
+            let r = y.chain_ui(&sym, date, spot).await;
             vec![Resp::Chain(sym, date, r)]
         }
         Req::Fund(..) => vec![],
@@ -189,7 +189,7 @@ async fn handle(y: &Yahoo, req: Req) -> Vec<Resp> {
         Req::Term(sym, dates, spot) => {
             let mut out = vec![];
             for d in dates {
-                out.push(Resp::Chain(sym.clone(), Some(d), y.chain(&sym, Some(d), spot).await));
+                out.push(Resp::Chain(sym.clone(), Some(d), y.chain_ui(&sym, Some(d), spot).await));
             }
             out
         }
@@ -644,21 +644,21 @@ impl Yahoo {
         }
     }
 
-    /// One expiry's chain, enriched with our IV and greeks (off the UI thread). With the US shut
-    /// Yahoo sends no bid/ask: the last chain that had them stands in (remembered on disk).
+    /// One expiry's chain as Yahoo has it, enriched with our IV and greeks (off the UI thread).
     pub async fn chain(&self, sym: &str, date: Option<NaiveDate>, spot: Option<f64>) -> Result<OptData, String> {
+        let v = self.options(sym, date).await?;
+        let r = self.risk_free().await;
+        parse_options(sym, &v, spot, r, Utc::now()).ok_or_else(|| "no strikes".to_string())
+    }
+
+    /// `chain` for the screens: out of hours (bid = ask = 0) the last quotes kept on disk or IVs from
+    /// the session's last trades instead (see offhours.rs). The recorder uses the raw `chain`.
+    pub async fn chain_ui(&self, sym: &str, date: Option<NaiveDate>, spot: Option<f64>) -> Result<OptData, String> {
         let v = self.options(sym, date).await?;
         let r = self.risk_free().await;
         let now = Utc::now();
         let mut od = parse_options(sym, &v, spot, r, now).ok_or_else(|| "no strikes".to_string())?;
-        if od.chain.quotes == options::Quotes::Live {
-            save_chain(sym, od.chain.expiry, &v, now);
-        } else if let Some((age, saved)) = crate::market::load_json(&chain_file(sym, od.chain.expiry))
-            && let Some(old) = parse_options(sym, &saved, None, r, now).filter(|o| o.chain.quotes == options::Quotes::Live)
-        {
-            // its own spot: the quotes were made against it; T is from now
-            od.chain = Chain { quotes: options::Quotes::Saved(now - chrono::Duration::seconds(age as i64)), ..old.chain };
-        }
+        crate::offhours::settle(&mut od.chain, f(&v["quote"]["regularMarketPrice"]), now);
         Ok(od)
     }
 
@@ -674,23 +674,6 @@ impl Yahoo {
             return Err("no options".into());
         }
         Ok(r.clone())
-    }
-}
-
-fn chain_file(sym: &str, d: NaiveDate) -> String {
-    format!("chain_{sym}_{d}.json")
-}
-
-/// Remember a quoted chain in ~/.cache/desk; drop this symbol's expired ones.
-fn save_chain(sym: &str, d: NaiveDate, v: &Value, now: DateTime<Utc>) {
-    crate::market::save_json(&chain_file(sym, d), v);
-    let (pre, today) = (format!("chain_{sym}_"), crate::research::today_et(now));
-    for e in std::fs::read_dir(crate::market::cache_dir()).into_iter().flatten().flatten() {
-        let name = e.file_name().to_string_lossy().to_string();
-        let old = name.strip_prefix(&pre).and_then(|x| x.strip_suffix(".json")).and_then(|x| x.parse::<NaiveDate>().ok());
-        if old.is_some_and(|x| x < today) {
-            let _ = std::fs::remove_file(e.path());
-        }
     }
 }
 
@@ -723,6 +706,7 @@ pub fn parse_options(sym: &str, v: &Value, spot: Option<f64>, r: f64, now: DateT
                 vol: f(&rec["volume"]).unwrap_or(0.0) as i64,
                 oi: f(&rec["openInterest"]).unwrap_or(0.0) as i64,
                 yiv: f(&rec["impliedVolatility"]),
+                last_t: rec["lastTradeDate"].as_i64(),
                 ..Default::default()
             };
             let slot = match legs.iter_mut().find(|l| l.0 == k) {
@@ -740,19 +724,8 @@ pub fn parse_options(sym: &str, v: &Value, spot: Option<f64>, r: f64, now: DateT
     }
     legs.sort_by(|a, b| a.0.total_cmp(&b.0));
     let rows = legs.into_iter().map(|(strike, call, put)| options::Row { strike, call, put }).collect();
-    let mut chain = Chain {
-        symbol: sym.into(),
-        expiry,
-        spot: s,
-        r,
-        q,
-        t: options::year_frac(expiry, now),
-        rows,
-        quotes: options::Quotes::Live,
-    };
-    if !chain.quoted() {
-        chain.quotes = options::Quotes::Last;
-    }
+    let mut chain =
+        Chain { symbol: sym.into(), expiry, spot: s, r, q, t: options::year_frac(expiry, now), rows, quotes: options::Quotes::Live };
     options::enrich(&mut chain);
     Some(OptData { expiries, chain })
 }

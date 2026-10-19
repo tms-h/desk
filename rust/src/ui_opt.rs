@@ -229,25 +229,32 @@ pub(crate) fn chips(app: &App, r: &Research, room: usize) -> Ln {
     }
     let now = Utc::now();
     if !app.demo {
+        // which prices these are, when Yahoo has zeroed the chain out of hours
+        let src = match ch.map(|c| c.quotes) {
+            Some(O::Quotes::Saved(at)) => Some(chip("quotes", &et_stamp(at, true), T::ACCENT)),
+            Some(O::Quotes::Last(close)) => Some(chip("lasts", &et_stamp(close, false), T::MUTED)),
+            // Yahoo's own quotes with the market shut: the ones left from the close
+            Some(O::Quotes::Live) if !ui::market_status(now).0 => {
+                Some(chip("quotes", &format!("{} close", et_stamp(O::last_session(now).1, false)), T::ACCENT))
+            }
+            _ => None,
+        };
+        let has_src = src.is_some();
+        if let Some(c) = src {
+            items.insert(usize::from(spot.is_some()), c);
+        }
         if let Some(c) = fresh_chip(app, r) {
-            items.insert(usize::from(spot.is_some()), c); // right after the spot it dates
-        } else if !ui::market_status(now).0 {
+            items.insert(usize::from(spot.is_some()) + usize::from(has_src), c); // right after the spot it dates
+        } else if !ui::market_status(now).0 && !has_src {
             items.push(chip("quotes", &last_close(now), T::ACCENT));
         }
-        let slot = r.slot(&app.opt, r.exp_i).filter(|s| s.chain.is_some());
-        match slot.and_then(|s| s.chain.as_ref()).map(|c| c.quotes) {
-            Some(O::Quotes::Saved(at)) => {
-                let m = (now - at).num_minutes().max(0);
-                let v = if m < 60 { format!("{m}m") } else if m < 48 * 60 { format!("{}h", m / 60) } else { format!("{}d", m / 1440) };
-                items.push(chip("quotes", &format!("close · {v}"), T::MUTED));
-            }
-            Some(O::Quotes::Last) => items.push(chip("quotes", "last trades", T::MUTED)),
-            _ if ui::market_status(now).0 && let Some(s) = slot => {
-                let age = (now - s.fetched).num_seconds().max(0);
-                let v = if age < 120 { format!("{age}s ago") } else { format!("{}m ago", age / 60) };
-                items.push(chip("updated", &v, T::MUTED));
-            }
-            _ => {}
+        if ui::market_status(now).0
+            && !has_src
+            && let Some(s) = r.slot(&app.opt, r.exp_i).filter(|s| s.chain.is_some())
+        {
+            let age = (now - s.fetched).num_seconds().max(0);
+            let v = if age < 120 { format!("{age}s ago") } else { format!("{}m ago", age / 60) };
+            items.push(chip("updated", &v, T::MUTED));
         }
     }
     if r.func == Func::Skew
@@ -259,11 +266,20 @@ pub(crate) fn chips(app: &App, r: &Research, room: usize) -> Ln {
     fill_chips(items, room)
 }
 
+/// "Fri 15:59 ET" (with time) or "Fri" for a unix time, in New York; the date instead of the day
+/// once it is a week old.
+fn et_stamp(t: i64, time: bool) -> String {
+    let Some(d) = chrono::DateTime::from_timestamp(t, 0) else { return String::new() };
+    let et = d.with_timezone(&chrono_tz::America::New_York);
+    let day = if (Utc::now() - d).num_days() >= 6 { short_date(et.date_naive()) } else { et.format("%a").to_string() };
+    if time { format!("{day} {} ET", et.format("%H:%M")) } else { day }
+}
+
 fn fill_chips(items: Vec<Ln>, room: usize) -> Ln {
     let mut out = Ln::new();
     for c in items {
         if out.width() + c.width() + 1 > room {
-            break;
+            continue; // a narrower chip further on may still fit (ATM IV after a long date)
         }
         if out.width() > 0 {
             out.push(" ", Style::new());
@@ -468,6 +484,13 @@ struct Ctx<'a> {
     iv_hi: f64,
     liq_max: f64,
     flash: &'a crate::research::Flash,
+    /// Out of hours with no quotes: the session whose last trades are shown in place of bid/ask.
+    session: Option<chrono::NaiveDate>,
+}
+
+fn last_session_of(ch: &Chain) -> Option<chrono::NaiveDate> {
+    let O::Quotes::Last(close) = ch.quotes else { return None };
+    chrono::DateTime::from_timestamp(close, 0).map(|d| d.with_timezone(&chrono_tz::America::New_York).date_naive())
 }
 
 const STRIKE_W: usize = 8;
@@ -482,7 +505,7 @@ fn table(buf: &mut Buffer, x: u16, y: u16, w: usize, h: usize, ch: &Chain, cur: 
     let iv_lo = if ivs.is_empty() { 0.2 } else { ivs[ivs.len() / 10] };
     let iv_hi = if ivs.is_empty() { 0.6 } else { ivs[(ivs.len() - 1).min(ivs.len() * 9 / 10)] };
     let liq_max = legs.iter().map(|l| l.oi.max(l.vol)).max().unwrap_or(1).max(1) as f64;
-    let ctx = Ctx { ch, specs: sp.clone(), side, iv_lo, iv_hi, liq_max, flash };
+    let ctx = Ctx { ch, specs: sp.clone(), side, iv_lo, iv_hi, liq_max, flash, session: last_session_of(ch) };
 
     // header
     let mut p = Pen::new(buf, x, y, w as u16);
@@ -491,9 +514,12 @@ fn table(buf: &mut Buffer, x: u16, y: u16, w: usize, h: usize, ch: &Chain, cur: 
         let mut hdr = Ln::new();
         for (k, (name, wd)) in order.iter().enumerate() {
             let mut lab = match name {
+                ColK::Liq if !ch.has_oi() => "━VOL",
                 ColK::Liq => "OI ━VOL",
                 ColK::D => "Δ",
                 ColK::Iv => "IV",
+                ColK::Bid if ctx.session.is_some() => "",
+                ColK::Ask if ctx.session.is_some() => "LAST",
                 ColK::Bid => "BID",
                 ColK::Ask => "ASK",
             };
@@ -566,7 +592,6 @@ fn row_draw(buf: &mut Buffer, x: u16, y: u16, w: usize, r: &Row, c: &Ctx, is_atm
         let bg = if sel { Some(T::SELECT_BG) } else if itm { Some(T::ITM_BG) } else { None };
         let col = if call { T::CALL } else { T::PUT };
         let ok = leg.is_some_and(|l| l.usable());
-        let last = c.ch.quotes == O::Quotes::Last;
         let order = if call { c.specs.clone() } else { put_order(&c.specs) };
         // build the side's cells first so the call side can be right-aligned
         let mut seg: Vec<(String, Style)> = vec![];
@@ -616,20 +641,37 @@ fn row_draw(buf: &mut Buffer, x: u16, y: u16, w: usize, r: &Row, c: &Ctx, is_atm
                         seg.push((num, on(fg(T::DIM), bg)));
                     }
                 }
-                ColK::Iv => match leg.filter(|l| l.iv.is_some_and(|v| v != 0.0) && (ok || l.parity || last)) {
+                ColK::Iv => match leg.filter(|l| l.iv.is_some_and(|v| v != 0.0) && (ok || l.parity)) {
                     Some(l) => {
                         let v = l.iv.unwrap();
                         let t = rj(&format!("{:.0}", v * 100.0), wd);
-                        if l.parity || last {
-                            // ITM leg: the OTM leg's IV; or off a last trade. Dim and untinted
+                        if l.parity {
+                            // ITM leg: the OTM leg's IV, shown dim and untinted
                             seg.push((t, on(fg(T::DIM), bg)));
                         } else {
                             let xx = if c.iv_hi > c.iv_lo { ((v - c.iv_lo) / (c.iv_hi - c.iv_lo)).clamp(0.0, 1.0) } else { 0.5 };
-                            seg.push((t, fg_bg(T::TEXT, T::lerp(HEAT_LO, HEAT_HI, xx))));
+                            let heat = T::lerp(HEAT_LO, HEAT_HI, xx);
+                            if l.from_last {
+                                // from a last trade, not a mid: the same heat, faded
+                                seg.push((t, fg_bg(T::MUTED, T::lerp(heat, T::PANEL, 0.55))));
+                            } else {
+                                seg.push((t, fg_bg(T::TEXT, heat)));
+                            }
                         }
                     }
                     None => seg.push((rj("·", wd), on(fg(T::DIM), bg))),
                 },
+                ColK::Bid | ColK::Ask if c.session.is_some() => {
+                    // no quotes: the last trade under LAST, brighter when it is from the latest session
+                    let txt = match leg.and_then(|l| l.last.filter(|v| *v != 0.0).map(|v| (v, l.last_t))) {
+                        Some((v, t)) if *name == ColK::Ask => {
+                            let cur = c.session.is_some_and(|s| O::traded_in(t, s));
+                            (rj(&px(v), wd), on(fg(if cur { T::MUTED } else { T::DIM }), bg))
+                        }
+                        _ => (" ".repeat(wd), on(Style::new(), bg)),
+                    };
+                    seg.push(txt);
+                }
                 ColK::Bid | ColK::Ask => {
                     // coloured by spread: tight bright, wide dim, very wide warm
                     let is_bid = *name == ColK::Bid;
@@ -708,7 +750,7 @@ fn card_of(ch: &Chain, r: &Row, call: bool) -> Card {
         spread_pct: leg.spread_pct().map(|v| v * 100.0),
         iv: leg.iv,
         g,
-        oi: Some(leg.oi as f64),
+        oi: ch.has_oi().then_some(leg.oi as f64),
         vol: Some(leg.vol as f64),
         be,
         be_pct: be.map(|b| (b / ch.spot - 1.0) * 100.0),
@@ -762,8 +804,10 @@ fn card_v(buf: &mut Buffer, x: u16, y: u16, w: usize, ch: &Chain, r: &Row) {
     let mut p = Pen::new(buf, x, y + 2, w as u16);
     p.s(&format!("{}{}", " ".repeat(lab_w), rj("CALL", col_w)), st(Some(T::CALL), None, true));
     p.s(&rj("PUT", col_w), st(Some(T::PUT), None, true));
+    let last = matches!(ch.quotes, O::Quotes::Last(_));
     for (i, (key, lab)) in CARD_ROWS.iter().enumerate() {
         let mut p = Pen::new(buf, x, y + 3 + i as u16, w as u16);
+        let lab = if last && *key == "mid" { "last" } else { lab };
         p.s(&lj(lab, lab_w), fg(T::DIM));
         let c = if matches!(*key, "be_pct" | "spread_pct") { T::MUTED } else { T::TEXT };
         for g in [&gc, &gp] {
@@ -796,7 +840,9 @@ fn card_h_draw(buf: &mut Buffer, x: u16, y: u16, w: usize, ch: &Chain, r: &Row) 
     put(buf, x, y, &"─".repeat(w), w as u16, fg(GUIDE));
     let mut p = Pen::new(buf, x, y + 1, w as u16);
     p.s(&lj(&format!(" {} ", strike(r.strike)), lead), st(Some(T::ACCENT), None, true));
-    for (_, lab, kw) in &keys {
+    let last = matches!(ch.quotes, O::Quotes::Last(_));
+    for (key, lab, kw) in &keys {
+        let lab = if last && *key == "mid" { "last" } else { lab };
         p.s(&rj(lab, *kw), fg(T::DIM));
     }
     for (row, (name, g, col)) in [("CALL", &gc, T::CALL), ("PUT", &gp, T::PUT)].into_iter().enumerate() {
@@ -898,10 +944,22 @@ pub(crate) fn draw_skew(buf: &mut Buffer, a: Rect, app: &App, r: &Research) {
     let plot_h = h.saturating_sub(3 + term_h + 1).max(4);
     let (ch, note) = r.chain(&app.opt, r.exp_i);
     let y0 = a.y + 3;
+    let now = Utc::now();
+    let term_pts = r.term(&app.opt, now).iter().filter(|t| t.1 > 0 && t.2.is_some_and(|v| v != 0.0)).count();
     match ch {
         None => {
             let n = if note.is_empty() { "loading…".to_string() } else { note };
             put(buf, a.x, y0, &format!("  {n}"), a.width, fg(T::DIM));
+        }
+        Some(ch) if O::smile_fit(ch).is_none() => {
+            // one centred line: why, and when it fixes itself; across the whole body if no term either
+            let ln = Ln::new().s(no_smile(ch, now), fg(T::DIM));
+            let lw = (ln.width() as u16).min(a.width);
+            let body_h = if term_h > 0 && term_pts >= 2 { plot_h as u16 } else { a.height.saturating_sub(3) };
+            draw_ln(buf, a.x + (a.width - lw) / 2, y0 + body_h.saturating_sub(1) / 2, lw, &ln);
+            if term_pts < 2 {
+                return;
+            }
         }
         Some(ch) => smile_plot(buf, a.x, y0, w, plot_h, app, r, ch),
     }
@@ -910,12 +968,23 @@ pub(crate) fn draw_skew(buf: &mut Buffer, a: Rect, app: &App, r: &Research) {
     }
 }
 
+/// Why an expiry has no smile, and when live quotes return: "no Fri trades near the money · live
+/// quotes Mon 21:30 AWST".
+fn no_smile(ch: &Chain, now: chrono::DateTime<Utc>) -> String {
+    let why = match ch.quotes {
+        O::Quotes::Last(close) => format!("no {} trades near the money", et_stamp(close, false)),
+        O::Quotes::Saved(at) => format!("too few clean strikes in the {} quotes", et_stamp(at, true)),
+        O::Quotes::Live => "too few clean strikes".to_string(),
+    };
+    match ui::market_status(now) {
+        (false, next) => format!("{why} · live quotes {}", next.trim_start_matches("opens ")),
+        _ => why,
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn smile_plot(buf: &mut Buffer, x: u16, y: u16, w: usize, ph: usize, app: &App, r: &Research, ch: &Chain) {
-    let Some(fit) = O::smile_fit(ch) else {
-        put(buf, x, y, "  too few clean strikes", w as u16, fg(T::DIM));
-        return;
-    };
+    let Some(fit) = O::smile_fit(ch) else { return };
     let spot = ch.spot;
     let money = r.moneyness;
     let xv = |k: f64, s: f64| if money { (k / s - 1.0) * 100.0 } else { k };

@@ -11,6 +11,9 @@ use std::time::Instant;
 
 const MAX_DTE: i64 = 400;
 const MAX_EXPIRIES: usize = 10;
+/// Out of US hours Yahoo zeroes bids, asks and OI (a few stale quotes stay). Such a chain is skipped,
+/// never recorded from last trades or the screens' disk snapshots (offhours.rs never runs here).
+const ZEROED: &str = "no two-sided quotes (Yahoo zeroes them out of hours): skipped";
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS iv (
@@ -78,19 +81,25 @@ async fn snapshot(y: &Yahoo, sym: &str) -> Result<Option<Snap>, String> {
     }
     let r = y.risk_free().await;
     let (mut term, mut chains): (Vec<(i64, f64)>, Vec<Chain>) = (vec![], vec![]);
+    let mut live = false;
     for d in exps {
         let got = match parse_options(sym, &first, None, r, Utc::now()) {
             Some(o) if o.chain.expiry == d => Some(o.chain),
             _ => y.chain(sym, Some(d), None).await.ok().map(|o| o.chain),
         };
         let Some(ch) = got else { continue };
+        // zeroed out of hours (a stray stale quote, no OI) is not today's IV
+        if !(ch.quoted() && ch.has_oi()) {
+            continue;
+        }
+        live = true;
         if let Some(v) = O::atm_iv(&ch).filter(|v| *v != 0.0 && !v.is_nan()) {
             term.push((O::dte(ch.expiry, Utc::now()), (v * 1e5).round() / 1e5));
             chains.push(ch);
         }
     }
     if chains.is_empty() {
-        return Ok(None);
+        return if live { Ok(None) } else { Err(ZEROED.into()) };
     }
     let now = Utc::now();
     // min() keeps the first of equal distances, like Python's
@@ -141,6 +150,10 @@ pub fn main() -> anyhow::Result<i32> {
     for sym in &cfg.watchlist {
         let t0 = Instant::now();
         let snap = match rt.block_on(snapshot(&y, sym)) {
+            Err(e) if e == ZEROED => {
+                println!("{sym:10} {e}");
+                continue;
+            }
             Err(e) => {
                 println!("{sym:10} error: {}", e.chars().take(80).collect::<String>());
                 continue;

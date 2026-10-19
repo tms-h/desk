@@ -15,6 +15,7 @@ mod market;
 mod lp;
 mod mouse;
 mod model;
+mod offhours;
 mod options;
 mod record;
 mod research;

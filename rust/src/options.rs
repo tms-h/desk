@@ -117,6 +117,12 @@ pub struct Leg {
     pub parity: bool,
     /// Spread wider than MAX_SPREAD_VOL vol points.
     pub wide: bool,
+    /// When `last` traded (unix seconds).
+    pub last_t: Option<i64>,
+    /// `iv` was solved from the last trade (markets shut, no quotes), not a mid.
+    pub from_last: bool,
+    /// The whole chain reports no open interest (Yahoo zeroes it out of hours): OI says nothing.
+    pub no_oi: bool,
 }
 
 /// Python truthiness for an optional float: Some and non-zero.
@@ -151,7 +157,10 @@ impl Leg {
     }
     /// Good enough to put on a smile: two-sided, not too wide, some open interest, solvable IV.
     pub fn usable(&self) -> bool {
-        truthy(self.bid).is_some_and(|b| b > 0.0) && !self.wide && self.oi >= MIN_OI && truthy(self.iv).is_some()
+        if self.from_last {
+            return truthy(self.iv).is_some();
+        }
+        truthy(self.bid).is_some_and(|b| b > 0.0) && !self.wide && (self.no_oi || self.oi >= MIN_OI) && truthy(self.iv).is_some()
     }
 }
 
@@ -168,17 +177,6 @@ impl Row {
     }
 }
 
-/// Where a chain's prices come from.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub enum Quotes {
-    #[default]
-    Live,
-    /// No bid/ask now (US shut): the last chain that had them, fetched at this time.
-    Saved(DateTime<Utc>),
-    /// No bid/ask and nothing remembered: IV from each leg's last trade.
-    Last,
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct Chain {
     pub symbol: String,
@@ -189,14 +187,88 @@ pub struct Chain {
     /// Years to expiry.
     pub t: f64,
     pub rows: Vec<Row>,
+    /// Where the prices came from.
     pub quotes: Quotes,
 }
 
+/// Where a chain's prices came from. Out of US hours Yahoo zeroes every bid, ask and OI.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Quotes {
+    /// Yahoo's quotes as fetched.
+    #[default]
+    Live,
+    /// Two-sided quotes kept on disk from the last time they were live (unix seconds).
+    Saved(i64),
+    /// No quotes: IV from last trades in the session that closed at this time (unix seconds).
+    Last(i64),
+}
+
 impl Chain {
+    pub fn legs(&self) -> impl Iterator<Item = &Leg> {
+        self.rows.iter().flat_map(|r| [r.call.as_ref(), r.put.as_ref()]).flatten()
+    }
     /// A quarter of the legs with a bid or ask (shut, Yahoo keeps a stray few: ~1-8%).
     pub fn quoted(&self) -> bool {
-        let legs = || self.rows.iter().flat_map(|r| [&r.call, &r.put]).flatten();
-        4 * legs().filter(|l| l.quoted()).count() >= legs().count().max(1)
+        4 * self.legs().filter(|l| l.quoted()).count() >= self.legs().count().max(1)
+    }
+    pub fn has_oi(&self) -> bool {
+        self.legs().any(|l| l.oi > 0)
+    }
+}
+
+/// The US session whose prices are the latest: today once 09:30 ET has passed on a weekday, else the
+/// previous weekday (holidays not handled). Returns (ET date, its 16:00 ET close as unix seconds).
+pub fn last_session(now: DateTime<Utc>) -> (NaiveDate, i64) {
+    let et = now.with_timezone(&ET);
+    let weekday = |d: NaiveDate| !matches!(d.weekday(), chrono::Weekday::Sat | chrono::Weekday::Sun);
+    let mut d = et.date_naive();
+    if !(weekday(d) && et.time() >= chrono::NaiveTime::from_hms_opt(9, 30, 0).unwrap()) {
+        d -= chrono::Duration::days(1);
+        while !weekday(d) {
+            d -= chrono::Duration::days(1);
+        }
+    }
+    let close = ET.with_ymd_and_hms(d.year(), d.month(), d.day(), 16, 0, 0).earliest().map(|c| c.timestamp()).unwrap_or(0);
+    (d, close)
+}
+
+/// Did a trade at `t` (unix seconds) happen on the ET date `session`?
+pub fn traded_in(t: Option<i64>, session: NaiveDate) -> bool {
+    t.and_then(|t| DateTime::from_timestamp(t, 0)).is_some_and(|d| d.with_timezone(&ET).date_naive() == session)
+}
+
+/// Markets shut, no quotes: solve each OTM leg's IV from its last trade, but only a trade from
+/// `session` (older lasts stay blank), and give the ITM leg that IV by parity. The caller sets spot
+/// to that session's close and `t` from it. Legs are flagged `from_last`; they are never mids.
+pub fn enrich_last(ch: &mut Chain, session: NaiveDate) {
+    let (s, t, r, q) = (ch.spot, ch.t, ch.r, ch.q);
+    for row in ch.rows.iter_mut() {
+        let k = row.strike;
+        let otm_call = k >= s;
+        let (otm, itm) = if otm_call { (&mut row.call, &mut row.put) } else { (&mut row.put, &mut row.call) };
+        let mut iv = None;
+        if let Some(o) = otm.as_mut() {
+            if let Some(px) = truthy(o.last).filter(|_| traded_in(o.last_t, session)) {
+                iv = implied_vol(otm_call, px, s, k, t, r, q).filter(|v| 0.01 < *v && *v < 5.0);
+            }
+            o.iv = iv;
+            o.from_last = iv.is_some();
+        }
+        if let Some(i) = itm.as_mut() {
+            i.iv = iv;
+            i.parity = iv.is_some();
+            i.from_last = iv.is_some();
+        }
+        for (call, leg) in [(true, &mut row.call), (false, &mut row.put)] {
+            let Some(leg) = leg.as_mut() else { continue };
+            (leg.delta, leg.gamma) = match leg.iv {
+                Some(v) => {
+                    let (d, g) = bs_greeks(call, s, k, t, r, q, v);
+                    (Some(d), Some(g))
+                }
+                None => (None, None),
+            };
+        }
     }
 }
 
@@ -217,18 +289,21 @@ pub fn year_frac(expiry: NaiveDate, now: DateTime<Utc>) -> f64 {
 }
 
 /// IV the way a trader quotes it: solve only from the OTM leg at each strike (puts below spot,
-/// calls at or above) and give the ITM leg that same IV, flagged `parity`. Priced off the mid, or
-/// the last trade when the chain is `Quotes::Last`.
+/// calls at or above) and give the ITM leg that same IV, flagged `parity`. Mids only; with no
+/// quotes see `enrich_last`.
 pub fn enrich(ch: &mut Chain) {
     let (s, t, r, q) = (ch.spot, ch.t, ch.r, ch.q);
-    let last = ch.quotes == Quotes::Last;
+    let no_oi = !ch.has_oi();
     for row in ch.rows.iter_mut() {
+        for leg in [&mut row.call, &mut row.put].into_iter().flatten() {
+            leg.no_oi = no_oi;
+        }
         let k = row.strike;
         let otm_call = k >= s;
         let (otm, itm) = if otm_call { (&mut row.call, &mut row.put) } else { (&mut row.put, &mut row.call) };
         let mut iv = None;
         if let Some(o) = otm.as_mut() {
-            if let Some(m) = truthy(o.mid()).or(truthy(o.last).filter(|_| last)) {
+            if let Some(m) = truthy(o.mid()) {
                 iv = implied_vol(otm_call, m, s, k, t, r, q);
             }
             o.iv = iv;
@@ -443,17 +518,22 @@ pub fn smile_fit(ch: &Chain) -> Option<SmileFit> {
                 }
                 leg.iv
             } else {
-                let ok = truthy(leg.bid).is_some_and(|b| b > 0.0) && leg.oi >= MIN_OI;
+                let ok = truthy(leg.bid).is_some_and(|b| b > 0.0) && (leg.no_oi || leg.oi >= MIN_OI);
                 leg.mid().filter(|_| ok).and_then(|m| implied_vol(call, m, s, k, t, ch.r, ch.q))
             };
             let Some(iv) = iv.filter(|v| 0.01 < *v && *v < 5.0) else { continue };
             let (_, g) = bs_greeks(call, s, k, t, ch.r, ch.q, iv);
             let vega = g * s * s * iv * t / 100.0;
-            let Some(sv) = leg.spread().filter(|_| vega > 0.0).map(|sp| sp / vega) else { continue };
-            if sv > MAX_SPREAD_VOL {
-                continue;
-            }
-            let w = (2.0 + leg.oi as f64).ln() / (sv + W_FLOOR_VOL);
+            let w = if leg.from_last {
+                // a last trade: no width to weigh by, so volume and a flat 3-vol-point doubt
+                (2.0 + leg.vol as f64).ln() / (3.0 + W_FLOOR_VOL)
+            } else {
+                let Some(sv) = leg.spread().filter(|_| vega > 0.0).map(|sp| sp / vega) else { continue };
+                if sv > MAX_SPREAD_VOL {
+                    continue;
+                }
+                (2.0 + leg.oi as f64).ln() / (sv + W_FLOOR_VOL)
+            };
             pts.push(SmilePt { strike: k, iv, call, w });
         }
     }
@@ -874,7 +954,8 @@ mod tests {
         for row in ch.rows.iter_mut() {
             for (leg, yiv) in [(row.call.as_mut(), 0.0156), (row.put.as_mut(), 0.125)] {
                 let l = leg.unwrap();
-                *l = Leg { bid: Some(0.0), ask: Some(0.0), last: l.mid(), oi: 500, yiv: Some(yiv), ..Default::default() };
+                // traded Friday 15:00 ET
+                *l = Leg { bid: Some(0.0), ask: Some(0.0), last: l.mid(), last_t: Some(1_760_641_200), oi: 500, yiv: Some(yiv), ..Default::default() };
             }
         }
         enrich(&mut ch);
@@ -885,9 +966,8 @@ mod tests {
         }
         assert!(atm_iv(&ch).is_none() && smile_fit(&ch).is_none());
         assert!(!ch.quoted());
-        // nothing remembered: IV and greeks off the last trade
-        ch.quotes = Quotes::Last;
-        enrich(&mut ch);
+        // nothing remembered: IV and greeks off the last trade, when it is from the session
+        enrich_last(&mut ch, NaiveDate::from_ymd_opt(2025, 10, 16).unwrap());
         let atm = &ch.rows[8];
         assert!((atm.call.as_ref().unwrap().iv.unwrap() - true_vol(100.0)).abs() < 1e-3);
         assert!(atm.put.as_ref().unwrap().parity && atm.call.as_ref().unwrap().delta.is_some_and(|d| (0.4..0.6).contains(&d)));
