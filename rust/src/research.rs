@@ -267,7 +267,7 @@ impl Research {
             .iter()
             .map(|&i| {
                 let d = self.expiries[i];
-                let v = self.chain(store, i).0.and_then(O::atm_iv);
+                let v = self.chain(store, i).0.and_then(O::fit_atm);
                 (i, (d - today).num_days(), v)
             })
             .collect()
@@ -360,6 +360,14 @@ impl App {
             self.fund_load();
             return;
         }
+        // the next earnings date for the expiry strip's ᴱ: one EM fetch per symbol
+        if !self.demo && !r.is_index && matches!(r.func, Func::Omon | Func::Skew) && !self.opt.em_post.contains_key(&r.ysym) {
+            let (key, sym) = (format!("EM:{}", r.ysym), r.ysym.clone());
+            if !self.opt.fund.contains_key(&key) {
+                self.fund_want(key, Func::Em, sym, false);
+            }
+        }
+        let Some(r) = self.research.as_mut() else { return };
         if r.opt_started {
             self.rv_want();
             return;

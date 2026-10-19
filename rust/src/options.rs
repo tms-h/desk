@@ -306,6 +306,160 @@ pub fn atm_iv(ch: &Chain) -> Option<f64> {
     Some(best.1)
 }
 
+/// One quoted IV behind the fitted smile.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SmilePt {
+    pub strike: f64,
+    pub iv: f64,
+    /// The leg it was solved from.
+    pub call: bool,
+    pub w: f64,
+}
+
+/// Weighted least-squares polynomial smile in standardised moneyness z = ln(K/S) / (atm·√t).
+#[derive(Clone, Debug)]
+pub struct SmileFit {
+    pub pts: Vec<SmilePt>,
+    coef: Vec<f64>,
+    spot: f64,
+    scale: f64,
+}
+
+/// Both legs are fitted within this many standard deviations of spot; OTM only beyond.
+const BLEND_Z: f64 = 1.0;
+/// Vol points added to every leg's bid/ask width in vol, so tight quotes do not swamp the rest.
+const W_FLOOR_VOL: f64 = 1.0;
+
+impl SmileFit {
+    pub fn z(&self, k: f64) -> f64 {
+        (k / self.spot).ln() / self.scale
+    }
+    pub fn iv_z(&self, z: f64) -> f64 {
+        self.coef.iter().rev().fold(0.0, |acc, c| acc * z + c)
+    }
+    pub fn iv(&self, k: f64) -> f64 {
+        self.iv_z(self.z(k))
+    }
+    pub fn atm(&self) -> f64 {
+        self.coef[0]
+    }
+    /// Strike range the quotes cover; the curve is not drawn beyond it.
+    pub fn range(&self) -> (f64, f64) {
+        let ks = self.pts.iter().map(|p| p.strike);
+        (ks.clone().fold(f64::INFINITY, f64::min), ks.fold(f64::NEG_INFINITY, f64::max))
+    }
+}
+
+/// Weighted least squares for a polynomial of degree `deg` (normal equations, partial pivoting).
+fn polyfit(xs: &[f64], ys: &[f64], ws: &[f64], deg: usize) -> Option<Vec<f64>> {
+    let n = deg + 1;
+    let mut a = vec![vec![0.0; n + 1]; n];
+    for ((&x, &y), &w) in xs.iter().zip(ys).zip(ws) {
+        let pw: Vec<f64> = (0..n).map(|i| x.powi(i as i32)).collect();
+        for i in 0..n {
+            for j in 0..n {
+                a[i][j] += w * pw[i] * pw[j];
+            }
+            a[i][n] += w * pw[i] * y;
+        }
+    }
+    for c in 0..n {
+        let p = (c..n).max_by(|&i, &j| a[i][c].abs().total_cmp(&a[j][c].abs()))?;
+        if a[p][c].abs() < 1e-12 {
+            return None;
+        }
+        a.swap(c, p);
+        let pivot = a[c].clone();
+        for (r, row) in a.iter_mut().enumerate() {
+            if r != c {
+                let f = row[c] / pivot[c];
+                for (x, p) in row.iter_mut().zip(&pivot).skip(c) {
+                    *x -= f * p;
+                }
+            }
+        }
+    }
+    Some((0..n).map(|i| a[i][n] / a[i][i]).collect())
+}
+
+/// The smile a trader reads: every usable OTM leg, plus the ITM leg near spot (its own IV, so puts
+/// and calls are blended where both trade), weighted by open interest over bid/ask width in vol;
+/// fitted with a cubic (quadratic when thin) in standardised moneyness, then refitted twice with
+/// outliers down-weighted (Huber). None below four clean strikes.
+pub fn smile_fit(ch: &Chain) -> Option<SmileFit> {
+    let (s, t) = (ch.spot, ch.t);
+    if s <= 0.0 || t <= 0.0 {
+        return None;
+    }
+    let atm0 = truthy(atm_iv(ch)).unwrap_or(0.5);
+    let scale = atm0 * t.sqrt();
+    let band = (4.0 * scale).clamp(0.1, 0.6);
+    let mut pts = vec![];
+    for row in &ch.rows {
+        let k = row.strike;
+        if (k / s - 1.0).abs() > band {
+            continue;
+        }
+        let z = (k / s).ln() / scale;
+        for call in [true, false] {
+            let otm = call == (k >= s);
+            let Some(leg) = row.leg(call) else { continue };
+            if !otm && z.abs() > BLEND_Z {
+                continue;
+            }
+            let iv = if otm {
+                if !leg.usable() {
+                    continue;
+                }
+                leg.iv
+            } else {
+                let ok = truthy(leg.bid).is_some_and(|b| b > 0.0) && leg.oi >= MIN_OI;
+                leg.mid().filter(|_| ok).and_then(|m| implied_vol(call, m, s, k, t, ch.r, ch.q))
+            };
+            let Some(iv) = iv.filter(|v| 0.01 < *v && *v < 5.0) else { continue };
+            let (_, g) = bs_greeks(call, s, k, t, ch.r, ch.q, iv);
+            let vega = g * s * s * iv * t / 100.0;
+            let Some(sv) = leg.spread().filter(|_| vega > 0.0).map(|sp| sp / vega) else { continue };
+            if sv > MAX_SPREAD_VOL {
+                continue;
+            }
+            let w = (2.0 + leg.oi as f64).ln() / (sv + W_FLOOR_VOL);
+            pts.push(SmilePt { strike: k, iv, call, w });
+        }
+    }
+    let strikes = {
+        let mut v: Vec<u64> = pts.iter().map(|p| p.strike.to_bits()).collect();
+        v.dedup();
+        v.len()
+    };
+    if strikes < 4 {
+        return None;
+    }
+    let deg = if strikes >= 8 { 3 } else { 2 };
+    let zs: Vec<f64> = pts.iter().map(|p| (p.strike / s).ln() / scale).collect();
+    let ys: Vec<f64> = pts.iter().map(|p| p.iv).collect();
+    let mut ws: Vec<f64> = pts.iter().map(|p| p.w).collect();
+    let mut coef = polyfit(&zs, &ys, &ws, deg)?;
+    for _ in 0..2 {
+        let fit = SmileFit { pts: vec![], coef: coef.clone(), spot: s, scale };
+        let res: Vec<f64> = zs.iter().zip(&ys).map(|(z, y)| (y - fit.iv_z(*z)).abs()).collect();
+        let mut sorted = res.clone();
+        sorted.sort_by(f64::total_cmp);
+        let c = (1.5 * sorted[sorted.len() / 2]).max(0.003);
+        ws = pts.iter().zip(&res).map(|(p, r)| p.w * (c / r.max(1e-12)).min(1.0)).collect();
+        coef = polyfit(&zs, &ys, &ws, deg)?;
+    }
+    if coef.iter().any(|c| !c.is_finite()) {
+        return None;
+    }
+    Some(SmileFit { pts, coef, spot: s, scale })
+}
+
+/// ATM IV off the fitted smile, else the strike-interpolated one.
+pub fn fit_atm(ch: &Chain) -> Option<f64> {
+    smile_fit(ch).map(|f| f.atm()).filter(|v| *v > 0.0).or_else(|| atm_iv(ch))
+}
+
 /// The usable strike whose delta is closest to `target`: (strike, iv, |delta - target|).
 pub fn nearest_delta(ch: &Chain, target: f64, call: bool) -> Option<(f64, f64, f64)> {
     let mut best: Option<(f64, f64, f64)> = None;
@@ -590,5 +744,102 @@ mod tests {
             let want: Vec<String> = c["out"].as_array().unwrap().iter().map(|d| d.as_str().unwrap().to_string()).collect();
             assert_eq!(got, want, "demo_expiries {today}");
         }
+    }
+
+    // ---- fitted smile
+
+    const T30: f64 = 30.0 / 365.0;
+
+    /// The smile the synthetic chains are priced off: skewed, curved, 30% at the money.
+    fn true_vol(k: f64) -> f64 {
+        let z = (k / 100.0).ln() / (0.3 * T30.sqrt());
+        0.30 - 0.03 * z + 0.01 * z * z
+    }
+
+    fn leg_at(call: bool, k: f64, vol: f64) -> Leg {
+        let p = bs_price(call, 100.0, k, T30, 0.04, 0.0, vol);
+        let half = (0.005 * p).max(0.01);
+        Leg { bid: Some(p - half), ask: Some(p + half), oi: 500, ..Default::default() }
+    }
+
+    /// Strikes 80..120 by 2.5; `bump(i, call)` adds vol to that leg's price.
+    fn synth(bump: impl Fn(usize, bool) -> f64) -> Chain {
+        let rows = (0..17)
+            .map(|i| {
+                let k = 80.0 + 2.5 * i as f64;
+                let v = true_vol(k);
+                Row { strike: k, call: Some(leg_at(true, k, v + bump(i, true))), put: Some(leg_at(false, k, v + bump(i, false))) }
+            })
+            .collect();
+        let mut ch = Chain {
+            symbol: "X".into(),
+            expiry: NaiveDate::from_ymd_opt(2026, 11, 20).unwrap(),
+            spot: 100.0,
+            r: 0.04,
+            q: 0.0,
+            t: T30,
+            rows,
+        };
+        enrich(&mut ch);
+        ch
+    }
+
+    #[test]
+    fn polyfit_recovers_a_cubic() {
+        let xs: Vec<f64> = (0..12).map(|i| i as f64 * 0.5 - 3.0).collect();
+        let ys: Vec<f64> = xs.iter().map(|x| 0.4 - 0.05 * x + 0.02 * x * x - 0.003 * x * x * x).collect();
+        let c = polyfit(&xs, &ys, &vec![1.0; xs.len()], 3).unwrap();
+        for (got, want) in c.iter().zip([0.4, -0.05, 0.02, -0.003]) {
+            assert!((got - want).abs() < 1e-9, "{c:?}");
+        }
+    }
+
+    #[test]
+    fn clean_chain_fit_matches_the_true_smile() {
+        let fit = smile_fit(&synth(|_, _| 0.0)).unwrap();
+        for k in [85.0, 92.5, 100.0, 107.5, 115.0] {
+            assert!((fit.iv(k) - true_vol(k)).abs() < 0.003, "{k}: {} vs {}", fit.iv(k), true_vol(k));
+        }
+        assert!((fit.atm() - 0.30).abs() < 0.002, "atm {}", fit.atm());
+    }
+
+    #[test]
+    fn jitter_is_smoothed_not_followed() {
+        // ±2.5 vol points strike to strike, the weekend-close pattern
+        let ch = synth(|i, _| if i % 2 == 0 { 0.025 } else { -0.025 });
+        let fit = smile_fit(&ch).unwrap();
+        for k in [85.0, 95.0, 100.0, 105.0, 115.0] {
+            assert!((fit.iv(k) - true_vol(k)).abs() < 0.01, "{k}: {} vs {}", fit.iv(k), true_vol(k));
+        }
+    }
+
+    #[test]
+    fn one_bad_strike_does_not_bend_the_curve() {
+        let ch = synth(|i, _| if i == 6 { 0.15 } else { 0.0 });
+        let fit = smile_fit(&ch).unwrap();
+        assert!((fit.iv(95.0) - true_vol(95.0)).abs() < 0.005, "{}", fit.iv(95.0));
+    }
+
+    #[test]
+    fn puts_and_calls_blend_at_spot() {
+        // OTM puts quoted 2 vol points low, calls 2 high: the curve sits between, with both legs
+        // near spot in the fit and no jump at the money
+        let ch = synth(|_, call| if call { 0.02 } else { -0.02 });
+        let fit = smile_fit(&ch).unwrap();
+        let at_100: Vec<bool> = fit.pts.iter().filter(|p| p.strike == 100.0).map(|p| p.call).collect();
+        assert_eq!(at_100.len(), 2, "both legs at the money");
+        assert!(fit.pts.iter().any(|p| p.strike == 97.5 && p.call), "ITM call near spot is blended");
+        assert!(!fit.pts.iter().any(|p| p.strike == 80.0 && p.call), "deep ITM call is not");
+        assert!((fit.atm() - 0.30).abs() < 0.01, "atm {}", fit.atm());
+        assert!((fit.iv(99.9) - fit.iv(100.1)).abs() < 0.001);
+        assert_eq!(fit_atm(&ch), Some(fit.atm()));
+    }
+
+    #[test]
+    fn too_few_strikes_is_none() {
+        let mut ch = synth(|_, _| 0.0);
+        ch.rows.retain(|r| (97.5..=102.5).contains(&r.strike));
+        assert!(smile_fit(&ch).is_none());
+        assert!(fit_atm(&ch).is_some(), "falls back to the strike-interpolated ATM");
     }
 }

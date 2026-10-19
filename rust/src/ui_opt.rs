@@ -196,7 +196,7 @@ pub(crate) fn chips(app: &App, r: &Research, room: usize) -> Ln {
         items.push(chip("SPOT", &val, c));
     }
     if let Some(ch) = ch {
-        let atm = O::atm_iv(ch).filter(|v| *v != 0.0);
+        let atm = O::fit_atm(ch).filter(|v| *v != 0.0);
         items.push(chip("ATM IV", &atm.map(|a| format!("{:.0}%", a * 100.0)).unwrap_or("–".into()), T::ACCENT));
         let rr = O::rr25(ch).map(|v| format!("{:+.1}", v * 100.0).replace('-', "−")).unwrap_or("–".into());
         items.push(chip("RR", &rr, T::TEXT));
@@ -337,10 +337,20 @@ fn expiry_strip(buf: &mut Buffer, x: u16, y: u16, w: u16, app: &App, r: &Researc
     }
     let mut labs = Pen::new(buf, x, y + 1, w);
     labs.s(if start > 0 { "‹ " } else { "  " }, fg(T::DIM));
+    // ᴱ: the first expiry after the next earnings print (EM)
+    let e_exp = app.opt.em_post.get(&r.ysym).copied();
     for (i, lab) in labels.iter().enumerate().take(start + n_fit).skip(start) {
         let s = if i == r.exp_i { st(Some(T::BG), Some(T::ACCENT), true) } else { fg(T::DIM) };
         crate::mouse::add(Rect::new(labs.x, y, cell as u16, 2), crate::mouse::Hit::Exp(i as i32 - r.exp_i as i32));
-        labs.s(&center(lab, cell), s);
+        if e_exp == Some(r.expiries[i]) {
+            let left = (cell - clen(lab)) / 2;
+            labs.s(&" ".repeat(left), Style::new());
+            labs.s(lab, s);
+            labs.s("ᴱ", fg(T::ACCENT));
+            labs.s(&" ".repeat(cell - left - clen(lab) - 1), Style::new());
+        } else {
+            labs.s(&center(lab, cell), s);
+        }
     }
     if start + n_fit < labels.len() {
         labs.s(" ›", fg(T::DIM));
@@ -760,18 +770,6 @@ fn card_h_draw(buf: &mut Buffer, x: u16, y: u16, w: usize, ch: &Chain, r: &Row) 
 
 // ---------------------------------------------------------------- SKEW
 
-fn smooth(v: &[f64]) -> Vec<f64> {
-    if v.len() < 3 {
-        return v.to_vec();
-    }
-    let mut out = vec![v[0]];
-    for i in 1..v.len() - 1 {
-        out.push(0.25 * v[i - 1] + 0.5 * v[i] + 0.25 * v[i + 1]);
-    }
-    out.push(v[v.len() - 1]);
-    out
-}
-
 fn interp(xs: &[f64], ys: &[f64], x: f64) -> Option<f64> {
     if xs.is_empty() || x < xs[0] || x > xs[xs.len() - 1] {
         return None;
@@ -874,40 +872,44 @@ pub(crate) fn draw_skew(buf: &mut Buffer, a: Rect, app: &App, r: &Research) {
 
 #[allow(clippy::too_many_arguments)]
 fn smile_plot(buf: &mut Buffer, x: u16, y: u16, w: usize, ph: usize, app: &App, r: &Research, ch: &Chain) {
-    let curve = O::smile_curve(ch);
-    if curve.len() < 3 {
+    let Some(fit) = O::smile_fit(ch) else {
         put(buf, x, y, "  too few clean strikes", w as u16, fg(T::DIM));
         return;
-    }
+    };
     let spot = ch.spot;
     let money = r.moneyness;
     let xv = |k: f64, s: f64| if money { (k / s - 1.0) * 100.0 } else { k };
-    let ks: Vec<f64> = curve.iter().map(|c| c.0).collect();
-    let ys = smooth(&curve.iter().map(|c| c.1).collect::<Vec<_>>());
-    let xs: Vec<f64> = ks.iter().map(|k| xv(*k, spot)).collect();
-    let (x0, x1) = (xs[0], xs[xs.len() - 1]);
+    let kx = |xx: f64, s: f64| if money { s * (1.0 + xx / 100.0) } else { xx };
+    let (k0, k1) = fit.range();
+    let (x0, x1) = (xv(k0, spot), xv(k1, spot));
+    let axis_w = 7;
+    let pw = w.saturating_sub(axis_w).max(10);
+    let col_x = |c: usize| x0 + (x1 - x0) * c as f64 / (pw - 1) as f64;
+    // the fitted curve sampled once per column: xs (axis units), ks (strike), ys (IV)
+    let xs: Vec<f64> = (0..pw).map(col_x).collect();
+    let ks: Vec<f64> = xs.iter().map(|xx| kx(*xx, spot)).collect();
+    let ys: Vec<f64> = ks.iter().map(|k| fit.iv(*k)).collect();
     let mut allv = ys.clone();
+    // raw quotes widen the scale only when near the curve; far outliers stay off-plot
+    allv.extend(fit.pts.iter().filter(|p| (p.iv - fit.iv(p.strike)).abs() < 0.03).map(|p| p.iv));
     let mut cmp_xy: Option<(Vec<f64>, Vec<f64>)> = None;
     if let Some(ci) = r.compare
         && let (Some(cc), _) = r.chain(&app.opt, ci)
+        && let Some(cf) = O::smile_fit(cc)
     {
-        let cv = O::smile_curve(cc);
-        if cv.len() >= 3 {
-            let cx_: Vec<f64> = cv.iter().map(|c| xv(c.0, cc.spot)).collect();
-            let cy = smooth(&cv.iter().map(|c| c.1).collect::<Vec<_>>());
-            allv.extend(cx_.iter().zip(&cy).filter(|(xx, _)| x0 <= **xx && **xx <= x1).map(|(_, v)| *v));
-            cmp_xy = Some((cx_, cy));
-        }
+        let (c0, c1) = cf.range();
+        let (lo, hi) = (xv(c0, cc.spot).max(x0), xv(c1, cc.spot).min(x1));
+        let cx_: Vec<f64> = xs.iter().copied().filter(|xx| lo <= *xx && *xx <= hi).collect();
+        let cy: Vec<f64> = cx_.iter().map(|xx| cf.iv(kx(*xx, cc.spot))).collect();
+        allv.extend(&cy);
+        cmp_xy = Some((cx_, cy));
     }
     let (mut y0, mut y1) = (crate::model::min(&allv), crate::model::max(&allv));
     let pad = if y1 - y0 > 0.0 { (y1 - y0) * 0.12 } else { 0.02 };
     y0 = (y0 - pad).max(0.0);
     y1 += pad;
-    let axis_w = 7;
-    let pw = w.saturating_sub(axis_w).max(10);
     let mut cv = Canvas::new(pw, ph);
     let py = ph * 2;
-    let col_x = |c: usize| x0 + (x1 - x0) * c as f64 / (pw - 1) as f64;
     let cx = |xx: f64| (((xx - x0) / (x1 - x0) * (pw - 1) as f64).round() as i64).clamp(0, pw as i64 - 1) as usize;
     let pix = |v: f64| (py as i64 - 1 - ((v - y0) / (y1 - y0) * (py - 1) as f64).round() as i64).clamp(0, py as i64 - 1) as usize;
     let sx = xv(spot, spot);
@@ -915,10 +917,16 @@ fn smile_plot(buf: &mut Buffer, x: u16, y: u16, w: usize, ph: usize, app: &App, 
         let pts: Vec<_> = (0..pw).filter_map(|c| interp(cxs, cys, col_x(c)).map(|v| (c, pix(v), COMPARE))).collect();
         cv.line(&pts);
     }
+    // every quoted IV as one faint pixel behind the line: the data and its noise
+    for p in &fit.pts {
+        if y0 <= p.iv && p.iv <= y1 {
+            let colour = if p.call { T::CALL } else { T::PUT };
+            cv.px.insert((cx(xv(p.strike, spot)), pix(p.iv)), T::lerp(colour, T::PANEL, 0.55));
+        }
+    }
     let mut pts = vec![];
     for c in 0..pw {
-        let xx = col_x(c);
-        let Some(v) = interp(&xs, &ys, xx) else { continue };
+        let (xx, v) = (xs[c], ys[c]);
         let colour = if xx < sx { T::PUT } else { T::CALL };
         let p = pix(v);
         pts.push((c, p, colour));
@@ -947,9 +955,9 @@ fn smile_plot(buf: &mut Buffer, x: u16, y: u16, w: usize, ph: usize, app: &App, 
             }
         }
     };
-    let atm = O::atm_iv(ch).filter(|v| *v != 0.0);
+    let atm = Some(fit.atm()).filter(|v| *v > 0.0);
     let imin = (0..ys.len()).fold(0, |b, i| if ys[i] < ys[b] { i } else { b });
-    if (xs[imin] - sx).abs() > (x1 - x0) * 0.06 {
+    if 0 < imin && imin + 1 < ys.len() && (xs[imin] - sx).abs() > (x1 - x0) * 0.06 {
         label(&mut cv, ks[imin], ys[imin], &format!("min {:.0}%", ys[imin] * 100.0), T::MUTED, '•');
     }
     for (target, is_call, name) in [(-0.25, false, "25Δp"), (0.25, true, "25Δc")] {
@@ -958,7 +966,7 @@ fn smile_plot(buf: &mut Buffer, x: u16, y: u16, w: usize, ph: usize, app: &App, 
             && xv(k, spot) <= x1
         {
             let v = interp(&xs, &ys, xv(k, spot)).filter(|v| *v != 0.0).unwrap_or(iv);
-            label(&mut cv, k, v, &format!("{name} {:.0}%", iv * 100.0), if is_call { T::CALL } else { T::PUT }, '◆');
+            label(&mut cv, k, v, &format!("{name} {:.0}%", v * 100.0), if is_call { T::CALL } else { T::PUT }, '◆');
         }
     }
     if let Some(a) = atm
@@ -969,7 +977,7 @@ fn smile_plot(buf: &mut Buffer, x: u16, y: u16, w: usize, ph: usize, app: &App, 
         label(&mut cv, spot, v, &format!("ATM {:.0}%", a * 100.0), T::ACCENT, '●');
     }
     let mut guides: Vec<(usize, String)> = vec![];
-    for t in nice_ticks(y0, y1, 3).into_iter().take(4) {
+    for t in nice_ticks(y0, y1, 5).into_iter().take(4) {
         guides.push((pix(t) / 2, format!("{:.0}%", t * 100.0)));
     }
     let gl: Vec<usize> = guides.iter().map(|g| g.0).collect();
