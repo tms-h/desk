@@ -180,6 +180,8 @@ pub fn crop(ln: &Ln, w: usize) -> Ln {
             left = 0;
         }
     }
+    out.1 = ln.1.clone();
+    out.clip_hits(w);
     out
 }
 
@@ -227,7 +229,7 @@ pub fn strip(r: &Research, w: usize) -> Ln {
     t.push(if start > 0 { "‹ " } else { "  " }, fg(T::DIM));
     for (i, lab) in labels.iter().enumerate().skip(start).take(n_fit) {
         let s = if i == r.exp_i { st(Some(T::BG), Some(T::ACCENT), true) } else { fg(T::DIM) };
-        t.push(center(lab, cell), s);
+        t.push_hit(center(lab, cell), s, crate::mouse::Hit::Exp(i as i32 - r.exp_i as i32));
     }
     if start + n_fit < labels.len() {
         t.push(" ›", fg(T::DIM));
@@ -505,7 +507,7 @@ fn resid_map(app: &App, r: &Research, w: usize, h: usize) -> Vec<Ln> {
     for &i in fwd_picks(r).iter().take(h.saturating_sub(2).max(1)) {
         let pr = parity_for(app, r, i).0;
         let sel = i == r.exp_i;
-        let mut t = Ln::new().s(
+        let mut t = Ln::new().tag(crate::mouse::Hit::Exp(i as i32 - r.exp_i as i32)).s(
             format!("{}{}", if sel { "▸" } else { " " }, lj(&short_date(r.expiries[i]), lab_w - 1)),
             st(Some(if sel { T::ACCENT } else { T::MUTED }), None, sel),
         );
@@ -555,7 +557,7 @@ fn carry(app: &App, r: &Research, w: usize, h: usize) -> Vec<Ln> {
     let start = (at as i64 - (room / 2) as i64).min(pts.len() as i64 - room as i64).max(0) as usize;
     for (i, pr) in pts.iter().skip(start).take(room) {
         let sel = *i == r.exp_i;
-        let mut t = Ln::new().s(
+        let mut t = Ln::new().tag(crate::mouse::Hit::Exp(*i as i32 - r.exp_i as i32)).s(
             format!("{}{}", if sel { "▸ " } else { "  " }, lj(&short_date(r.expiries[*i]), 8)),
             st(Some(if sel { T::ACCENT } else { T::MUTED }), None, sel),
         );
@@ -698,7 +700,7 @@ fn ovdv_body(app: &App, r: &Research, w: usize, h: usize) -> Vec<Ln> {
         let d = r.expiries[*i];
         let dte = (d - today).num_days();
         for sub in 0..row_h {
-            let mut t = Ln::new();
+            let mut t = Ln::new().tag(crate::mouse::Hit::Step(n as i32 - sel_row as i32));
             let lab = if sub == mid { format!("{}{}", short_date(d), rj(&format!("{dte}d"), 5)) } else { String::new() };
             t.push(
                 format!("{}{}", if sel && sub == mid { "▸" } else { " " }, lj(&lab, lab_w - 2)),
@@ -1299,6 +1301,7 @@ fn em_cal_lines(app: &App, r: &Research, w: usize, h: usize) -> Vec<Ln> {
         let sel = i == sel_i;
         let bg = sel.then_some(T::SELECT_BG);
         let mut t = Ln::new()
+            .tag(crate::mouse::Hit::Step(i as i32 - sel_i as i32))
             .s(if sel { "▸ " } else { "  " }, st(Some(T::ACCENT), bg, false))
             .s(lj(&row.sym.chars().take(6).collect::<String>(), 6), st(Some(if sel { T::ACCENT } else { T::TEXT }), bg, true))
             .s(lj(&row.date.format("%a %d").to_string(), 8), st(Some(T::MUTED), bg, false))
@@ -1492,6 +1495,8 @@ fn etf_table(app: &App, r: &Research, snap: &HashMap<String, EtfRow>, w: usize) 
             .s(format!("{}{}{}", rj("bp", 8), rj("1D", 8), rj("AUM", num)), fg(T::DIM)),
     ];
     let sel = etf_selected(app, r);
+    let all = etf_symbols(app, r);
+    let sel_i = all.iter().position(|s| *s == sel).unwrap_or(0) as i32;
     let mut sel_line = 0;
     for (title, syms) in etf_groups(app, r) {
         let prems: Vec<f64> = syms.iter().filter_map(|s| etf_premium(app, snap.get(s)).0).collect();
@@ -1505,7 +1510,9 @@ fn etf_table(app: &App, r: &Research, snap: &HashMap<String, EtfRow>, w: usize) 
                 sel_line = out.len();
             }
             let bg = is_sel.then_some(T::SELECT_BG);
+            let step = all.iter().position(|x| x == s).map_or(0, |k| k as i32 - sel_i);
             let mut t = Ln::new()
+                .tag(crate::mouse::Hit::Step(step))
                 .s(if is_sel { "▸ " } else { "  " }, st(Some(T::ACCENT), bg, false))
                 .s(lj(&s.replace(".AX", ""), 8), st(Some(if is_sel { T::ACCENT } else { T::TEXT }), bg, true));
             if name_w > 0 {
@@ -1716,6 +1723,7 @@ fn adr_table(app: &App, rows: &[AdrRow], cur: usize, w: usize, h: usize) -> Vec<
         let sel = i == cur;
         let bg = sel.then_some(T::SELECT_BG);
         let mut t = Ln::new()
+            .tag(crate::mouse::Hit::Step(i as i32 - cur as i32))
             .s(if sel { "▸ " } else { "  " }, st(Some(T::ACCENT), bg, false))
             .s(lj(&r.adr, 6), st(Some(if sel { T::ACCENT } else { T::TEXT }), bg, true));
         if home_w > 0 {
@@ -1912,6 +1920,7 @@ fn fvd_table(rows: &[FvdRow], cur: usize, w: usize) -> Vec<Ln> {
         let sel = i == cur;
         let bg = sel.then_some(T::SELECT_BG);
         let mut t = Ln::new()
+            .tag(crate::mouse::Hit::Step(i as i32 - cur as i32))
             .s(if sel { "▸ " } else { "  " }, st(Some(T::ACCENT), bg, false))
             .s(lj(&r.contract.chars().take(7).collect::<String>(), 7), st(Some(if sel { T::ACCENT } else { T::TEXT }), bg, true));
         if !narrow {

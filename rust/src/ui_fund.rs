@@ -65,6 +65,8 @@ pub fn fit_ln(ln: &Ln, w: usize) -> Ln {
     if used < w {
         out.push(" ".repeat(w - used), Style::new());
     }
+    out.1 = ln.1.clone();
+    out.clip_hits(w);
     out
 }
 
@@ -878,7 +880,7 @@ fn fa(f: &Fa, r: &Research, w: usize, h: usize) -> (Vec<Ln>, usize) {
         let is_pct = label.ends_with("margin");
         let is_eps = label.starts_with("EPS");
         let selr = ri == sel;
-        let mut row = Ln::new();
+        let mut row = Ln::new().tag(crate::mouse::Hit::Step(ri as i32 - sel as i32));
         let mut lab = label.clone();
         if selr {
             row.push("▌", fg(T::ACCENT));

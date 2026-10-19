@@ -654,7 +654,7 @@ impl App {
         self.each_view(|app| app.research_tick_one(now));
     }
 
-    fn etf_move(&mut self, d: i64) {
+    pub(crate) fn etf_move(&mut self, d: i64) {
         let Some(r) = self.research.as_ref() else { return };
         let syms = crate::ui_rv::etf_symbols(self, r);
         if syms.is_empty() {
@@ -683,7 +683,7 @@ impl App {
         self.send_chain(Some(d));
     }
 
-    fn set_expiry(&mut self, d: i32) {
+    pub(crate) fn set_expiry(&mut self, d: i32) {
         let Some(r) = self.research.as_mut() else { return };
         if r.expiries.is_empty() {
             return;
@@ -697,7 +697,7 @@ impl App {
         self.want_chain(i);
     }
 
-    fn move_strike(&mut self, d: i32) {
+    pub(crate) fn move_strike(&mut self, d: i32) {
         let Some(r) = self.research.as_ref() else { return };
         let Some(ch) = r.chain(&self.opt, r.exp_i).0 else { return };
         if ch.rows.is_empty() {

@@ -12,6 +12,7 @@ mod expr;
 mod fund;
 mod live;
 mod lp;
+mod mouse;
 mod model;
 mod options;
 mod research;
@@ -60,10 +61,19 @@ fn install_panic_hook() {
             let _ = f.write_all(line.as_bytes());
         }
         if thread.id() == main_id {
+            mouse_capture(false);
             ratatui::restore();
             eprintln!("{line}");
         }
     }));
+}
+
+/// Clicks and wheel only (1000 + SGR 1006): no motion reports, so a moving pointer costs nothing.
+/// Kitty and most terminals select text with shift+drag while an app has the mouse.
+fn mouse_capture(on: bool) {
+    let mut out = std::io::stdout();
+    let _ = out.write_all(if on { b"\x1b[?1000h\x1b[?1006h" } else { b"\x1b[?1006l\x1b[?1000l" });
+    let _ = out.flush();
 }
 
 fn main() -> anyhow::Result<()> {
@@ -91,6 +101,7 @@ fn main() -> anyhow::Result<()> {
 
     let (tx, rx) = mpsc::channel::<Msg>();
     let mut terminal = ratatui::init();
+    mouse_capture(true);
     let size = terminal.size()?;
     let mut app = if demo_mode {
         app::App::new_demo(size.width, size.height)
@@ -144,6 +155,12 @@ fn main() -> anyhow::Result<()> {
                         key_label.get_or_insert_with(|| format!("resize {w}x{h}"));
                         dirty = true;
                     }
+                    Msg::Input(Event::Mouse(m)) => {
+                        if app.on_mouse(m) {
+                            key_label.get_or_insert_with(|| format!("mouse {:?}", m.kind));
+                            dirty = true;
+                        }
+                    }
                     Msg::Input(_) => {}
                     Msg::Data(r) => {
                         app.on_data(r);
@@ -184,6 +201,7 @@ fn main() -> anyhow::Result<()> {
         }
         Ok(())
     })();
+    mouse_capture(false);
     ratatui::restore();
     res
 }

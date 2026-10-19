@@ -276,6 +276,7 @@ fn draw_cmdline(buf: &mut Buffer, rr: Rect, app: &App, r: &Research) {
     if app.cmd.is_empty() {
         ln.push(format!("command:  {} {}  ·  {}  ·  GP  ·  esc back", sec.ticker, r.func.label(), r.func.swap().label()), fg(T::DIM));
     }
+    crate::mouse::add(rr, crate::mouse::Hit::Pane(crate::mouse::List::Comp));
     draw_ln(buf, rr.x, rr.y, rr.width, &ln);
 }
 
@@ -335,6 +336,7 @@ fn expiry_strip(buf: &mut Buffer, x: u16, y: u16, w: u16, app: &App, r: &Researc
     labs.s(if start > 0 { "‹ " } else { "  " }, fg(T::DIM));
     for (i, lab) in labels.iter().enumerate().take(start + n_fit).skip(start) {
         let s = if i == r.exp_i { st(Some(T::BG), Some(T::ACCENT), true) } else { fg(T::DIM) };
+        crate::mouse::add(Rect::new(labs.x, y, cell as u16, 2), crate::mouse::Hit::Exp(i as i32 - r.exp_i as i32));
         labs.s(&center(lab, cell), s);
     }
     if start + n_fit < labels.len() {
@@ -496,6 +498,7 @@ fn table(buf: &mut Buffer, x: u16, y: u16, w: usize, h: usize, ch: &Chain, cur: 
                 }
             }
         }
+        crate::mouse::add(Rect::new(x, yy, w as u16, 1), crate::mouse::Hit::Step(i as i32 - cur as i32));
         row_draw(buf, x, yy, w, r, &ctx, i == atm, i == cur, now);
         yy += 1;
         lines += 1;

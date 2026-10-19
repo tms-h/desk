@@ -3,6 +3,7 @@ use crate::app::{App, Focus, Modal, Mode, View, FUNCS};
 use crate::chart::{self, put};
 use crate::demo;
 use crate::model::*;
+use crate::mouse::{self, Hit, List};
 use crate::theme::{self as T, fg, fg_bg, fgb, mv, mvb, on};
 use chrono::{DateTime, Datelike, Duration, Local, TimeZone, Utc, Weekday};
 use chrono_tz::Tz;
@@ -14,12 +15,24 @@ use std::time::Instant;
 
 // ---------------------------------------------------------------- styled line
 
+/// Spans, plus mouse targets on some of them as (first column, width, hit); draw_ln records them.
 #[derive(Clone, Default, Debug)]
-pub struct Ln(pub Vec<(String, Style)>);
+pub struct Ln(pub Vec<(String, Style)>, pub Vec<(usize, usize, Hit)>);
 
 impl Ln {
     pub fn new() -> Self {
-        Ln(vec![])
+        Ln(vec![], vec![])
+    }
+    /// The whole line is a mouse target.
+    pub fn tag(mut self, h: Hit) -> Self {
+        self.1.push((0, usize::MAX, h));
+        self
+    }
+    /// Push a span that is a mouse target.
+    pub fn push_hit(&mut self, t: impl Into<String>, st: Style, h: Hit) {
+        let t = t.into();
+        self.1.push((self.width(), t.chars().count(), h));
+        self.0.push((t, st));
     }
     pub fn s(mut self, t: impl Into<String>, st: Style) -> Self {
         self.0.push((t.into(), st));
@@ -32,11 +45,25 @@ impl Ln {
         self.0.iter().map(|(t, _)| t.chars().count()).sum()
     }
     pub fn append(&mut self, o: Ln) {
+        let at = self.width();
+        self.1.extend(o.1.into_iter().map(|(x, w, h)| (x + at, w, h)));
         self.0.extend(o.0);
+    }
+    /// Keep mouse targets inside the first w columns (after a crop).
+    pub fn clip_hits(&mut self, w: usize) {
+        self.1.retain(|(x, _, _)| *x < w);
+        for t in &mut self.1 {
+            t.1 = t.1.min(w - t.0);
+        }
     }
 }
 
 pub fn draw_ln(buf: &mut Buffer, x: u16, y: u16, w: u16, ln: &Ln) -> u16 {
+    for &(hx, hw, h) in &ln.1 {
+        if (hx as u16) < w {
+            mouse::add(Rect::new(x + hx as u16, y, (hw.min((w - hx as u16) as usize)) as u16, 1), h);
+        }
+    }
     let end = x.saturating_add(w);
     let mut cx = x;
     for (t, st) in &ln.0 {
@@ -145,6 +172,7 @@ pub(crate) fn panel(buf: &mut Buffer, r: Rect, title: &Ln, subtitle: &str, focus
     }
     if !title.0.is_empty() {
         let mut t = Ln::new().s(" ", st);
+        t.1 = title.1.iter().map(|&(x, w, h)| (x + 1, w, h)).collect();
         for (s, sty) in &title.0 {
             // plain titles take the panel's title colour; tab titles bring their own
             let sty = if sty.fg.is_none() { fgb(if focused { T::ACCENT } else { T::MUTED }) } else { *sty };
@@ -301,12 +329,14 @@ pub fn layout(app: &App, area: Rect) -> Areas {
 pub fn draw(f: &mut Frame, app: &mut App) {
     let area = f.area();
     let buf = f.buffer_mut();
+    mouse::clear();
     fill(buf, area, T::BG);
     if area.width < 20 || area.height < 8 {
         put(buf, 0, 0, "desk: window too small", area.width, fg(T::DIM));
         return;
     }
     if app.alrt.is_some() || app.lp.is_some() || app.research.is_some() {
+        mouse::add(area, Hit::Pane(List::Screen));
         let cmd = if app.alrt.is_some() {
             crate::ui_alrt::draw(buf, area, app)
         } else if app.lp.is_some() { crate::ui_lp::draw(buf, area, app) } else { crate::ui_opt::draw(buf, area, app) };
@@ -319,6 +349,11 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         return;
     }
     let a = layout(app, area);
+    for (r, l) in [(Some(a.strip), List::Strip), (a.wstrip, List::WStrip), (a.watch, List::Watch), (a.port, List::Port), (a.chart, List::Chart), (a.news, List::News), (Some(a.cmd), List::Comp)] {
+        if let Some(r) = r {
+            mouse::add(r, Hit::Pane(l));
+        }
+    }
     draw_strip(buf, a.strip, app);
     if let Some(r) = a.wstrip {
         draw_wstrip(buf, r, app);
@@ -381,12 +416,15 @@ fn tab_title(app: &App, active: View, label: &str) -> Ln {
             t.push(" │ ", fg(T::GRID));
         }
         if *v == active {
-            t.push(label, fgb(T::ACCENT));
+            t.push_hit(label, fgb(T::ACCENT), Hit::View(*v));
         } else {
-            t.push(v.label(), fg(T::DIM));
+            t.push_hit(v.label(), fg(T::DIM), Hit::View(*v));
         }
     }
-    t.push("   [ ]", fg(T::DIM));
+    t.push("   ", fg(T::DIM));
+    t.push_hit("[", fg(T::DIM), mouse::key('['));
+    t.push(" ", fg(T::DIM));
+    t.push_hit("]", fg(T::DIM), mouse::key(']'));
     t
 }
 
@@ -420,6 +458,7 @@ fn draw_strip(buf: &mut Buffer, r: Rect, app: &App) {
             let tile_w = if i < n - 1 { tw } else { w - tw * (n - 1) };
             let inner = tile_w.saturating_sub(4);
             let (b, sel) = tile(i);
+            mouse::add(Rect::new(r.x + (tw * i) as u16, r.y, tile_w as u16, 2), Hit::Row(List::Strip, i));
             let mark = if sel && foc { "▍" } else { " " };
             let p = s.chg();
             l1.push(mark, on(fg(T::ACCENT), b));
@@ -461,6 +500,7 @@ fn draw_strip(buf: &mut Buffer, r: Rect, app: &App) {
             let v = val(s);
             let p = s.chg();
             let (b, sel) = tile(i);
+            mouse::add(Rect::new(r.x + line.width() as u16, r.y + ri as u16, tw as u16, 1), Hit::Row(List::Strip, i));
             let cell = tw.saturating_sub(2);
             line.push(if sel && foc { "▍" } else { " " }, on(fg(T::ACCENT), b));
             let code = short_code(&s.ticker);
@@ -491,6 +531,7 @@ fn draw_wstrip(buf: &mut Buffer, r: Rect, app: &App) {
             let sel = Some(i) == cur;
             let b = sel.then_some(T::SELECT_BG);
             Ln::new()
+                .tag(Hit::Row(List::WStrip, i))
                 .s(format!(" {} ", s.ticker), on(fgb(if sel { T::ACCENT } else { T::TEXT }), b))
                 .s(format!("{} ", s.chg()), on(chg_style(s), b))
         })
@@ -545,6 +586,7 @@ fn draw_watchlist(buf: &mut Buffer, r: Rect, app: &mut App) {
         let s = &app.all[app.watch[i]];
         let sel = app.watch[i] == app.sel;
         let b = sel.then_some(T::SELECT_BG);
+        mouse::add(Rect::new(r.x, y, r.width, 1), Hit::Row(List::Watch, i));
         if sel {
             fill(buf, Rect::new(r.x, y, r.width, 1), T::SELECT_BG);
         }
@@ -593,23 +635,24 @@ fn draw_portfolio(buf: &mut Buffer, r: Rect, app: &mut App) {
     put(buf, r.x, r.y, &hdr, r.width, fg(T::DIM));
     let (mut tot_cost, mut tot_val) = (0.0, 0.0);
     let mut rows = vec![];
-    for p in &app.portfolio {
+    for (pi, p) in app.portfolio.iter().enumerate() {
         let Some(si) = app.find(&p.ticker) else { continue };
         let s = &app.all[si];
         let cost = p.qty * p.avg;
         let val = p.qty * if s.has_quote { s.last } else { p.avg };
         tot_cost += cost;
         tot_val += val;
-        rows.push((si, p.qty, p.avg, val - cost, (val / cost - 1.0) * 100.0));
+        rows.push((si, p.qty, p.avg, val - cost, (val / cost - 1.0) * 100.0, pi));
     }
     let visible = r.height.saturating_sub(3) as usize;
     let focused = app.focus == Focus::Port;
     let win = app.pl.window(rows.len(), visible);
     for (k, i) in win.enumerate() {
-        let (si, qty, avg, pnl, pp) = rows[i];
+        let (si, qty, avg, pnl, pp, pi) = rows[i];
         let s = &app.all[si];
         let sel = si == app.sel;
         let y = r.y + 1 + k as u16;
+        mouse::add(Rect::new(r.x, y, r.width, 1), Hit::Row(List::Port, pi));
         if sel {
             fill(buf, Rect::new(r.x, y, r.width, 1), T::SELECT_BG);
         }
@@ -717,11 +760,12 @@ fn draw_chart_panel(buf: &mut Buffer, r: Rect, app: &App) {
     let tf = app.tf;
     // line 1: ticker, market key, name, sector ... range tabs
     let mut tabs = Ln::new();
-    for t in Tf::ALL {
+    for (k, t) in Tf::ALL.into_iter().enumerate() {
+        let hit = mouse::key(char::from(b'1' + k as u8));
         if t == tf {
-            tabs.push(format!(" {} ", t.label()), fg_bg(T::BG, T::ACCENT).add_modifier(ratatui::style::Modifier::BOLD));
+            tabs.push_hit(format!(" {} ", t.label()), fg_bg(T::BG, T::ACCENT).add_modifier(ratatui::style::Modifier::BOLD), hit);
         } else {
-            tabs.push(format!(" {} ", t.label()), fg(T::MUTED));
+            tabs.push_hit(format!(" {} ", t.label()), fg(T::MUTED), hit);
         }
         if w >= 50 {
             tabs.push(" ", Style::new());
@@ -933,6 +977,7 @@ fn draw_news(buf: &mut Buffer, r: Rect, app: &mut App) {
         let sel = focused && i == nl.cursor;
         let b = sel.then_some(T::SELECT_BG);
         let rows = 1 + wrapped[i].len() as u16;
+        mouse::add(Rect::new(r.x, y, r.width, rows), Hit::Row(List::News, i));
         if sel {
             fill(buf, Rect::new(r.x, y, r.width, rows), T::SELECT_BG);
         }
@@ -1079,7 +1124,12 @@ pub(crate) fn draw_hints(buf: &mut Buffer, r: Rect, app: &App) {
     };
     let mut ln = Ln::new().s(format!(" {mode} "), fg_bg(T::BG, T::ACCENT).add_modifier(ratatui::style::Modifier::BOLD)).s(" ", Style::new());
     for (k, v) in hints {
-        let piece = Ln::new().s(format!(" {k}"), fgb(T::TEXT)).s(format!(" {v} "), fg(T::DIM));
+        let mut piece = Ln::new().s(format!(" {k}"), fgb(T::TEXT)).s(format!(" {v} "), fg(T::DIM));
+        if k == "[ ]" {
+            piece.1 = vec![(1, 1, mouse::key('[')), (3, 1, mouse::key(']'))];
+        } else if let Some(key) = mouse::hint_key(k) {
+            piece = piece.tag(Hit::Key(key));
+        }
         if ln.width() + piece.width() > r.width as usize {
             break;
         }
@@ -1202,6 +1252,7 @@ pub(crate) fn draw_completions(buf: &mut Buffer, area: Rect, cmd: Rect, app: &Ap
     let h = n as u16 + 2;
     let bottom = if cmd.height >= 3 { cmd.y + 1 } else { cmd.y };
     let r = Rect::new(2, bottom.saturating_sub(h), w, h);
+    mouse::add(r, Hit::Pane(List::Comp));
     let inner = panel(buf, r, &Ln::new(), "", true);
     let start = if app.comp_cursor >= n { (app.comp_cursor + 1 - n).min(app.completions.len() - n) } else { 0 };
     let cmd_w = app.completions.iter().map(|c| wlen(&c.0)).max().unwrap_or(4) + 3;
@@ -1209,6 +1260,7 @@ pub(crate) fn draw_completions(buf: &mut Buffer, area: Rect, cmd: Rect, app: &Ap
         let (c, d, hits) = &app.completions[i];
         let sel = i == app.comp_cursor;
         let y = inner.y + k as u16;
+        mouse::add(Rect::new(inner.x, y, inner.width, 1), Hit::Row(List::Comp, i));
         if sel {
             fill(buf, Rect::new(inner.x, y, inner.width, 1), T::SELECT_BG);
         }
@@ -1241,12 +1293,14 @@ fn draw_modal(buf: &mut Buffer, area: Rect, m: &mut Modal) {
             }
         }
     }
+    mouse::add(area, Hit::Key(crossterm::event::KeyEvent::from(crossterm::event::KeyCode::Esc)));
     match m {
         Modal::Func { title, body, width, scroll } => {
             let w = (*width).min(area.width.saturating_sub(4));
             let max_h = area.height.saturating_sub(4);
             let h = (body.len() as u16 + 2).min(max_h);
             let r = Rect::new((area.width - w) / 2, (area.height - h) / 2, w, h);
+            mouse::add(r, Hit::Pane(List::Modal));
             let inner = panel(buf, r, &Ln::new().s(title.clone(), fgb(T::ACCENT)), "esc close", true);
             let visible = inner.height as usize;
             *scroll = (*scroll).min(body.len().saturating_sub(visible));
@@ -1260,6 +1314,7 @@ fn draw_modal(buf: &mut Buffer, area: Rect, m: &mut Modal) {
             let n = p.rows.len().clamp(1, max_rows);
             let h = n as u16 + 5;
             let r = Rect::new((area.width - w) / 2, 3.min(area.height.saturating_sub(h)), w, h);
+            mouse::add(r, Hit::Pane(List::Palette));
             let inner = panel(buf, r, &Ln::new(), "", true);
             let mut ln = Ln::new().s("❯ ", fgb(T::ACCENT));
             if p.input.is_empty() {
@@ -1279,6 +1334,7 @@ fn draw_modal(buf: &mut Buffer, area: Rect, m: &mut Modal) {
                 let (c, d, ch, dh) = &p.rows[i];
                 let sel = i == p.cursor;
                 let y = inner.y + 2 + k as u16;
+                mouse::add(Rect::new(inner.x, y, inner.width, 1), Hit::Row(List::Palette, i));
                 if sel {
                     fill(buf, Rect::new(inner.x, y, inner.width, 1), T::SELECT_BG);
                 }
@@ -1320,6 +1376,7 @@ pub fn help_body() -> Vec<Ln> {
     row(&mut t, "?", "this help");
     row(&mut t, "esc", "clear command, back to the watchlist");
     row(&mut t, "ctrl+q", "quit");
+    row(&mut t, "mouse", "click picks, again ⏎ · wheel scrolls · shift+drag selects");
     head(&mut t, "Lists (watchlist, portfolio, news)");
     row(&mut t, "↑ ↓  j k", "move; the selection loads everywhere");
     row(&mut t, "↑ at top", "jump up to the market indices strip");

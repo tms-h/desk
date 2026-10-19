@@ -96,6 +96,7 @@ fn cmdline(buf: &mut Buffer, rr: Rect, app: &App) {
     if app.cmd.is_empty() {
         ln.push("command:  ALRT NVDA > 220 · ALRT NVDA/AMD < 0.4 · ALRT NVDA IV30 > 45 · ALRT DEL 2", fg(T::DIM));
     }
+    crate::mouse::add(rr, crate::mouse::Hit::Pane(crate::mouse::List::Comp));
     draw_ln(buf, rr.x, rr.y, rr.width, &ln);
 }
 

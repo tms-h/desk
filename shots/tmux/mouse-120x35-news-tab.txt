@@ -1,0 +1,35 @@
+
+  SPX 6,412    +0.42% │  NDX 23,124   +0.83% │  DJI 45,225   -0.08% │  NKY 41,899   +1.12% │  HSI 26,341   -0.64%
+  AS51 8,913   +0.24% │  DXY 98.208   -0.19% │  AUD 0.6584   +0.27% │  WTI 61.85    -1.40% │  XAU 3,922    +0.57%
+ ╭─ WATCHLIST ────────────────────────╮╭─ GP │ NEWS · AVGO   [ ] ─────────────────────────────────────────────────────╮
+ │  TICKER     LAST     CHG   1M      ││ ▍ 2h  RTRS                                                            ▲ POS  │
+ │  NVDA     183.10  +2.13%   ▆▅▄▂▁▃▆ ││ ▍  Broadcom said to explore sale of non-core unit, sources say               │
+ │  AAPL     247.10  -0.44%   ▅▄▆▅▁▂▄ ││                                                                              │
+ │  MSFT     514.15  +0.69%   ▅▆▆▄▁▁▁ ││   2h  DJ                                                              ▲ POS  │
+ │  AMZN     221.35  +1.18%   ▆▆▃▁▁▅▆ ││    Broadcom added to conviction buy list at major broker                     │
+ │  GOOGL    251.06  -1.07%   ▂▁▁▁▃▆▆ ││                                                                              │
+ │  META     712.88  +0.19%   ▁▂▅▄▃▆▄ ││   3h  WSJ                                                             ▲ POS  │
+ │  TSLA     437.70  -3.34%   ▁▁▂▂▃▅▆ ││    Broadcom wins large multi-year supply contract                            │
+ │  AVGO     349.33  +1.74%   ▁▁▁▁▃▄▆ ││                                                                              │
+ │  JPM      302.62  +0.15%   ▁▁▁▂▄▄▆ ││   3h  FT                                                              • NEU  │
+ │  TSM      296.45  +2.98%   ▁▁▁▄▆▆▅ ││    Broadcom CFO says spending discipline will continue into 2027             │
+ │  BHP       42.18  -0.71%   ▁▁▂▂▄▆▆ ││                                                                              │
+ │  CBA      171.62  +0.35%   ▁▂▄▄▅▆▆ ││   3h  CNBC                                                            • NEU  │
+ ╰────────────────────────────────────╯│    Unusual options activity spotted in Broadcom weekly calls                 │
+ ╭─ PORTFOLIO ────────────────────────╮│                                                                              │
+ │  TICKER      LAST      P&L       % ││   7h  WSJ                                                             ▼ NEG  │
+ │  NVDA      183.10   +4,920 +28.85% ││    Regulators open inquiry into Broadcom pricing practices                   │
+ │  MSFT      514.15   +3,704 +21.97% ││                                                                              │
+ │  TSLA      437.70   -1,062  -8.85% ││   7h  BBG                                                             • NEU  │
+ │  AVGO      349.33   +3,656 +21.13% ││    Broadcom implied volatility drops to lowest in three months               │
+ │  JPM       302.62   +4,070 +20.21% ││                                                                              │
+ │  ────────────────────────────────  ││   9h  RTRS                                                            ▲ POS  │
+ │  TOTAL      98.6K  +15,287 +18.34% ││    Broadcom board approves $10B buyback extension                            │
+ │                                    ││                                                                              │
+ │                                    ││                                                                              │
+ ╰────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────╯
+ ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+ │  AVGO  ❯ type a command:  NVDA GP 6M  ·  SPX N  ·  TOP  ·  ? help                                                  │
+ ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  NEWS   ↑↓ j k story  ⏎ read  esc back  [ ] view  tab panel  ? help  ^P search
+  ● NYSE CLOSED  opens Mon 21:30 AWST            NY 23:15:11   HK 11:15   PER 11:15            SIMULATED · 15m delayed

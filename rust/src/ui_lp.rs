@@ -22,6 +22,7 @@ pub fn draw(buf: &mut Buffer, area: Rect, app: &mut App) -> Rect {
         let lp = app.lp.as_ref().unwrap();
         for (k, (p, &(x, y, rw, rh))) in lp.panels.iter().zip(&rects).enumerate() {
             let r = Rect::new(grid.x + x as u16, grid.y + y as u16, rw as u16, rh as u16);
+            crate::mouse::add(r, crate::mouse::Hit::Tile(k));
             let active = k == lp.active && app.focus != Focus::Cmd;
             let inner = ui::panel(buf, r, &Ln::new(), "", active || (k == lp.active));
             if inner.height < 2 || inner.width < 10 {
@@ -104,6 +105,7 @@ fn cmdline(buf: &mut Buffer, rr: Rect, app: &App) {
     if app.cmd.is_empty() {
         ln.push("command:  AMD · SKEW · NVDA HIVG · LP SAVE name · LP ADD SPY OMON · LP CLOSE", fg(T::DIM));
     }
+    crate::mouse::add(rr, crate::mouse::Hit::Pane(crate::mouse::List::Comp));
     draw_ln(buf, rr.x, rr.y, rr.width, &ln);
 }
 
