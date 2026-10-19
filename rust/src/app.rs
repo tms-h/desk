@@ -509,7 +509,7 @@ impl App {
             Focus::Cmd => {}
         }
         if let Some(c) = ch
-            && c.is_ascii_alphabetic()
+            && (c.is_ascii_alphabetic() || matches!(c, '0' | '6'..='9'))
             && !ctrl
         {
             self.focus = Focus::Cmd;
