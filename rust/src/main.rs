@@ -18,6 +18,7 @@ mod model;
 mod options;
 mod record;
 mod research;
+mod resolve;
 mod rvdata;
 mod rvmath;
 mod store;
@@ -116,7 +117,7 @@ fn main() -> anyhow::Result<()> {
         default_sigpipe();
         std::process::exit(record::main()?);
     }
-    if args.iter().any(|a| a == "--get" || a == "--probe") {
+    if args.iter().any(|a| a == "--get" || a == "--probe" || a == "--resolve") {
         default_sigpipe();
     }
     if let Some(i) = args.iter().position(|a| a == "--get") {
@@ -127,6 +128,10 @@ fn main() -> anyhow::Result<()> {
         // smoke test of the data layer without the TUI: quotes, history, search, options chain
         let sym = args.get(i + 1).cloned().unwrap_or("NVDA".into());
         return live::probe(&sym);
+    }
+    if let Some(i) = args.iter().position(|a| a == "--resolve") {
+        // what typed text resolves to, without the TUI: --resolve SKHYNIX, --resolve 005930 KS
+        return live::resolve_print(&args[i + 1..].join(" "));
     }
     let mut perf = Perf { file: perf_path.and_then(|p| std::fs::File::create(p).ok()) };
 

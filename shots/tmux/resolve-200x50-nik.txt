@@ -1,0 +1,50 @@
+
+  SPX     -1.09%  │ NDX     -2.50%  │ DJI     -0.34%  │ NKY     -0.86%  │ HSI     +0.52%  │ AS51    +0.25%  │ DXY     -0.02%  │ AUDUSD  +0.42%  │ WTI     -1.63%  │ XAU     +0.50%  │ BTC     +0.57%
+  7,659.44        │ 29,187.55       │ 52,002.41       │ 64,763.62       │ 24,186.83       │ 8,828.80        │ 101.818         │ 0.6978          │ 97.41           │ 4,202.20        │ 82,500
+ ╭─ WATCHLIST ────────────────────────────────────╮╭─ 005930 GP ──────────────────────────────────────────────────────────────────────────────╮╭─ NEWS · 005930 ──────────────────────────────────────╮
+ │  TICKER     LAST     CHG    VOL   1M           ││ 005930 KS Equity   Samsung Electronics Co., Ltd.  ·  KRX        1D   5D   1M   6M   1Y   ││   1h  BF                                      ▼ NEG  │
+ │  NVDA     214.13  -1.43%   121M   ▁▂▃▃▃▄▅▆▆▄▂▁ ││ 217,000.00  +1,500.00  +0.70%  1D    KRX 20m delayed · 12:26 KST                         ││    South Korea's Samsung Electronics, SK Hynix       │
+ │  AAPL     343.46  +0.43%  59.9M   ▃▄▄▄▃▁▁▂▃▅▆▆ ││                                                                                          ││    Plunge, but Brokerages Say "Now Is the Time to …  │
+ │  MSFT     529.05  -1.93%  24.8M   ▁▁▁▂▂▂▃▅▅▆▆▆ ││ ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   · ┤  220,000 ││                                                      │
+ │  AMZN     250.00  -1.87%  40.4M   ▃▅▄▂▁▁▂▅▆▆▆▃ ││                                                                               │          ││  20h  매일경제                                • NEU  │
+ │  GOOGL    340.59  -2.47%  28.6M   ▄▆▄▁▁▁▁▄▅▆▆▂ ││                               ▄▄                                              │          ││    What will happen to Samsung Electronics and SK    │
+ │  META     709.33  -3.72%  20.6M   ▁▃▅▆▆▅▅▅▄▅▆▄ ││                                    ▆                                          │          ││    hynix shares on Monday? ... Another “China …      │
+ │  TSLA     354.72  -2.13%  61.7M   ▃▄▆▆▃▁▃▆▆▆▅▂ ││ ·   ·   ·   ·   ·   ·   ·   ·   · ▆ ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   · ┤  218,000 ││                                                      │
+ │  AVGO     328.75  -4.52%  29.8M   ▂▄▅▄▃▃▃▆▆▄▃▁ ││                              ▁▁▆▆                                           ▃ │          ││   1d  SWS                                     • NEU  │
+ │  JPM      339.72  +1.25%  8.40M   ▆▆▅▃▃▁▁▁▁▁▂▂ ││                                 ▅▅▅ ▅▁▁                                ▇▆  ▁  │          ││    Samsung Electronics (KOSE:A005930) Could Be 57%   │
+ │  TSM      412.61  -2.28%  16.6M   ▁▂▃▃▄▄▅▆▅▄▂▁ ││                                       ▃▃                                ▅▅  ▆▆◀  217,000 ││    Below Fair Value After Buyback                    │
+ │  BHP       60.26  +0.38%  2.29M   ▄▅▅▃▃▄▆▆▅▅▁▁ ││                                          ▅                       ▄  ▅▃▅▅ ▅▅▅  │          ││                                                      │
+ │  CBA      155.20  +0.53%   522K   ▄▃▂▂▂▂▃▂▁▃▆▆ ││ ·   ·   ·   ·   ·   ·   ·  ▁·           ▅   · ▃▆· ▁ ·   ·   ▁▅  · ▁▇▇         ┤  216,000 ││   1d  헤럴드경                                • NEU  │
+ │  FIG       21.49  -6.52%  9.24M   ▆▅▄▂▁▁▂▃▄▄▃▂ ││ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ▆▆╌ ╌ ╌ ╌ ╌ ╌   ╌▄▄ ╌   ▁ ╌ ╌ ▂▃▃ ╌▂╌ ▆ ╌ ╌ ╌ ╌ ╌ ┤     prev ││    'Lost W10m on Samsung Electronics in a week':     │
+ ╰────────────────────────────────────────────────╯│                 ▃         ▃▃                       ▆  ▄      ▆▆▅▅▅            │          ││    Investors flee stock rout for 4% bank deposits    │
+ ╭─ PORTFOLIO ────────────────────────────────────╮│                  ▅                          ▆▆  ▃▃▃    ▄▄▄                    │          ││                                                      │
+ │  TICKER    QTY       LAST        P&L         % ││     ▃             ▅▅▇                     ▇▇▇       ▇▇▇                       │          ││   2d  YF                                      ▲ POS  │
+ │  NVDA      120     214.13     +8,644   +50.69% ││ ·  ▅▅▆  ▇   ·           ▁▁▁                                                   ┤  214,000 ││    Elon Musk’s China RAM Warning Raises Questions    │
+ │  MSFT       40     529.05     +4,300   +25.50% ││  ▁   ▄▄  ▃  ▄            ▆                                                    │          ││    for Samsung, SK Hynix as South Korea Faces …      │
+ │  TSLA       25     354.72     -3,137   -26.13% ││       ▃▃▃▇▇            ▂▂                                                     │          ││                                                      │
+ │  AVGO       60     328.75     +2,421   +13.99% ││                     ▇▇▁▁                                                      │          ││   2d  BLOO                                    ▼ NEG  │
+ │  JPM        80     339.72     +7,038   +34.94% ││   ▇▇      ▁▁  ▂▅▅     ▆                                                       │          ││    Samsung Electronics, SK Hynix Slide 17% and 24%   │
+ │  ────────────────────────────────────────────  ││ ·          ▆ ▅▇                                                               ┤  212,000 ││    in a Week on Peak Earnings Concerns               │
+ │  TOTAL                   103K  +19,265 +23.11% ││                                                                               │          ││                                                      │
+ ╰────────────────────────────────────────────────╯│                                                                               │          ││   2d  YF                                      • NEU  │
+ ╭─ ECO · this week ──────────────────────────────╮│                                                                               │          ││    Samsung Electronics exec: The investments that    │
+ │  TIME  CTY    EVENT                 ACT   FCST ││ ·                                                                             ┤  210,000 ││    last build more than factories                    │
+ │  ─── now ────────────────────────────────────  ││                                                                               │          ││                                                      │
+ │  20:30  CA  ● CPI m/m                 —   0.2% ││                                                                               │          ││   2d  BF                                      • NEU  │
+ │  20:30  CA  ● Median CPI y/y          —   2.0% ││ ▇▇                                                                            │          ││    Foreign Investors Dump Over 91 Trillion Won of SK │
+ │  20:30  CA  ● Trimmed CPI y/y         —   1.9% ││                                                                               │          ││    Hynix Shares, Surpassing Samsung Electronics …    │
+ │  20:30  CA  ● Common CPI y/y          —   2.6% ││                                                                               │          │╰──────────────────────────────────────────────────────╯
+ │  ─── tomorrow ───────────────────────────────  ││  █                                                                            │ vol      │╭─ TOP STORIES ────────────────────────────────────────╮
+ │  14:00  GB  ● Average Earnings…       —   3.8% ││  █  ▅                        ▁                                                │          ││   1 Dow Jones Futures Rebound After AI…      YF 38m  │
+ │  ─── Wed 21 ─────────────────────────────────  ││ ▅█▇██▅▅▄▄▂▄▅▄▄▃▅█▂▄▃▁▅▂▃▅ ▅▆▂█▅▃▄▄▂▁▄▁▃▁▂▁▄▂▃▄▁▄▂ ▄▁▂▂ ▃▁▁▁▂▁▁▂▂▁▁▁▁▂▁▃▄▁▂▂▁▁▃│          ││   2 CXMT Shares Fall 6.5% After US Selloff…  YF 52m  │
+ │  14:00  GB  ● CPI y/y                 —   3.4% ││ 09:00                 10:00                 11:00                  12:00      └───────── ││   3 U.S. stock futures climb as investors…    YF 1h  │
+ │  21:00  GB  ● BOE Gov Bailey…         —      — │╰──────────────────────────────────────────────────────────────────────────────────────────╯│   4 Black Monday Fears Fade as Nasdaq…        YF 2h  │
+ │  ─── Thu 22 ─────────────────────────────────  │╭─ KEY STATS ──────────────────────────────────────────────────────────────────────────────╮│   5 India’s Finance Minister blames easy…   CNBC 4h  │
+ │  05:45  NZ  ● CPI q/q                 —   0.8% ││  Open 209,000.00    Prev 215,500.00    Vol 9.13M    Avg 22.6M    Mkt cap 1413T   P/E —   ││   6 US Stock Futures Rise Ahead of Busy…      YF 5h  │
+ │  20:30  US  ● Unemployment…           —   200K ││  Day 209,000.00 ━━━━━━━━━━●━━━━ 219,250.00    52w 94,500.00 ━━━━━━●━━━━━━━━━ 374,500.00  ││   7 Stock Futures Rise Ahead of Another…      YF 5h  │
+ ╰────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────╯
+ ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+ │  005930  ❯ type a command:  NVDA GP 6M  ·  SPX N  ·  TOP  ·  ? help                                                                                                                                │
+ ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  WATCH   ↑↓ j k ticker  ↑ at top indices  1-5 range  tab panel  a-z command  / cmd w/ j k  ? help  ^P search
+  ● NYSE CLOSED  opens Mon 21:30 AWST   no symbol NIK · did you mean NKE NIKE, Inc., ^N225 Nikkei 225             NY 23:46:35   LDN 04:46   HK 11:46   PER 11:46   SYD 14:46             quotes 0m ago

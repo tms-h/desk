@@ -23,6 +23,10 @@ pub struct Live {
     pub search_failed: HashSet<String>,
     pub names: HashMap<String, String>,
     pub search_due: Option<(String, Instant)>,
+    /// What a typed name or exchange code resolved to (`SKHYNIX` -> 000660.KS), this session.
+    pub resolved: HashMap<String, Hit>,
+    /// The command waiting on a lookup: (key, the rest of the command).
+    pub pending: Option<(String, String)>,
     pub next_quotes: Instant,
     pub next_market_news: Instant,
     pub quotes_inflight: bool,
@@ -32,6 +36,42 @@ pub struct Live {
 
 pub fn display_code(sym: &str) -> String {
     sym.split('.').next().unwrap_or(sym).to_uppercase()
+}
+
+fn resolve_key(tok: &str, exch: Option<&str>) -> String {
+    match exch {
+        Some(e) => format!("{tok} {e}"),
+        None => tok.to_string(),
+    }
+}
+
+/// One Yahoo quote onto a security.
+fn apply_quote(s: &mut Security, qt: &live::Quote, btc_live: bool) {
+    if !(s.ticker == "BTC" && btc_live) {
+        s.last = qt.last;
+        s.chg_pct = if qt.prev != 0.0 { (qt.last / qt.prev - 1.0) * 100.0 } else { 0.0 };
+    }
+    s.volume = qt.volume;
+    s.lo52 = qt.lo52;
+    s.hi52 = qt.hi52;
+    if qt.fresh.is_some() {
+        s.fresh = qt.fresh.clone();
+    }
+    if s.kind == Kind::Equity {
+        if !qt.name.is_empty() && (s.name == s.ticker || s.name.is_empty()) {
+            s.name = qt.name.clone();
+        }
+        if !qt.exchange.is_empty() && s.exchange != "ASX" {
+            s.exchange = qt.exchange.clone();
+        }
+        s.mkt_cap = qt.mkt_cap;
+        s.pe = qt.pe;
+        s.avg_volume = qt.avg_volume;
+    }
+    s.has_quote = true;
+    if let Some(l) = s.series[0].last_mut() {
+        *l = s.last;
+    }
 }
 
 fn equity(sym: &str) -> Security {
@@ -84,6 +124,8 @@ impl App {
             search_failed: HashSet::new(),
             names: HashMap::new(),
             search_due: None,
+            resolved: HashMap::new(),
+            pending: None,
             next_quotes: now,
             next_market_news: now,
             quotes_inflight: false,
@@ -329,6 +371,78 @@ impl App {
             && c.all(|ch| ch.is_ascii_uppercase() || ch.is_ascii_digit() || ".-=^".contains(ch))
     }
 
+    /// A typed token (and Bloomberg exchange code) that needs no network: a symbol a search already
+    /// returned, an earlier resolution, or a clean name match in the cached search.
+    pub fn resolve_symbol(&mut self, tok: &str, exch: Option<&str>) -> Option<usize> {
+        use crate::resolve as rs;
+        let cand = match exch {
+            Some(e) => rs::to_yahoo(tok, e)?,
+            None => tok.to_string(),
+        };
+        let key = resolve_key(tok, exch);
+        let l = self.live.as_ref()?;
+        if l.names.contains_key(&cand) {
+            return Some(self.ensure_security(&cand));
+        }
+        if let Some(h) = l.resolved.get(&key).cloned() {
+            return Some(self.ensure_hit(&h, None));
+        }
+        // only a home listing is final from the cache; anything else asks for the home search
+        let hit = self.search_cache(tok).and_then(|hits| rs::pick(tok, hits, exch.and_then(rs::suffix))).filter(|h| rs::tier(h) == 0)?;
+        Some(self.ensure_hit(&hit, None))
+    }
+
+    /// Ask the data thread: the direct quote and a search race, and the direct symbol's chart is
+    /// fetched meanwhile, so a valid ticker loads no slower than before. `rest` runs once it lands.
+    pub fn resolve_later(&mut self, tok: &str, exch: Option<&str>, rest: String) {
+        use crate::resolve as rs;
+        let cand = match exch {
+            Some(e) => rs::to_yahoo(tok, e),
+            None => Some(tok.to_string()),
+        };
+        let key = resolve_key(tok, exch);
+        if let Some(c) = &cand {
+            let tf = self.tf;
+            let l = self.live.as_mut().unwrap();
+            if l.hist_inflight.insert((c.clone(), tf)) {
+                let _ = l.tx.send(Req::History(c.clone(), tf));
+            }
+        }
+        let l = self.live.as_mut().unwrap();
+        l.pending = Some((key.clone(), rest));
+        let _ = l.tx.send(Req::Resolve(key.clone(), cand, tok.to_string(), exch.and_then(rs::suffix).map(String::from)));
+        self.flash_msg(format!("{key} …"));
+    }
+
+    /// A resolved listing as a loadable security: name, exchange, kind, and the quote when it came along.
+    pub fn ensure_hit(&mut self, h: &Hit, q: Option<&live::Quote>) -> usize {
+        let i = self.ensure_security(&h.symbol);
+        let s = &mut self.all[i];
+        if (s.name == s.ticker || s.name.is_empty()) && !h.name.is_empty() {
+            s.name = h.name.clone();
+        }
+        if s.exchange.is_empty() {
+            s.exchange = h.exchange.clone();
+        }
+        if s.kind == Kind::Equity && !self.watch.contains(&i) {
+            let sector = match h.kind.to_uppercase().as_str() {
+                "INDEX" => "Index",
+                "CRYPTOCURRENCY" => "Crypto",
+                "FUTURE" => "Commodity",
+                "CURRENCY" => "FX",
+                _ => "",
+            };
+            if !sector.is_empty() {
+                s.kind = Kind::Index;
+                s.sector = sector.into();
+            }
+        }
+        if let Some(q) = q {
+            apply_quote(s, q, false);
+        }
+        i
+    }
+
     /// Any Yahoo symbol becomes a loadable security (chart, news, DES), on or off the watchlist.
     pub fn ensure_security(&mut self, symbol: &str) -> usize {
         let sym = symbol.to_uppercase();
@@ -396,28 +510,8 @@ impl App {
                         l.quotes_at = Some(Instant::now());
                         l.quote_err.clear();
                         for s in self.all.iter_mut() {
-                            let Some(qt) = q.get(&s.yahoo.to_uppercase()) else { continue };
-                            if !(s.ticker == "BTC" && btc_live) {
-                                s.last = qt.last;
-                                s.chg_pct = if qt.prev != 0.0 { (qt.last / qt.prev - 1.0) * 100.0 } else { 0.0 };
-                            }
-                            s.volume = qt.volume;
-                            s.lo52 = qt.lo52;
-                            s.hi52 = qt.hi52;
-                            if s.kind == Kind::Equity {
-                                if !qt.name.is_empty() && (s.name == s.ticker || s.name.is_empty()) {
-                                    s.name = qt.name.clone();
-                                }
-                                if !qt.exchange.is_empty() && s.exchange != "ASX" {
-                                    s.exchange = qt.exchange.clone();
-                                }
-                                s.mkt_cap = qt.mkt_cap;
-                                s.pe = qt.pe;
-                                s.avg_volume = qt.avg_volume;
-                            }
-                            s.has_quote = true;
-                            if let Some(l) = s.series[0].last_mut() {
-                                *l = s.last;
+                            if let Some(qt) = q.get(&s.yahoo.to_uppercase()) {
+                                apply_quote(s, qt, btc_live);
                             }
                         }
                     }
@@ -443,6 +537,9 @@ impl App {
                 match res {
                     Ok((mut p, v, t)) => {
                         l.hist_note.remove(&key);
+                        if !self.all.iter().any(|s| s.yahoo == sym) {
+                            l.hist_at.remove(&key); // a prefetch that beat its lookup: fetch again once it exists
+                        }
                         if let Some(s) = self.all.iter_mut().find(|s| s.yahoo == sym) {
                             if s.has_quote && (tf == Tf::D1 || s.ticker == "BTC") {
                                 *p.last_mut().unwrap() = s.last;
@@ -519,6 +616,31 @@ impl App {
                     && p.input.trim().to_uppercase() == q
                 {
                     self.palette_search();
+                }
+            }
+            Resp::Resolve(key, res) => {
+                let l = self.live.as_mut().unwrap();
+                let pending = l.pending.take_if(|p| p.0 == key);
+                match res {
+                    Ok((h, q)) => {
+                        l.names.entry(h.symbol.clone()).or_insert(h.name.clone());
+                        l.resolved.insert(key.clone(), h.clone());
+                        let searched = q.is_none();
+                        let i = self.ensure_hit(&h, q.as_ref());
+                        if let Some((_, rest)) = pending {
+                            self.load_security(i);
+                            self.run_command(if rest.is_empty() { "GP" } else { &rest }, false);
+                            if searched {
+                                let s = &self.all[i];
+                                self.flash_msg(format!("{key} → {} {} · {}", s.ticker, s.market_key(false), s.name));
+                            }
+                        }
+                    }
+                    Err(m) => {
+                        if pending.is_some() {
+                            self.flash_msg(m);
+                        }
+                    }
                 }
             }
             Resp::Btc(c, o) => {

@@ -203,7 +203,8 @@ pub fn today_et(now: DateTime<Utc>) -> NaiveDate {
     now.with_timezone(&chrono_tz::America::New_York).date_naive()
 }
 
-/// Which session's close the quotes are from while the market is shut, e.g. "Fri close".
+/// Which session's close the quotes are from while the market is shut, e.g. "close Fri 16:00 ET"
+/// (the same words as a security's freshness chip).
 pub fn last_close(now: DateTime<Utc>) -> String {
     let et = now.with_timezone(&chrono_tz::America::New_York);
     let wk = |d: NaiveDate| !matches!(d.weekday(), Weekday::Sat | Weekday::Sun);
@@ -214,7 +215,7 @@ pub fn last_close(now: DateTime<Utc>) -> String {
             d -= CDuration::days(1);
         }
     }
-    format!("{} close", d.format("%a"))
+    format!("close {} 16:00 ET", d.format("%a"))
 }
 
 impl Research {

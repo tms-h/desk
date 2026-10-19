@@ -1,0 +1,44 @@
+PASS 200x50 SKHYNIX -> 000660 GP in 1760ms
+PASS 200x50 header says KS, not US Equity
+PASS 200x50 no SKHYNIX US
+PASS 200x50 KRX freshness chip
+PASS 200x50 005930 -> 005930 GP in 748ms
+PASS 200x50 Samsung named
+PASS 200x50 NIK flashes in 588ms
+PASS 200x50 NIK stays on the current security
+PASS 200x50 no 404 anywhere
+PASS 200x50 7203 JT in 589ms
+PASS 200x50 Tokyo chip
+PASS 200x50 BHP AU is the ASX line
+PASS 200x50 SPX index
+PASS 200x50 BTC says live
+PASS 120x35 SKHYNIX -> 000660 GP in 2ms
+PASS 120x35 header says KS, not US Equity
+PASS 120x35 no SKHYNIX US
+PASS 120x35 KRX freshness chip
+PASS 120x35 005930 -> 005930 GP in 2ms
+PASS 120x35 Samsung named
+PASS 120x35 NIK flashes in 428ms
+PASS 120x35 NIK stays on the current security
+PASS 120x35 no 404 anywhere
+PASS 120x35 7203 JT in 3ms
+PASS 120x35 Tokyo chip
+PASS 120x35 BHP AU is the ASX line
+PASS 120x35 SPX index
+PASS 120x35 BTC says live
+PASS 90x28 SKHYNIX -> 000660 GP in 3ms
+PASS 90x28 header says KS, not US Equity
+PASS 90x28 no SKHYNIX US
+PASS 90x28 KRX freshness chip
+PASS 90x28 005930 -> 005930 GP in 2ms
+PASS 90x28 Samsung named
+PASS 90x28 NIK flashes in 748ms
+PASS 90x28 NIK stays on the current security
+PASS 90x28 no 404 anywhere
+PASS 90x28 7203 JT in 3ms
+PASS 90x28 Tokyo chip
+PASS 90x28 BHP AU is the ASX line
+PASS 90x28 SPX index
+PASS 90x28 BTC says live
+PASS OMON head carries the NVDA freshness chip
+fails=0

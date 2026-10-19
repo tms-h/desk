@@ -280,6 +280,11 @@ impl App {
             .or_else(|| self.all.iter().position(|s| !s.yahoo.is_empty() && s.yahoo.to_uppercase() == t))
     }
 
+    pub fn find_yahoo(&self, sym: &str) -> Option<usize> {
+        let t = sym.to_uppercase();
+        self.all.iter().position(|s| s.ex.is_none() && s.yahoo.to_uppercase() == t)
+    }
+
     pub fn resize(&mut self, w: u16, h: u16) {
         self.shape = Shape::of(w, h);
         if !self.shape.views.is_empty() && !self.shape.views.contains(&self.view) {
@@ -616,15 +621,10 @@ impl App {
         let raw = std::mem::take(&mut self.cmd);
         let alt = self.completions.get(self.comp_cursor).map(|c| c.0.clone());
         self.completions.clear();
-        let toks: Vec<String> = raw.to_uppercase().split_whitespace().map(String::from).collect();
-        if toks.len() == 1
+        if self.comp_cursor > 0
             && let Some(a) = &alt
-            && self.find(&toks[0]).is_none()
-            && !is_func(&toks[0])
-            && let Some(hits) = self.search_cache(&toks[0])
-            && !hits.iter().any(|h| h.symbol == toks[0])
         {
-            // "FIGMA" is a name, not a symbol: take the search pick
+            // arrowed onto a completion: that is the command
             self.run_command(&a.clone(), false);
             if self.focus == Focus::Cmd {
                 self.focus_list();
@@ -795,9 +795,20 @@ impl App {
                 return true;
             }
         }
-        let mut found = self.find(toks[0]).filter(|_| !is_func(toks[0]) || toks.len() > 1 && !is_func(toks[1]));
-        if found.is_none() && self.looks_like_symbol(toks[0]) {
-            found = Some(self.ensure_security(toks[0]));
+        // `005930 KS`, `BHP AU`, `7203 JT`: a Bloomberg exchange code picks the listing
+        let exch = toks.get(1).copied().filter(|t| crate::resolve::is_exch(t) && !is_func(toks[0]));
+        let mut found = match exch {
+            Some(e) => crate::resolve::to_yahoo(toks[0], e).and_then(|y| self.find_yahoo(&y)),
+            None => self.find(toks[0]).filter(|_| !is_func(toks[0]) || toks.len() > 1 && !is_func(toks[1])),
+        };
+        if found.is_none() && (self.looks_like_symbol(toks[0]) || exch.is_some() && self.live.is_some()) {
+            found = self.resolve_symbol(toks[0], exch);
+            if found.is_none() {
+                // not a symbol we know: look it up off the UI thread, finish the command when it lands
+                let rest: Vec<&str> = toks[1..].iter().copied().skip_while(|t| MARKET_KEYS.contains(t) || crate::resolve::is_exch(t)).collect();
+                self.resolve_later(toks[0], exch, rest.join(" "));
+                return true;
+            }
         }
         if found.is_none() && self.live.is_none() && !is_func(toks[0]) && Tf::parse(toks[0]).is_none()
             && toks[0].chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '^')
@@ -810,7 +821,7 @@ impl App {
         if let Some(i) = found {
             self.load_security(i);
             toks.remove(0);
-            while toks.first().is_some_and(|t| MARKET_KEYS.contains(t)) {
+            while toks.first().is_some_and(|t| MARKET_KEYS.contains(t) || crate::resolve::is_exch(t)) {
                 toks.remove(0);
             }
             if toks.is_empty() {

@@ -206,10 +206,11 @@ pub fn draw_lines(buf: &mut Buffer, a: Rect, lines: &[Ln]) {
     }
 }
 
-/// '' while the US cash market is open (or in demo), else which close the quotes are from.
-pub fn quotes_tag(app: &App) -> String {
+/// '' while the US cash market is open (or in demo) or when the head already carries the security's
+/// own freshness chip, else which close the quotes are from.
+pub fn quotes_tag(app: &App, r: &Research) -> String {
     let now = Utc::now();
-    if app.demo || ui::market_status(now).0 { String::new() } else { last_close(now) }
+    if app.demo || ui::market_status(now).0 || crate::ui_opt::fresh_chip(app, r).is_some() { String::new() } else { last_close(now) }
 }
 
 pub fn short_date(d: chrono::NaiveDate) -> String {
@@ -330,7 +331,7 @@ fn fwd_chips(app: &App, r: &Research) -> Vec<Ln> {
     let pr = parity_for(app, r, r.exp_i).0;
     let sec = &app.all[r.sec];
     let spot = pr.as_ref().map(|p| p.s).filter(|s| *s != 0.0).or((sec.has_quote || app.demo).then_some(sec.last).filter(|v| *v != 0.0));
-    let tag = quotes_tag(app);
+    let tag = quotes_tag(app, r);
     if let Some(s) = spot {
         items.push(chip("SPOT", &format!("{}{}", px(s), if tag.is_empty() { String::new() } else { format!(" {tag}") }), T::TEXT));
     }
@@ -631,7 +632,7 @@ fn ovdv_chips(app: &App, r: &Research) -> Vec<Ln> {
         items.push(chip("loaded", &format!("{}/{}", term.len(), picks.len()), T::MUTED));
     }
     items.push(chip("", if r.ovdv_delta { "Δ axis" } else { "K/S axis" }, T::MUTED));
-    let tag = quotes_tag(app);
+    let tag = quotes_tag(app, r);
     if !tag.is_empty() {
         items.push(chip("quotes", &tag, T::ACCENT));
     }
@@ -907,7 +908,7 @@ fn osa_chips(app: &App, r: &Research) -> Vec<Ln> {
         items.push(chip("θ", &format!("{}/d", money(g.theta)), if g.theta < 0.0 { RICH } else { CHEAP }));
         items.push(chip("cost", &money(cost), T::MUTED));
     }
-    let tag = quotes_tag(app);
+    let tag = quotes_tag(app, r);
     if !tag.is_empty() {
         items.push(chip("quotes", &tag, T::ACCENT));
     }
@@ -1125,7 +1126,7 @@ fn em_chips(app: &App, r: &Research) -> Vec<Ln> {
     if let Some(m) = a.and_then(|a| a.mv).filter(|m| *m != 0.0) {
         items.push(chip("IMPLIED", &format!("±{:.1}%", m * 100.0), T::ACCENT));
     }
-    let tag = quotes_tag(app);
+    let tag = quotes_tag(app, r);
     if !tag.is_empty() {
         items.push(chip("quotes", &tag, T::ACCENT));
     }
@@ -1443,7 +1444,7 @@ fn etf_chips(app: &App, r: &Research) -> Vec<Ln> {
     }
     let us_open = !app.demo && crate::rvdata::is_open("SPY", Utc::now());
     items.push(chip("NAV", if us_open { "rolled by basket ~" } else { "last published" }, T::MUTED));
-    let tag = quotes_tag(app);
+    let tag = quotes_tag(app, r);
     if !tag.is_empty() {
         items.push(chip("quotes", &tag, T::ACCENT));
     }
@@ -1653,7 +1654,7 @@ fn adr_chips(app: &App, r: &Research) -> Vec<Ln> {
             items.push(chip("cheapest", &format!("{} {}", lo.1, sigma(lo.0)), CHEAP));
         }
     }
-    let tag = quotes_tag(app);
+    let tag = quotes_tag(app, r);
     if !tag.is_empty() {
         items.push(chip("ADR", &tag, T::ACCENT));
     }

@@ -84,6 +84,28 @@ pub struct Security {
     pub summary: String,
     pub info_loaded: bool,
     pub ex: Option<Box<ExprSec>>,
+    /// How old the quote is, from Yahoo (None in demo and for expressions).
+    pub fresh: Option<Fresh>,
+}
+
+/// When a quote was struck and what the exchange is doing: Yahoo's regularMarketTime, marketState,
+/// exchangeDataDelayedBy and exchange timezone, plus the pre/post-market print when there is one.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Fresh {
+    /// REGULAR, PRE, PREPRE, POST, POSTPOST, CLOSED; "" when unknown (chart fallback).
+    pub state: String,
+    /// Unix seconds of the regular-session price.
+    pub time: i64,
+    /// Minutes the exchange feed is delayed by.
+    pub delay: i64,
+    /// IANA zone, e.g. Asia/Seoul.
+    pub tz: String,
+    /// Yahoo's short zone name, e.g. KST.
+    pub tz_short: String,
+    /// Yahoo exchange code, e.g. KSC.
+    pub exch: String,
+    /// Extended-hours print: ("pre" | "post", price, unix seconds).
+    pub ext: Option<(&'static str, f64, i64)>,
 }
 
 impl Security {
@@ -113,6 +135,7 @@ impl Security {
             summary: String::new(),
             info_loaded: false,
             ex: None,
+            fresh: None,
         }
     }
     pub fn prev_close(&self) -> f64 {
@@ -163,7 +186,7 @@ impl Security {
             },
             Kind::Expr => if long { "Expression".into() } else { "Expr".into() },
             Kind::Equity => {
-                let cc = if self.exchange == "ASX" || self.yahoo.ends_with(".AX") { "AU" } else { "US" };
+                let cc = if self.yahoo.is_empty() { if self.exchange == "ASX" { "AU" } else { "US" } } else { crate::resolve::country(&self.yahoo) };
                 if long { format!("{cc} Equity") } else { cc.into() }
             }
         }

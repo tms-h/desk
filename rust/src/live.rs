@@ -14,7 +14,6 @@ use std::sync::{mpsc, Arc, LazyLock};
 use std::time::Duration;
 use tokio::sync::Mutex;
 
-pub const UA_NOTE: &str = "yfinance";
 
 #[derive(Clone, Debug, Default)]
 pub struct Quote {
@@ -29,6 +28,7 @@ pub struct Quote {
     pub pe: f64,
     pub avg_volume: f64,
     pub kind: String,
+    pub fresh: Option<crate::model::Fresh>,
 }
 
 #[derive(Clone, Debug)]
@@ -43,6 +43,10 @@ pub struct Hit {
     pub name: String,
     pub exchange: String,
     pub kind: String,
+    /// Yahoo's exchange code (KSC, NMS, LUX…): how primary the listing is.
+    pub exch: String,
+    /// Yahoo's short name when it differs ("SamsungElec"): typed names match either.
+    pub alt: String,
 }
 
 pub type Series = (Vec<f64>, Vec<f64>, Vec<NaiveDateTime>);
@@ -54,6 +58,9 @@ pub enum Req {
     /// key, yahoo symbol (None = market headlines), display code, name
     News(String, Option<String>, String, String),
     Search(String),
+    /// What the trader typed (the key), a symbol to try directly, the text to search, the Yahoo
+    /// suffix a Bloomberg exchange code asked for.
+    Resolve(String, Option<String>, String, Option<String>),
     /// options symbol, expiry (None = Yahoo's nearest, which also lists the expiries), spot override
     Chain(String, Option<NaiveDate>, Option<f64>),
     /// Several expiries one after another (the term structure), so Yahoo sees one request at a time.
@@ -79,6 +86,7 @@ pub enum Resp {
     Info(String, Option<Info>),
     News(String, Result<Vec<NewsItem>, String>),
     Search(String, Option<Vec<Hit>>),
+    Resolve(String, Result<(Hit, Option<Quote>), String>),
     Btc(f64, f64),
     BtcDown,
     Chain(String, Option<NaiveDate>, Result<OptData, String>),
@@ -108,6 +116,14 @@ pub fn spawn(ui: mpsc::Sender<Msg>) -> tokio::sync::mpsc::UnboundedSender<Req> {
                     let (y, ui) = (y.clone(), ui.clone());
                     if let Req::Fund(key, func, sym, q) = req {
                         tokio::spawn(fund_task(y, ui, key, func, sym, q));
+                        continue;
+                    }
+                    if let Req::Quotes(syms) = req {
+                        // prices first; the sparklines can follow
+                        tokio::spawn(async move {
+                            let _ = ui.send(Msg::Data(Resp::Quotes(y.quotes(&syms).await)));
+                            let _ = ui.send(Msg::Data(Resp::Sparks(y.sparks(&syms).await)));
+                        });
                         continue;
                     }
                     tokio::spawn(async move {
@@ -152,6 +168,10 @@ async fn handle(y: &Yahoo, req: Req) -> Vec<Resp> {
         Req::Search(q) => {
             let r = y.search(&q).await.ok();
             vec![Resp::Search(q, r)]
+        }
+        Req::Resolve(key, cand, query, suffix) => {
+            let r = y.resolve(cand.as_deref(), &query, suffix.as_deref()).await;
+            vec![Resp::Resolve(key, r)]
         }
         Req::Chain(sym, date, spot) => {
             let r = y.chain(&sym, date, spot).await;
@@ -346,11 +366,12 @@ impl Yahoo {
                                 lo52: f(&q["fiftyTwoWeekLow"]),
                                 hi52: f(&q["fiftyTwoWeekHigh"]),
                                 name: name.split_whitespace().collect::<Vec<_>>().join(" "),
-                                exchange: s(&q["exchange"]),
+                                exchange: crate::resolve::exch_label(&s(&q["exchange"]), &s(&q["fullExchangeName"])),
                                 mkt_cap: f(&q["marketCap"]).unwrap_or(0.0),
                                 pe: f(&q["trailingPE"]).unwrap_or(0.0),
                                 avg_volume: f(&q["averageDailyVolume3Month"]).unwrap_or(0.0),
                                 kind: s(&q["quoteType"]),
+                                fresh: fresh_of(q, last),
                             },
                         );
                     }
@@ -386,9 +407,18 @@ impl Yahoo {
             volume: f(&m["regularMarketVolume"]).unwrap_or(0.0),
             lo52: f(&m["fiftyTwoWeekLow"]),
             hi52: f(&m["fiftyTwoWeekHigh"]),
-            name: s(&m["shortName"]),
-            exchange: s(&m["exchangeName"]),
+            name: [&m["longName"], &m["shortName"]].iter().map(|v| s(v)).find(|n| !n.is_empty()).unwrap_or_default(),
+            exchange: crate::resolve::exch_label(&s(&m["exchangeName"]), &s(&m["fullExchangeName"])),
             kind: s(&m["instrumentType"]),
+            fresh: m["regularMarketTime"].as_i64().map(|t| crate::model::Fresh {
+                state: String::new(),
+                time: t,
+                delay: 0,
+                tz: s(&m["exchangeTimezoneName"]),
+                tz_short: s(&m["timezone"]),
+                exch: s(&m["exchangeName"]),
+                ext: None,
+            }),
             ..Default::default()
         })
     }
@@ -477,7 +507,11 @@ impl Yahoo {
 
     /// Yahoo symbol search, primary listings (US/ASX equities, ETFs, indices) ranked first.
     pub async fn search(&self, q: &str) -> Result<Vec<Hit>, String> {
-        let url = format!("https://query2.finance.yahoo.com/v1/finance/search?q={}&quotesCount=8&newsCount=0", enc(q));
+        self.search_n(q, 8).await
+    }
+
+    pub async fn search_n(&self, q: &str, n: usize) -> Result<Vec<Hit>, String> {
+        let url = format!("https://query2.finance.yahoo.com/v1/finance/search?q={}&quotesCount={n}&newsCount=0", enc(q));
         let v = self.get_json(&url).await?;
         const PRIMARY: &[&str] = &["NMS", "NYQ", "NGM", "NCM", "ASE", "PCX", "BTS", "NAS", "NYS", "ASX", "CXI", "SNP", "DJI", "NIM", "CCC"];
         let mut ranked = vec![];
@@ -503,10 +537,66 @@ impl Yahoo {
                 "" => ex.clone(),
                 d => d.to_string(),
             };
-            ranked.push((k_rank + e_rank, i, Hit { symbol: sym, name: name.split_whitespace().collect::<Vec<_>>().join(" "), exchange: disp, kind: title_case(&kind) }));
+            ranked.push((
+                k_rank + e_rank,
+                i,
+                Hit {
+                    symbol: sym,
+                    name: name.split_whitespace().collect::<Vec<_>>().join(" "),
+                    exchange: crate::resolve::exch_label(&ex, &disp),
+                    kind: title_case(&kind),
+                    exch: ex,
+                    alt: s(&x["shortname"]).split_whitespace().collect::<Vec<_>>().join(" "),
+                },
+            ));
         }
         ranked.sort_by_key(|r| (r.0, r.1));
         Ok(ranked.into_iter().map(|r| r.2).collect())
+    }
+
+    /// What a trader typed → one listing. The direct symbol (if any) is quoted while the text is
+    /// searched, so a valid ticker costs one quote round trip and a name costs one search; a name that
+    /// only matches a secondary listing (a GDS, OTC, Frankfurt) searches once more for the home one.
+    pub async fn resolve(&self, cand: Option<&str>, query: &str, suffix: Option<&str>) -> Result<(Hit, Option<Quote>), String> {
+        use crate::resolve as rs;
+        let direct = async {
+            let c = cand?;
+            let q = self.quotes(&[c.to_string()]).await.ok()?.remove(&c.to_uppercase())?;
+            Some((c.to_uppercase(), q))
+        };
+        let (direct, hits) = tokio::join!(direct, self.search(query));
+        if let Some((sym, mut q)) = direct {
+            // the search's long name reads better than the quote's short one (SamsungElec)
+            if let Some(h) = hits.as_ref().ok().and_then(|hs| hs.iter().find(|h| h.symbol == sym)) {
+                q.name = h.name.clone();
+            }
+            let exch = q.fresh.as_ref().map(|f| f.exch.clone()).unwrap_or_default();
+            let hit = Hit { symbol: sym, name: q.name.clone(), exchange: q.exchange.clone(), kind: title_case(&q.kind), exch, alt: String::new() };
+            return Ok((hit, Some(q)));
+        }
+        let mut pool = hits.map_err(|e| format!("no symbol {query} (search: {})", short_err(&e)))?;
+        let shown = if suffix.is_some() { format!("{query} on that exchange") } else { query.to_string() };
+        // 1. a clean match: the code, or a name's leading words run together (long or short name)
+        let mut seed = rs::seed(query, &pool);
+        if seed.is_none() && query.len() >= 5 {
+            // glued words Yahoo won't split (TOYOTAMOTOR): its first four letters, more hits, same clean match
+            let head: String = query.chars().take(4).collect();
+            if let Ok(h) = self.search_n(&head, 20).await {
+                pool.extend(h);
+                seed = rs::seed(query, &pool);
+            }
+        }
+        let Some(seed) = seed else { return Err(rs::no_symbol(&shown, &pool)) };
+        // 2. that company's home listing; when none is in hand (only an ADR, GDS, OTC line), one search by its name
+        let mut best = rs::pick_company(&seed, &pool, suffix);
+        if best.as_ref().is_none_or(|h| rs::tier(h) != 0) {
+            let q2 = rs::search_name(&seed.name);
+            if let Ok(h) = self.search(&q2).await {
+                pool.extend(h);
+                best = rs::pick_company(&seed, &pool, suffix).or(best);
+            }
+        }
+        best.map(|h| (h, None)).ok_or_else(|| rs::no_symbol(&shown, &pool))
     }
 
     /// v7 options chain (needs the crumb). `date` = expiry as unix seconds, None = nearest.
@@ -604,6 +694,27 @@ pub fn parse_options(sym: &str, v: &Value, spot: Option<f64>, r: f64, now: DateT
         Chain { symbol: sym.into(), expiry, spot: s, r, q, t: options::year_frac(expiry, now), rows };
     options::enrich(&mut chain);
     Some(OptData { expiries, chain })
+}
+
+/// Freshness fields of a v7 quote.
+fn fresh_of(q: &Value, last: f64) -> Option<crate::model::Fresh> {
+    let time = q["regularMarketTime"].as_i64()?;
+    let state = s(&q["marketState"]);
+    let ext = match state.as_str() {
+        "PRE" | "PREPRE" => f(&q["preMarketPrice"]).zip(q["preMarketTime"].as_i64()).map(|(p, t)| ("pre", p, t)),
+        "POST" | "POSTPOST" => f(&q["postMarketPrice"]).zip(q["postMarketTime"].as_i64()).map(|(p, t)| ("post", p, t)),
+        _ => None,
+    }
+    .filter(|e| e.1 != 0.0 && e.1 != last && e.2 > time);
+    Some(crate::model::Fresh {
+        state,
+        time,
+        delay: q["exchangeDataDelayedBy"].as_i64().unwrap_or(0),
+        tz: s(&q["exchangeTimezoneName"]),
+        tz_short: s(&q["exchangeTimezoneShortName"]),
+        exch: s(&q["exchange"]),
+        ext,
+    })
 }
 
 fn title_case(s: &str) -> String {
@@ -1001,6 +1112,35 @@ pub fn get_print(url: &str) -> anyhow::Result<()> {
             Err(e) => eprintln!("ERR {e}"),
         }
         Ok(())
+    })
+}
+
+pub fn resolve_print(text: &str) -> anyhow::Result<()> {
+    let up = text.to_uppercase();
+    let toks: Vec<&str> = up.split_whitespace().collect();
+    let tok = toks.first().copied().unwrap_or("");
+    let exch = toks.get(1).copied().filter(|t| crate::resolve::is_exch(t));
+    let cand = match exch {
+        Some(e) => crate::resolve::to_yahoo(tok, e),
+        None => Some(tok.to_string()),
+    };
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+    rt.block_on(async {
+        let y = Yahoo::new()?;
+        let t = std::time::Instant::now();
+        match y.resolve(cand.as_deref(), tok, exch.and_then(crate::resolve::suffix)).await {
+            Ok((h, q)) => println!(
+                "{up:<14} -> {:<12} {} · {} · {}{}  ({} ms)",
+                h.symbol,
+                h.name,
+                h.exchange,
+                h.kind,
+                if q.is_some() { " · direct" } else { " · searched" },
+                t.elapsed().as_millis()
+            ),
+            Err(e) => println!("{up:<14} -> {e}  ({} ms)", t.elapsed().as_millis()),
+        }
+        anyhow::Ok(())
     })
 }
 

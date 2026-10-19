@@ -171,12 +171,19 @@ fn chip(label: &str, value: &str, colour: Color) -> Ln {
     Ln::new().s(format!(" {label} "), fg_bg(T::DIM, T::RAISED)).s(format!("{value} "), st(Some(colour), Some(T::RAISED), true))
 }
 
-pub(crate) fn chips(app: &App, r: &Research, room: usize) -> Ln {
-    if r.func.is_rv() {
-        return fill_chips(crate::ui_rv::chips(app, r), room);
+/// The loaded security's freshness chip, on screens about one security (not EQS/ETF/ADR/FVD lists).
+pub(crate) fn fresh_chip(app: &App, r: &Research) -> Option<Ln> {
+    if r.func.is_market() || matches!(r.func, Func::Etf | Func::Adr | Func::Fvd) {
+        return None;
     }
-    if !r.func.is_options() {
-        return fill_chips(crate::ui_fund::chips(app, r), room);
+    ui::fresh_label(app, r.sec).map(|(t, c)| ui::fresh_chip(&t, c))
+}
+
+pub(crate) fn chips(app: &App, r: &Research, room: usize) -> Ln {
+    if r.func.is_rv() || !r.func.is_options() {
+        let mut items = if r.func.is_rv() { crate::ui_rv::chips(app, r) } else { crate::ui_fund::chips(app, r) };
+        items.extend(fresh_chip(app, r));
+        return fill_chips(items, room);
     }
     let (ch, _) = r.chain(&app.opt, r.exp_i);
     let sec = &app.all[r.sec];
@@ -204,9 +211,14 @@ pub(crate) fn chips(app: &App, r: &Research, room: usize) -> Ln {
     }
     let now = Utc::now();
     if !app.demo {
-        if !ui::market_status(now).0 {
+        if let Some(c) = fresh_chip(app, r) {
+            items.insert(usize::from(spot.is_some()), c); // right after the spot it dates
+        } else if !ui::market_status(now).0 {
             items.push(chip("quotes", &last_close(now), T::ACCENT));
-        } else if let Some(s) = r.slot(&app.opt, r.exp_i).filter(|s| s.chain.is_some()) {
+        }
+        if ui::market_status(now).0
+            && let Some(s) = r.slot(&app.opt, r.exp_i).filter(|s| s.chain.is_some())
+        {
             let age = (now - s.fetched).num_seconds().max(0);
             let v = if age < 120 { format!("{age}s ago") } else { format!("{}m ago", age / 60) };
             items.push(chip("updated", &v, T::MUTED));

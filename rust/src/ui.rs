@@ -772,10 +772,14 @@ fn draw_chart_panel(buf: &mut Buffer, r: Rect, app: &App) {
         }
     }
     let mut l1 = Ln::new();
-    for variant in 0..4 {
-        l1 = Ln::new().s(&s.ticker, fgb(T::ACCENT)).s(format!(" {}   ", s.market_key(variant < 2)), fg(T::DIM));
-        if variant < 3 {
+    // widest first: key, name, exchange, sector; then drop sector, exchange, the long key, the name
+    for variant in 0..5 {
+        l1 = Ln::new().s(&s.ticker, fgb(T::ACCENT)).s(format!(" {}   ", s.market_key(variant < 3)), fg(T::DIM));
+        if variant < 4 {
             l1.push(&s.name, fg(T::TEXT));
+        }
+        if variant < 2 && s.kind == Kind::Equity && !s.exchange.is_empty() {
+            l1.push(format!("  ·  {}", s.exchange), fg(T::DIM));
         }
         if variant < 1 && !s.sector.is_empty() {
             l1.push(format!("  ·  {}", s.sector), fg(T::DIM));
@@ -814,6 +818,14 @@ fn draw_chart_panel(buf: &mut Buffer, r: Rect, app: &App) {
         l2.push(" z ", fg_bg(T::DIM, T::RAISED));
         l2.push(format!("{z:+.2}σ "), fg_bg(zc, T::RAISED).add_modifier(ratatui::style::Modifier::BOLD));
         l2.push(format!("  1Y μ {}  σ {}", s.px_of(mu), s.px_of(sd)), fg(T::DIM));
+    }
+    // how old this price is, from the exchange's own clock
+    if let Some((t, c)) = fresh_label(app, app.sel) {
+        let chip = fresh_chip(&t, c);
+        if l2.width() + chip.width() + 3 <= w {
+            l2.push("   ", Style::new());
+            l2.append(chip);
+        }
     }
     let x = if s.has_quote { draw_ln(buf, r.x, r.y + 1, r.width, &l2) } else { r.x + 1 };
     let (hi, lo) = (max(ser), min(ser));
@@ -1226,6 +1238,7 @@ fn draw_status(buf: &mut Buffer, r: Rect, app: &App) {
     draw_ln(buf, r.x, r.y, r.width, &out);
 }
 
+/// The feed's health, not any one price (each chart says its own age): when quotes last arrived.
 pub(crate) fn app_data_label(app: &App, w: usize) -> Ln {
     let mut t = Ln::new();
     let Some(l) = &app.live else { return t };
@@ -1233,17 +1246,30 @@ pub(crate) fn app_data_label(app: &App, w: usize) -> Ln {
         None => t.push(if l.quote_err.is_empty() { "loading quotes… " } else { "quotes: no data " }, fg(T::DIM)),
         Some(at) => {
             let age = at.elapsed().as_secs() / 60;
-            let label = if w >= 110 { format!("{} ~15m delayed · {age}m ago ", crate::live::UA_NOTE) } else { "delayed ".into() };
-            t.push(label, fg(if age > 5 { T::ACCENT } else { T::DIM }));
+            // narrow: only when the feed has stalled
+            if w >= 90 || age > 5 {
+                t.push(format!("quotes {age}m ago "), fg(if age > 5 { T::ACCENT } else { T::DIM }));
+            }
         }
     }
-    t.push("BTC ", fg(T::DIM));
-    if l.btc_live {
-        t.push("● LIVE ", fg(T::UP));
-    } else {
-        t.push("○ stale ", fg(T::DIM));
-    }
     t
+}
+
+/// How old security i's price is: "15m delayed · 10:42 ET", "close Fri 16:00 ET", "live" (Binance BTC).
+pub(crate) fn fresh_label(app: &App, i: usize) -> Option<(String, Color)> {
+    if app.demo {
+        return None;
+    }
+    let s = &app.all[i];
+    if s.ticker == "BTC" && app.live.as_ref().is_some_and(|l| l.btc_live) {
+        return Some(("live".into(), T::UP));
+    }
+    let f = s.fresh.as_ref()?;
+    Some((crate::resolve::fresh_text(f, s.last, Utc::now()), T::DIM))
+}
+
+pub(crate) fn fresh_chip(text: &str, c: Color) -> Ln {
+    Ln::new().s(format!(" {text} "), fg_bg(c, T::RAISED))
 }
 
 pub(crate) fn draw_completions(buf: &mut Buffer, area: Rect, cmd: Rect, app: &App) {
