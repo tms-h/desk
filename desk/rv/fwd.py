@@ -42,6 +42,7 @@ class FwdBody(Widget, can_focus=True):
         Binding("up,k", "move(-1)", show=False), Binding("down,j", "move(1)", show=False),
         Binding("pageup", "move(-10)", show=False), Binding("pagedown", "move(10)", show=False),
         Binding("home", "centre", show=False),
+        Binding("0", "centre", show=False),
     ]
 
     def __init__(self, scr: "FwdScreen", **kw) -> None:
@@ -278,7 +279,7 @@ class FwdScreen(C.LensScreen):
         return self.sec.last if (self.sec.has_quote or self.app.demo) and self.sec.last else None
 
     def hints(self):
-        return [("[ ]", "expiry"), ("↑↓ j k", "scroll"), ("home", "ATM"), ("tab", "OMON"),
+        return [("[ ]", "expiry"), ("↑↓ j k", "scroll"), ("0", "ATM"), ("tab", "OMON"),
                 ("a-z", "command"), ("esc", "back")]
 
     def on_mount(self) -> None:

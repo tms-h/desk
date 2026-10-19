@@ -534,6 +534,7 @@ class OmonBody(Widget, can_focus=True):
         Binding("up,k", "move(-1)", show=False), Binding("down,j", "move(1)", show=False),
         Binding("pageup", "move(-10)", show=False), Binding("pagedown", "move(10)", show=False),
         Binding("home", "centre", show=False),
+        Binding("0", "centre", show=False),
     ]
 
     def __init__(self, scr: "OmonScreen", **kw) -> None:
@@ -836,7 +837,7 @@ class OmonScreen(OptionsScreen):
         return OmonBody(self, id="omon")
 
     def hints(self) -> list[tuple[str, str]]:
-        return [("↑↓ j k", "strike"), ("[ ]", "expiry"), ("home", "ATM"), ("tab", "SKEW"),
+        return [("↑↓ j k", "strike"), ("[ ]", "expiry"), ("0", "ATM"), ("tab", "SKEW"),
                 ("a-z", "command"), ("esc", "back")]
 
     def action_expiry(self, d: int) -> None:

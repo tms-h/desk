@@ -774,12 +774,12 @@ impl App {
             KeyCode::Down | KeyCode::Char('j') if omon && !ctrl => self.move_strike(1),
             KeyCode::PageUp if omon => self.move_strike(-10),
             KeyCode::PageDown if omon => self.move_strike(10),
-            KeyCode::Home if omon => r.cursor_k = None,
+            KeyCode::Home | KeyCode::Char('0') if omon => r.cursor_k = None,
             KeyCode::Up | KeyCode::Char('k') if fwd && !ctrl => fwd_move(r, -1),
             KeyCode::Down | KeyCode::Char('j') if fwd && !ctrl => fwd_move(r, 1),
             KeyCode::PageUp if fwd => fwd_move(r, -10),
             KeyCode::PageDown if fwd => fwd_move(r, 10),
-            KeyCode::Home if fwd => r.fwd_top = None,
+            KeyCode::Home | KeyCode::Char('0') if fwd => r.fwd_top = None,
             KeyCode::Up | KeyCode::Char('k') if func == Func::Ovdv && !ctrl => r.ovdv_row = r.ovdv_row.saturating_sub(1),
             KeyCode::Down | KeyCode::Char('j') if func == Func::Ovdv && !ctrl => {
                 let n = crate::ui_rv::ovdv_picks(r, today).len();
@@ -834,7 +834,7 @@ impl App {
             KeyCode::Down | KeyCode::Char('j') if data && !ctrl => r.top += 1,
             KeyCode::PageUp if data => r.top = r.top.saturating_sub(10),
             KeyCode::PageDown if data => r.top += 10,
-            KeyCode::Home if data => r.top = 0,
+            KeyCode::Home | KeyCode::Char('0') if data => r.top = 0,
             KeyCode::Char('/') => self.focus = Focus::Cmd,
             KeyCode::Char('?') => return false,
             KeyCode::Char(c) if c.is_alphabetic() && !ctrl => {

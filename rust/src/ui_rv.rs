@@ -237,7 +237,7 @@ pub fn strip(r: &Research, w: usize) -> Ln {
 
 pub fn hints(func: Func) -> Vec<(&'static str, &'static str)> {
     match func {
-        Func::Fwd => vec![("[ ]", "expiry"), ("↑↓ j k", "scroll"), ("home", "ATM"), ("tab", "OMON"), ("a-z", "command"), ("esc", "back")],
+        Func::Fwd => vec![("[ ]", "expiry"), ("↑↓ j k", "scroll"), ("0", "ATM"), ("tab", "OMON"), ("a-z", "command"), ("esc", "back")],
         Func::Ovdv => vec![("↑↓ j k", "expiry"), ("m", "delta/moneyness"), ("tab", "SKEW"), ("a-z", "command"), ("esc", "back")],
         Func::Osa => vec![("e", "edit position"), ("t", "horizon"), ("⏎", "apply"), ("a-z", "command"), ("esc", "back")],
         Func::Fvd => vec![("↑↓ j k", "contract"), ("a-z", "command"), ("esc", "back")],

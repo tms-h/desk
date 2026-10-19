@@ -300,7 +300,7 @@ pub(crate) fn draw_status(buf: &mut Buffer, rr: Rect, app: &App) {
 
 pub fn hints(func: Func) -> Vec<(&'static str, &'static str)> {
     match func {
-        Func::Omon => vec![("↑↓ j k", "strike"), ("[ ]", "expiry"), ("home", "ATM"), ("tab", "SKEW"), ("a-z", "command"), ("esc", "back")],
+        Func::Omon => vec![("↑↓ j k", "strike"), ("[ ]", "expiry"), ("0", "ATM"), ("tab", "SKEW"), ("a-z", "command"), ("esc", "back")],
         Func::Skew => vec![("[ ]", "expiry"), ("c", "compare"), ("m", "strike/%"), ("tab", "OMON"), ("a-z", "command"), ("esc", "back")],
         f if f.is_rv() => crate::ui_rv::hints(f),
         _ => crate::ui_fund::hints(func),
