@@ -126,6 +126,7 @@ pub fn draw(buf: &mut Buffer, area: Rect, app: &mut App) -> Rect {
     let inner = ui::panel(buf, panel_r, &Ln::new(), sub, focused);
     let mut scroll: Option<(usize, Option<usize>)> = None;
     match r.func {
+        _ if dead_body(buf, inner, app, r) => {}
         Func::Omon => draw_omon(buf, inner, app, r),
         Func::Skew => draw_skew(buf, inner, app, r),
         f if f.is_rv() => crate::ui_rv::draw(buf, inner, app, r),
@@ -143,6 +144,23 @@ pub fn draw(buf: &mut Buffer, area: Rect, app: &mut App) -> Rect {
         }
     }
     cmd
+}
+
+/// No options on Yahoo: one centred line saying so, with the US proxy that ⏎ or a click opens.
+pub(crate) fn dead_body(buf: &mut Buffer, a: Rect, app: &App, r: &Research) -> bool {
+    let Some((line, go)) = app.dead_line(r) else { return false };
+    let (why, proxy) = match line.split_once(" · ") {
+        Some((w, p)) => (w.to_string(), format!(" · {p}")),
+        None => (line, String::new()),
+    };
+    let ln = Ln::new().s(why, fg(T::DIM)).s(proxy, fg(T::ACCENT));
+    let w = (ln.width() as u16).min(a.width);
+    let (x, y) = (a.x + (a.width - w) / 2, a.y + a.height.saturating_sub(1) / 2);
+    draw_ln(buf, x, y, w, &ln);
+    if go.is_some() {
+        crate::mouse::add(Rect::new(x, y, w, 1), crate::mouse::Hit::Key(crossterm::event::KeyEvent::from(crossterm::event::KeyCode::Enter)));
+    }
+    true
 }
 
 /// HIVG/DES/FA/EE/ANR: lines from ui_fund, scrolled. Returns the clamped (top, cursor row).
@@ -310,6 +328,7 @@ pub(crate) fn draw_status(buf: &mut Buffer, rr: Rect, app: &App) {
         && Instant::now() < *until
     {
         left.push(format!(" {m}"), fg(T::ACCENT));
+        ui::flash_hit(rr, 0, &left, app);
     }
     let right = if app.demo {
         Ln::new().s("SIMULATED · 15m delayed ", fg(T::DIM))

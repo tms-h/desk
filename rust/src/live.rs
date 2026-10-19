@@ -63,6 +63,8 @@ pub enum Req {
     Resolve(String, Option<String>, String, Option<String>),
     /// options symbol, expiry (None = Yahoo's nearest, which also lists the expiries), spot override
     Chain(String, Option<NaiveDate>, Option<f64>),
+    /// A foreign stock with no options (Yahoo symbol, company name): find its US line that has them.
+    Proxy(String, String),
     /// Several expiries one after another (the term structure), so Yahoo sees one request at a time.
     Term(String, Vec<NaiveDate>, Option<f64>),
     /// Research data: key, function, Yahoo symbol, quarterly (FA)
@@ -90,6 +92,8 @@ pub enum Resp {
     Btc(f64, f64),
     BtcDown,
     Chain(String, Option<NaiveDate>, Result<OptData, String>),
+    /// A foreign stock's US line with listed options (000660.KS -> SKHY), None when it has none.
+    Proxy(String, Option<String>),
     /// May arrive several times per key as parts load (fundamentals first, then chart, peers…).
     Fund(String, Result<fund::Blob, String>),
     Iv30(String, Option<f64>),
@@ -178,6 +182,10 @@ async fn handle(y: &Yahoo, req: Req) -> Vec<Resp> {
             vec![Resp::Chain(sym, date, r)]
         }
         Req::Fund(..) => vec![],
+        Req::Proxy(sym, name) => {
+            let p = y.adr(&sym, &name).await;
+            vec![Resp::Proxy(sym, p)]
+        }
         Req::Term(sym, dates, spot) => {
             let mut out = vec![];
             for d in dates {
@@ -597,6 +605,20 @@ impl Yahoo {
             }
         }
         best.map(|h| (h, None)).ok_or_else(|| rs::no_symbol(&shown, &pool))
+    }
+
+    /// A foreign stock's US line that Yahoo lists options for: one search by its name, then the
+    /// same company's suffix-less lines (US primary before OTC), the first with expiries.
+    pub async fn adr(&self, sym: &str, name: &str) -> Option<String> {
+        use crate::resolve as rs;
+        let home = Hit { symbol: sym.into(), name: name.into(), exchange: String::new(), kind: "Equity".into(), exch: String::new(), alt: String::new() };
+        let hits = self.search(&rs::search_name(name)).await.ok()?;
+        for c in rs::us_lines(&home, &hits).into_iter().take(3) {
+            if self.options(&c, None).await.is_ok_and(|v| v["expirationDates"].as_array().is_some_and(|a| !a.is_empty())) {
+                return Some(c);
+            }
+        }
+        None
     }
 
     /// v7 options chain (needs the crumb). `date` = expiry as unix seconds, None = nearest.

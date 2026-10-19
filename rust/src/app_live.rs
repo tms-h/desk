@@ -446,7 +446,9 @@ impl App {
     /// Any Yahoo symbol becomes a loadable security (chart, news, DES), on or off the watchlist.
     pub fn ensure_security(&mut self, symbol: &str) -> usize {
         let sym = symbol.to_uppercase();
-        if let Some(i) = self.find(&sym) {
+        // a ticker match only counts when it is that listing: BHP (NYSE) is not BHP.AX
+        let same = |s: &crate::model::Security| s.yahoo.is_empty() || s.yahoo.to_uppercase() == sym;
+        if let Some(i) = self.find_yahoo(&sym).or_else(|| self.find(&sym).filter(|&i| same(&self.all[i]))) {
             return i;
         }
         let code = self.code_for(&sym);
@@ -662,6 +664,7 @@ impl App {
                 }
             }
             Resp::Chain(sym, date, res) => self.on_chain(sym, date, res),
+            Resp::Proxy(sym, p) => self.on_proxy(sym, p),
             Resp::Fund(key, res) => self.on_fund(key, res),
             Resp::Iv30(sym, v) => self.on_iv30(sym, v),
             Resp::Eco(items, status) => {

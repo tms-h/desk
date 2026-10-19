@@ -1191,6 +1191,14 @@ pub fn market_status(now: DateTime<Utc>) -> (bool, String) {
     (false, format!("opens {label}"))
 }
 
+/// A flash ⏎ acts on ("… · EWJ OMON ⏎"): a click on it is ⏎. `at` = where it starts in `left`.
+pub(crate) fn flash_hit(r: Rect, at: usize, left: &Ln, app: &App) {
+    if app.status_go.is_some() {
+        let w = (left.width().saturating_sub(at) as u16).min(r.width.saturating_sub(at as u16));
+        crate::mouse::add(Rect::new(r.x + at as u16, r.y, w, 1), crate::mouse::Hit::Key(crossterm::event::KeyEvent::from(crossterm::event::KeyCode::Enter)));
+    }
+}
+
 fn draw_status(buf: &mut Buffer, r: Rect, app: &App) {
     let w = r.width as usize;
     let now = Utc::now();
@@ -1205,7 +1213,9 @@ fn draw_status(buf: &mut Buffer, r: Rect, app: &App) {
         && Instant::now() < *until
     {
         left.push("   ", Style::new());
+        let at = left.width();
         left.push(m, fg(T::ACCENT));
+        flash_hit(r, at, &left, app);
     }
     let right = if app.demo {
         Ln::new().s(if w >= 90 { "SIMULATED · 15m delayed " } else { "SIM " }, fg(T::DIM))

@@ -259,6 +259,97 @@ pub fn no_symbol(q: &str, hits: &[Hit]) -> String {
     if s.is_empty() { format!("no symbol {q}") } else { format!("no symbol {q} · did you mean {}", s.join(", ")) }
 }
 
+// ---------------------------------------------------------------- no options on Yahoo
+
+/// The only indices Yahoo lists options for (^GSPC trades as ^SPX).
+const OPT_INDICES: &[&str] = &["^GSPC", "^SPX", "^NDX", "^RUT", "^VIX", "^XSP", "^OEX"];
+
+/// No options on Yahoo -> the US-listed fund a trader uses instead.
+const FUND_PROXY: &[(&str, &str)] = &[
+    ("^N225", "EWJ"),
+    ("^HSI", "FXI"),
+    ("^AXJO", "EWA"),
+    ("^KS11", "EWY"),
+    ("^FTSE", "EWU"),
+    ("^GDAXI", "EWG"),
+    ("^FCHI", "EWQ"),
+    ("^STOXX50E", "FEZ"),
+    ("^TWII", "EWT"),
+    ("^NSEI", "INDA"),
+    ("^BSESN", "INDA"),
+    ("000001.SS", "ASHR"),
+    ("^GSPTSE", "EWC"),
+    ("^BVSP", "EWZ"),
+    ("^MXX", "EWW"),
+    ("^STI", "EWS"),
+    ("^IBEX", "EWP"),
+    ("FTSEMIB.MI", "EWI"),
+    ("^AEX", "EWN"),
+    ("^SSMI", "EWL"),
+    ("^DJI", "DIA"),
+    ("^IXIC", "QQQ"),
+    ("BTC-USD", "IBIT"),
+    ("ETH-USD", "ETHA"),
+    ("DX-Y.NYB", "UUP"),
+    ("EURUSD=X", "FXE"),
+    ("JPY=X", "FXY"),
+    ("GBPUSD=X", "FXB"),
+    ("AUDUSD=X", "FXA"),
+    ("CAD=X", "FXC"),
+    ("CHF=X", "FXF"),
+    ("CL=F", "USO"),
+    ("BZ=F", "BNO"),
+    ("NG=F", "UNG"),
+    ("GC=F", "GLD"),
+    ("SI=F", "SLV"),
+    ("ES=F", "SPY"),
+    ("NQ=F", "QQQ"),
+    ("YM=F", "DIA"),
+    ("RTY=F", "IWM"),
+    ("ZN=F", "IEF"),
+    ("ZB=F", "TLT"),
+];
+
+/// An index, crypto, FX or futures line: no options on Yahoo, known before asking.
+pub fn no_options_up_front(sym: &str, index: bool) -> bool {
+    let s = sym.to_uppercase();
+    let shaped = s.starts_with('^') || s.contains('=') || s.ends_with("-USD") || FUND_PROXY.iter().any(|p| p.0 == s);
+    (index || shaped) && !OPT_INDICES.contains(&s.as_str())
+}
+
+/// A listing outside the US (005930.KS, BHP.AX): Yahoo has no options for it.
+pub fn foreign(sym: &str) -> bool {
+    sym.contains('.') && !sym.starts_with('^') && country(sym) != "US"
+}
+
+/// The tradeable US line known without asking: the country fund, or a foreign stock's ADR.
+pub fn known_proxy(sym: &str) -> Option<&'static str> {
+    let s = sym.to_uppercase();
+    FUND_PROXY.iter().find(|p| p.0 == s).map(|p| p.1).or_else(|| crate::rvdata::ADR_PAIRS.iter().find(|p| p.1 == s).map(|p| p.0))
+}
+
+/// A foreign stock's US lines (same company, no suffix), US primary before OTC: 000660.KS -> SKHY.
+pub fn us_lines(home: &Hit, hits: &[Hit]) -> Vec<String> {
+    let key = company_key(&home.name);
+    let mut out: Vec<&Hit> = hits.iter().filter(|h| pickable(h) && !key.is_empty() && company_key(&h.name) == key && on_exchange(&h.symbol, "")).collect();
+    out.sort_by_key(|h| tier(h));
+    let mut syms: Vec<String> = vec![];
+    for h in out {
+        if !syms.contains(&h.symbol) {
+            syms.push(h.symbol.clone());
+        }
+    }
+    syms
+}
+
+/// "no listed options for NKY on Yahoo · EWJ OMON ⏎" (`go` = the command ⏎ runs)
+pub fn no_options(code: &str, go: Option<&str>) -> String {
+    match go {
+        Some(g) => format!("no listed options for {code} on Yahoo · {g} ⏎"),
+        None => format!("no listed options for {code} on Yahoo"),
+    }
+}
+
 // ---------------------------------------------------------------- freshness
 
 fn tz_label(f: &Fresh) -> String {
@@ -400,6 +491,34 @@ mod tests {
         assert_eq!(no_symbol("NIK", &nik), "no symbol NIK · did you mean NKE NIKE, Inc., ^N225 Nikkei 225");
         assert_eq!(no_symbol("XQZZY", &[]), "no symbol XQZZY");
         assert_eq!(pick("NIKKEI", &nik, None).unwrap().symbol, "^N225");
+    }
+
+    #[test]
+    fn options_proxies() {
+        assert!(no_options_up_front("^N225", true));
+        assert!(no_options_up_front("BTC-USD", true));
+        assert!(no_options_up_front("EURUSD=X", false));
+        assert!(no_options_up_front("CL=F", false));
+        assert!(!no_options_up_front("^GSPC", true));
+        assert!(!no_options_up_front("^NDX", true));
+        assert!(!no_options_up_front("NVDA", false));
+        assert!(!no_options_up_front("005930.KS", false), "a foreign stock is learnt from the fetch");
+        assert_eq!(known_proxy("^N225"), Some("EWJ"));
+        assert_eq!(known_proxy("2330.TW"), Some("TSM"));
+        assert_eq!(known_proxy("BHP.AX"), Some("BHP"));
+        assert_eq!(known_proxy("7203.T"), Some("TM"));
+        assert_eq!(known_proxy("005930.KS"), None);
+        assert!(foreign("005930.KS") && foreign("BHP.AX") && !foreign("BRK-B") && !foreign("^N225") && !foreign("NVDA"));
+        let home = hit("000660.KS", "SK hynix Inc.", "KSC", "Equity");
+        let sk = vec![
+            hit("HY9H.F", "SK hynix Inc.", "FRA", "Equity"),
+            hit("SKUU", "GraniteShares 2x Long SK Hynix Daily ETF", "NGM", "Etf"),
+            hit("SKHY", "SK hynix Inc.", "NMS", "Equity"),
+            hit("000660.KS", "SK hynix Inc.", "KSC", "Equity"),
+        ];
+        assert_eq!(us_lines(&home, &sk), vec!["SKHY"]);
+        assert_eq!(no_options("NKY", Some("EWJ OMON")), "no listed options for NKY on Yahoo · EWJ OMON ⏎");
+        assert_eq!(no_options("005930 KS", None), "no listed options for 005930 KS on Yahoo");
     }
 
     fn fr(state: &str, time: DateTime<Utc>, delay: i64, tz: &str, short: &str, exch: &str) -> Fresh {

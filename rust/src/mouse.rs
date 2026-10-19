@@ -97,6 +97,9 @@ impl App {
             _ => return false,
         };
         let (Some(hit), tile) = at(m.column, m.row) else { return false };
+        if !matches!(hit, Hit::Key(k) if k.code == KeyCode::Enter) && self.status_go.take().is_some() {
+            self.status_msg = None; // pointing elsewhere withdraws the flash's offer
+        }
         if let (Some(k), Some(lp)) = (tile, self.lp.as_mut()) {
             lp.active = k;
         }

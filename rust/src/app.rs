@@ -161,6 +161,8 @@ pub struct App {
     pub view: View,
     pub shape: Shape,
     pub status_msg: Option<(String, Instant)>,
+    /// The command ⏎ (or a click on the flash) runs while the flash is up: "EWJ OMON".
+    pub status_go: Option<String>,
     pub flash: HashMap<String, (Instant, i8)>,
     pub modal: Option<Modal>,
     pub quit: bool,
@@ -240,6 +242,7 @@ impl App {
             view: View::GP,
             shape: Shape::of(w, h),
             status_msg: None,
+            status_go: None,
             flash: HashMap::new(),
             modal: None,
             quit: false,
@@ -317,6 +320,27 @@ impl App {
 
     pub fn flash_msg(&mut self, m: impl Into<String>) {
         self.status_msg = Some((m.into(), Instant::now() + Duration::from_secs(4)));
+        self.status_go = None;
+    }
+
+    /// A flash that ⏎ acts on: `go` runs while it is up (a little longer, to read and decide).
+    pub fn flash_go(&mut self, m: impl Into<String>, go: Option<String>) {
+        self.status_msg = Some((m.into(), Instant::now() + Duration::from_secs(if go.is_some() { 8 } else { 4 })));
+        self.status_go = go;
+    }
+
+    /// What ⏎ runs instead of its usual job: the live flash's command, else a dead options
+    /// screen's US proxy.
+    fn enter_go(&self) -> Option<String> {
+        if let (Some((_, until)), Some(g)) = (&self.status_msg, &self.status_go)
+            && Instant::now() < *until
+        {
+            return Some(g.clone());
+        }
+        if self.lp.is_some() {
+            return None;
+        }
+        self.research.as_ref().and_then(|r| self.dead_line(r)).and_then(|d| d.1)
     }
 
     pub fn focus_list(&mut self) {
@@ -389,6 +413,22 @@ impl App {
         }
         if ctrl && k.code == KeyCode::Char('p') {
             self.open_palette();
+            return;
+        }
+        if k.code != KeyCode::Enter && self.status_go.take().is_some() {
+            self.status_msg = None; // any other key: the offer is gone
+        }
+        if k.code == KeyCode::Enter
+            && (self.focus != Focus::Cmd || self.cmd.trim().is_empty())
+            && let Some(go) = self.enter_go()
+        {
+            self.status_go = None;
+            self.cmd.clear();
+            self.completions.clear();
+            self.run_command(&go, false);
+            if self.focus == Focus::Cmd {
+                self.focus_list();
+            }
             return;
         }
         if self.focus == Focus::Cmd {
@@ -733,6 +773,9 @@ impl App {
 
     /// `[TICKER [MarketKey…]] FUNC [args]`. Returns false for an unknown command.
     pub fn run_command(&mut self, raw: &str, quiet_fail: bool) -> bool {
+        if self.status_go.take().is_some() {
+            self.status_msg = None; // a new command withdraws the last offer
+        }
         let up = raw.to_uppercase();
         let mut toks: Vec<&str> = up.split_whitespace().collect();
         if toks.is_empty() {
@@ -819,6 +862,11 @@ impl App {
             return false;
         }
         if let Some(i) = found {
+            // NKY OMON: no options on Yahoo, so stay put and flash the US proxy
+            let f = toks[1..].iter().find(|t| !MARKET_KEYS.contains(t) && !crate::resolve::is_exch(t)).and_then(|t| crate::research::Func::parse(t));
+            if f.is_some_and(|f| self.options_dead_flash(f, i)) {
+                return true;
+            }
             self.load_security(i);
             toks.remove(0);
             while toks.first().is_some_and(|t| MARKET_KEYS.contains(t) || crate::resolve::is_exch(t)) {

@@ -142,6 +142,9 @@ pub struct OptStore {
     fund_inflight: HashSet<String>,
     /// EM: first expiry after the next earnings print, by options symbol (OVDV marks it ᴱ).
     pub em_post: HashMap<String, NaiveDate>,
+    /// A foreign stock's US line with options, by Yahoo symbol (None = it has none); in flight.
+    pub proxy: HashMap<String, Option<String>>,
+    proxy_inflight: HashSet<String>,
 }
 
 impl OptStore {
@@ -273,6 +276,10 @@ impl Research {
             })
             .collect()
     }
+    /// Yahoo answered: no options for this symbol (the body shows one line instead).
+    pub fn dead(&self) -> bool {
+        self.func.is_options() && self.expiries.is_empty() && self.exp_note == NO_OPTIONS
+    }
     /// Row index of the selected strike (ATM when none is picked).
     pub fn index(&self, ch: &Chain) -> usize {
         if let Some(k) = self.cursor_k
@@ -284,7 +291,74 @@ impl Research {
     }
 }
 
+pub const NO_OPTIONS: &str = "no listed options";
+
+/// Screens that are empty without an options chain. HIVG still has realised vol, so it opens.
+fn needs_options(f: Func) -> bool {
+    f.is_options() || f == Func::Em
+}
+
 impl App {
+    /// The tradeable US line for a symbol without options: the country fund, the ADR table, or a
+    /// searched ADR that has options.
+    pub fn opt_proxy(&self, ysym: &str) -> Option<String> {
+        crate::resolve::known_proxy(ysym).map(String::from).or_else(|| self.opt.proxy.get(ysym).cloned().flatten())
+    }
+
+    /// A dead options screen: its one line, and the command ⏎ runs ("EWJ OMON").
+    pub fn dead_line(&self, r: &Research) -> Option<(String, Option<String>)> {
+        if !r.dead() {
+            return None;
+        }
+        let go = self.opt_proxy(&r.ysym).map(|p| self.proxy_cmd(&p, r.func));
+        Some((crate::resolve::no_options(&self.sec_code(r.sec), go.as_deref()), go))
+    }
+
+    /// What a trader calls a listing: NKY, NVDA, 005930 KS, BHP AU.
+    fn sec_code(&self, i: usize) -> String {
+        let s = &self.all[i];
+        if crate::resolve::foreign(&s.yahoo) { format!("{} {}", s.ticker, s.market_key(false)) } else { s.ticker.clone() }
+    }
+
+    /// "EWJ OMON"; "BHP US SKEW" when the bare code is another listing here (BHP = BHP.AX).
+    fn proxy_cmd(&self, p: &str, f: Func) -> String {
+        let taken = self.all.iter().any(|s| s.ticker == p && !s.yahoo.is_empty() && s.yahoo != p);
+        if taken { format!("{p} US {}", f.label()) } else { format!("{p} {}", f.label()) }
+    }
+
+    /// Indices (bar SPX/NDX/RUT/VIX), crypto, FX, futures: no options screen opens. Flash why and
+    /// the US proxy (⏎ opens it) and return true.
+    pub fn options_dead_flash(&mut self, func: Func, i: usize) -> bool {
+        let s = &self.all[i];
+        let sym = if s.yahoo.is_empty() { s.ticker.clone() } else { s.yahoo.clone() };
+        if self.demo || !needs_options(func) || !crate::resolve::no_options_up_front(&sym, s.kind == crate::model::Kind::Index) {
+            return false;
+        }
+        let go = crate::resolve::known_proxy(&sym).map(|p| self.proxy_cmd(p, func));
+        let line = crate::resolve::no_options(&self.sec_code(i), go.as_deref());
+        self.cmd.clear();
+        self.completions.clear();
+        self.flash_go(line, go);
+        true
+    }
+
+    /// A foreign stock came back without options: look for its US line once.
+    fn want_proxy(&mut self, ysym: &str, name: &str) {
+        use crate::resolve as rs;
+        if !rs::foreign(ysym) || rs::known_proxy(ysym).is_some() || self.opt.proxy.contains_key(ysym) {
+            return;
+        }
+        let Some(l) = &self.live else { return };
+        if self.opt.proxy_inflight.insert(ysym.to_string()) {
+            let _ = l.tx.send(Req::Proxy(ysym.to_string(), name.to_string()));
+        }
+    }
+
+    pub fn on_proxy(&mut self, sym: String, p: Option<String>) {
+        self.opt.proxy_inflight.remove(&sym);
+        self.opt.proxy.insert(sym, p);
+    }
+
     fn opt_spot(&self, i: usize) -> Option<f64> {
         let s = &self.all[i];
         (s.has_quote || self.demo).then_some(s.last).filter(|v| *v != 0.0)
@@ -294,6 +368,9 @@ impl App {
         if !func.is_market() && self.all[i].kind == crate::model::Kind::Expr {
             let t = self.all[i].ticker.clone();
             self.flash_msg(format!("{} works on one ticker, not {t}", func.label()));
+            return;
+        }
+        if self.options_dead_flash(func, i) {
             return;
         }
         self.cmd.clear();
@@ -586,7 +663,13 @@ impl App {
         let today = self.opt_today();
         let Some(r) = self.research.as_mut() else { return };
         if ex.is_empty() {
-            r.exp_note = if err.is_empty() { "no listed options".into() } else { "no data".into() };
+            // Yahoo's empty answer, or any failure for a listing it never has options for
+            let none = matches!(err, "" | "no strikes" | "no options") || crate::resolve::foreign(&r.ysym);
+            r.exp_note = if none { NO_OPTIONS.into() } else { "no data".into() };
+            if none {
+                let (sym, name) = (r.ysym.clone(), self.all[r.sec].name.clone());
+                self.want_proxy(&sym, &name);
+            }
             return;
         }
         r.exp_i = ex.iter().position(|d| (*d - today).num_days() >= 7).unwrap_or(0);

@@ -35,6 +35,7 @@ pub fn draw(buf: &mut Buffer, area: Rect, app: &mut App) -> Rect {
                     draw_ln(buf, body.x, body.y, body.width, &Ln::new().s(format!("  {}", p.msg), fg(T::DIM)));
                 }
                 Some(v) => match v.func {
+                    _ if ui_opt::dead_body(buf, body, app, v) => {}
                     Func::Omon => ui_opt::draw_omon(buf, body, app, v),
                     Func::Skew => ui_opt::draw_skew(buf, body, app, v),
                     f if f.is_rv() => crate::ui_rv::draw(buf, body, app, v),
