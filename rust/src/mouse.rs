@@ -235,6 +235,7 @@ impl App {
         let Some(func) = self.research.as_ref().map(|r| r.func) else { return };
         match func {
             Func::Omon => self.move_strike(d),
+            Func::Eqs | Func::Most => self.mkt_step(d),
             Func::Etf => self.etf_move(d as i64),
             Func::Em => {
                 let n = crate::ui_rv::em_calendar(self).len();

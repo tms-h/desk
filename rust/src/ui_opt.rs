@@ -246,6 +246,7 @@ fn draw_head(buf: &mut Buffer, rr: Rect, app: &App, r: &Research) {
         Func::Etf => "  premium / discount to NAV",
         Func::Adr => "  ADR vs home listing",
         Func::Fvd => "  index futures fair value",
+        f if f.is_market() => crate::ui_mkt::label(f),
         _ => "",
     };
     if !market.is_empty() {
@@ -273,7 +274,9 @@ fn draw_cmdline(buf: &mut Buffer, rr: Rect, app: &App, r: &Research) {
     if focused {
         ln.push(" ", fg_bg(T::BG, T::ACCENT));
     }
-    if app.cmd.is_empty() {
+    if app.cmd.is_empty() && r.func.is_market() {
+        ln.push(format!("command:  EQS · MOST · GC · WIRP · {} GP · esc back", sec.ticker), fg(T::DIM));
+    } else if app.cmd.is_empty() {
         ln.push(format!("command:  {} {}  ·  {}  ·  GP  ·  esc back", sec.ticker, r.func.label(), r.func.swap().label()), fg(T::DIM));
     }
     crate::mouse::add(rr, crate::mouse::Hit::Pane(crate::mouse::List::Comp));

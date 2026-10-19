@@ -29,6 +29,10 @@ pub const FUNCS: &[(&str, &str)] = &[
     ("ETF", "ETF premium/discount to NAV, top-holdings basket check"),
     ("ADR", "ADR vs home listing parity: premium bp, z-score vs history"),
     ("FVD", "index futures fair value, basis, implied financing vs T-bill"),
+    ("EQS", "equity screener: S&P 500 + ASX 200, filter and sort"),
+    ("MOST", "most active, top gainers and losers"),
+    ("GC", "US Treasury curve: today vs 1M vs 1Y ago"),
+    ("WIRP", "Fed rate odds from fed funds futures"),
     ("LP", "launchpad: 2-4 views tiled; LP SAVE name, LP name, LP ADD SPY OMON, LP CLOSE"),
     ("ADD", "add the loaded security to the watchlist (saved)"),
     ("RM", "remove the loaded security from the watchlist (saved)"),
@@ -862,7 +866,8 @@ impl App {
                 self.modal_func(&title, crate::ui::eco_body(self, 78), 78)
             }
             "HELP" => self.help(),
-            "OMON" | "SKEW" | "HIVG" | "DES" | "FA" | "EE" | "ANR" | "FWD" | "OVDV" | "OSA" | "EM" | "ETF" | "ADR" | "FVD" => {
+            "OMON" | "SKEW" | "HIVG" | "DES" | "FA" | "EE" | "ANR" | "FWD" | "OVDV" | "OSA" | "EM" | "ETF" | "ADR" | "FVD" | "EQS" | "MOST" | "GC"
+            | "WIRP" => {
                 if let Some(f) = crate::research::Func::parse(&func) {
                     self.open_research(f, self.sel);
                 }

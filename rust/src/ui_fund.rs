@@ -503,7 +503,7 @@ pub fn body(app: &App, r: &Research, w: usize, h: usize) -> (Vec<Ln>, Option<usi
         }
         Blob::Ee(e) => (ee(e, w, h), None, None),
         Blob::Anr(a) => (anr(a, sec.last, w, h), None, None),
-        Blob::Em(_) | Blob::EtfSnap(_) | Blob::EtfHold(_) | Blob::Adr(_) | Blob::Fvd(_) => (vec![], None, None), // drawn by ui_rv
+        Blob::Em(_) | Blob::EtfSnap(_) | Blob::EtfHold(_) | Blob::Adr(_) | Blob::Fvd(_) | Blob::Gc(_) | Blob::Wirp(_) | Blob::Uni(_) => (vec![], None, None), // ui_rv / ui_mkt
     }
 }
 

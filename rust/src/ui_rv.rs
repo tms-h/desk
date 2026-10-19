@@ -243,6 +243,7 @@ pub fn hints(func: Func) -> Vec<(&'static str, &'static str)> {
         Func::Ovdv => vec![("↑↓ j k", "expiry"), ("m", "delta/moneyness"), ("tab", "SKEW"), ("a-z", "command"), ("esc", "back")],
         Func::Osa => vec![("e", "edit position"), ("t", "horizon"), ("⏎", "apply"), ("a-z", "command"), ("esc", "back")],
         Func::Fvd => vec![("↑↓ j k", "contract"), ("a-z", "command"), ("esc", "back")],
+        f if f.is_market() => crate::ui_mkt::hints(f),
         Func::Adr => vec![("↑↓ j k", "pair"), ("a-z", "command"), ("esc", "back")],
         Func::Etf => vec![("↑↓ j k", "fund"), ("a-z", "command"), ("esc", "back")],
         Func::Em => vec![("↑↓ j k", "calendar"), ("⏎", "open name"), ("tab", "EE"), ("a-z", "command"), ("esc", "back")],
@@ -259,6 +260,7 @@ pub fn chips(app: &App, r: &Research) -> Vec<Ln> {
         Func::Etf => etf_chips(app, r),
         Func::Adr => adr_chips(app, r),
         Func::Fvd => fvd_chips(app, r),
+        f if f.is_market() => crate::ui_mkt::chips(app, r),
         _ => vec![],
     }
 }
@@ -277,6 +279,7 @@ pub fn draw(buf: &mut Buffer, a: Rect, app: &App, r: &Research) {
         Func::Etf => etf_body(app, r, w, h),
         Func::Adr => adr_body(app, r, w, h),
         Func::Fvd => fvd_body(app, r, w, h),
+        f if f.is_market() => crate::ui_mkt::body(app, r, w, h),
         _ => vec![],
     };
     draw_lines(buf, a, &lines);

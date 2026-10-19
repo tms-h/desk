@@ -11,10 +11,12 @@ mod eco;
 mod expr;
 mod fund;
 mod live;
+mod market;
 mod lp;
 mod mouse;
 mod model;
 mod options;
+mod record;
 mod research;
 mod rvdata;
 mod rvmath;
@@ -26,9 +28,12 @@ mod ui_opt;
 mod ui_rv;
 mod theme;
 mod ui;
+mod ui_mkt;
+mod app_mkt;
 
 use crossterm::event::{self, Event, KeyEventKind};
 use std::io::Write;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -48,7 +53,22 @@ impl Perf {
     }
 }
 
+/// Set once ratatui owns the terminal; the panic hook only restores it then.
+static TUI_ON: AtomicBool = AtomicBool::new(false);
+
+/// CLI modes (--get, --probe) die quietly on a closed pipe (`| head`) like other Unix tools,
+/// instead of Rust's ignored SIGPIPE turning every println! into a panic.
+fn default_sigpipe() {
+    unsafe extern "C" {
+        fn signal(sig: i32, handler: usize) -> usize;
+    }
+    const SIGPIPE: i32 = 13;
+    const SIG_DFL: usize = 0;
+    unsafe { signal(SIGPIPE, SIG_DFL) };
+}
+
 /// Panics go to a log file, never over the screen; a main-thread panic restores the terminal first.
+/// Nothing in the hook may panic: a panic inside the hook aborts the process.
 fn install_panic_hook() {
     let dir = std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".local/state/desk");
     let _ = std::fs::create_dir_all(&dir);
@@ -61,9 +81,12 @@ fn install_panic_hook() {
             let _ = f.write_all(line.as_bytes());
         }
         if thread.id() == main_id {
-            mouse_capture(false);
-            ratatui::restore();
-            eprintln!("{line}");
+            if TUI_ON.load(Ordering::Relaxed) {
+                mouse_capture(false);
+                // try_restore, not restore: restore() eprintln!s on failure, which panics if stderr is gone too
+                let _ = ratatui::try_restore();
+            }
+            let _ = writeln!(std::io::stderr(), "{line}");
         }
     }));
 }
@@ -82,12 +105,20 @@ fn main() -> anyhow::Result<()> {
     let demo_mode = args.iter().any(|a| a == "--demo");
     let perf_path = args.iter().position(|a| a == "--perf").and_then(|i| args.get(i + 1)).cloned();
     if args.iter().any(|a| a == "-h" || a == "--help") {
-        println!("desk-rs [--demo] [--perf FILE]\n  --demo   fake data, no network\n  --perf   log first-frame and per-key frame times (µs)");
+        println!("desk-rs [--demo] [--perf FILE] | record\n  record   save today's IV snapshot for the watchlist (HIVG history)\n  --demo   fake data, no network\n  --perf   log first-frame and per-key frame times (µs)");
         return Ok(());
     }
     // rustls (websocket TLS) needs one crypto provider chosen up front
     let _ = rustls::crypto::ring::default_provider().install_default();
     install_panic_hook();
+    if args.get(1).is_some_and(|a| a == "record") {
+        // the daily IV recorder (systemd timer): same sqlite file and rows as `desk record` in Python
+        default_sigpipe();
+        std::process::exit(record::main()?);
+    }
+    if args.iter().any(|a| a == "--get" || a == "--probe") {
+        default_sigpipe();
+    }
     if let Some(i) = args.iter().position(|a| a == "--get") {
         // debugging: print one Yahoo JSON response (crumbed) through the same client
         return live::get_print(args.get(i + 1).map(String::as_str).unwrap_or(""));
@@ -102,6 +133,7 @@ fn main() -> anyhow::Result<()> {
     let (tx, rx) = mpsc::channel::<Msg>();
     let mut terminal = ratatui::init();
     mouse_capture(true);
+    TUI_ON.store(true, Ordering::Relaxed);
     let size = terminal.size()?;
     let mut app = if demo_mode {
         app::App::new_demo(size.width, size.height)

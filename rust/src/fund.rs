@@ -127,6 +127,9 @@ pub enum Blob {
     EtfHold(crate::rvdata::Holdings),
     Adr(Vec<crate::rvdata::AdrRow>),
     Fvd(Vec<crate::rvdata::FvdRow>),
+    Gc(crate::market::Gc),
+    Wirp(crate::market::Wirp),
+    Uni(crate::market::Uni),
 }
 
 /// (Yahoo timeseries type, label) per statement, as desk/fund.py STATEMENTS.

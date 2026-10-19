@@ -29,9 +29,13 @@ pub enum Func {
     Etf,
     Adr,
     Fvd,
+    Eqs,
+    Most,
+    Gc,
+    Wirp,
 }
 impl Func {
-    pub const ALL: [Func; 14] = [
+    pub const ALL: [Func; 18] = [
         Func::Omon,
         Func::Skew,
         Func::Hivg,
@@ -46,6 +50,10 @@ impl Func {
         Func::Etf,
         Func::Adr,
         Func::Fvd,
+        Func::Eqs,
+        Func::Most,
+        Func::Gc,
+        Func::Wirp,
     ];
     pub fn label(self) -> &'static str {
         match self {
@@ -63,6 +71,10 @@ impl Func {
             Func::Etf => "ETF",
             Func::Adr => "ADR",
             Func::Fvd => "FVD",
+            Func::Eqs => "EQS",
+            Func::Most => "MOST",
+            Func::Gc => "GC",
+            Func::Wirp => "WIRP",
         }
     }
     pub fn parse(s: &str) -> Option<Func> {
@@ -73,7 +85,11 @@ impl Func {
     }
     /// Phase 4 relative-value screens (drawn by ui_rv).
     pub fn is_rv(self) -> bool {
-        matches!(self, Func::Fwd | Func::Ovdv | Func::Osa | Func::Em | Func::Etf | Func::Adr | Func::Fvd)
+        matches!(self, Func::Fwd | Func::Ovdv | Func::Osa | Func::Em | Func::Etf | Func::Adr | Func::Fvd) || self.is_market()
+    }
+    /// EQS, MOST, GC, WIRP (drawn by ui_mkt): not tied to the loaded security; tab cycles them.
+    pub fn is_market(self) -> bool {
+        matches!(self, Func::Eqs | Func::Most | Func::Gc | Func::Wirp)
     }
     /// What tab switches to.
     pub fn swap(self) -> Func {
@@ -92,6 +108,10 @@ impl Func {
             Func::Etf => Func::Etf,
             Func::Adr => Func::Adr,
             Func::Fvd => Func::Fvd,
+            Func::Eqs => Func::Most,
+            Func::Most => Func::Gc,
+            Func::Gc => Func::Wirp,
+            Func::Wirp => Func::Eqs,
         }
     }
 }
@@ -122,6 +142,13 @@ pub struct OptStore {
     fund_inflight: HashSet<String>,
     /// EM: first expiry after the next earnings print, by options symbol (OVDV marks it ᴱ).
     pub em_post: HashMap<String, NaiveDate>,
+}
+
+impl OptStore {
+    /// A research blob is being fetched (or refreshed).
+    pub fn busy(&self, key: &str) -> bool {
+        self.fund_inflight.contains(key)
+    }
 }
 
 /// Bid/ask cells that changed on the last refresh: (strike bits, call, bid) -> (when, direction).
@@ -168,6 +195,8 @@ pub struct Research {
     pub adr_cur: usize,
     pub fvd_cur: usize,
     pub is_index: bool,
+    pub eqs: crate::ui_mkt::EqsState,
+    pub most: crate::ui_mkt::MostState,
 }
 
 pub fn today_et(now: DateTime<Utc>) -> NaiveDate {
@@ -205,7 +234,10 @@ impl Research {
         if self.func == Func::Etf {
             return format!("ETF:{}", self.etf_all().join(","));
         }
-        if matches!(self.func, Func::Adr | Func::Fvd) {
+        if matches!(self.func, Func::Eqs | Func::Most) {
+            return "UNI".into(); // one universe snapshot behind both
+        }
+        if matches!(self.func, Func::Adr | Func::Fvd) || self.func.is_market() {
             return self.func.label().into(); // one board for every security
         }
         let v = if self.func == Func::Fa { if self.fa_quarterly { ":Q" } else { ":A" } } else { "" };
@@ -258,7 +290,7 @@ impl App {
     }
 
     pub fn open_research(&mut self, func: Func, i: usize) {
-        if self.all[i].kind == crate::model::Kind::Expr {
+        if !func.is_market() && self.all[i].kind == crate::model::Kind::Expr {
             let t = self.all[i].ticker.clone();
             self.flash_msg(format!("{} works on one ticker, not {t}", func.label()));
             return;
@@ -312,6 +344,8 @@ impl App {
                     adr_cur,
                     fvd_cur: crate::rvdata::FVD_ROWS.iter().position(|r| [r.0, r.1, r.2].contains(&up.as_str())).unwrap_or(0),
                     is_index: s.kind == crate::model::Kind::Index,
+                    eqs: Default::default(),
+                    most: Default::default(),
                 });
             }
         }
@@ -355,6 +389,9 @@ impl App {
         let ttl = match r.func {
             Func::Adr => Duration::from_secs(900),
             Func::Fvd => Duration::from_secs(120), // Python re-asks every 2 minutes while open
+            Func::Eqs | Func::Most => Duration::from_secs(300),
+            Func::Gc => Duration::from_secs(3600),
+            Func::Wirp => Duration::from_secs(900),
             _ => FUND_TTL,
         };
         if self.opt.fund.get(&key).is_some_and(|s| s.blob.is_some() && s.at.elapsed() < ttl) {
@@ -372,6 +409,9 @@ impl App {
                 Func::Anr => Blob::Anr(F::demo_anr(&s.ticker, s.last, today)),
                 Func::Adr => Blob::Adr(crate::rvdata::demo_adr(today)),
                 Func::Fvd => Blob::Fvd(crate::rvdata::demo_fvd()),
+                Func::Eqs | Func::Most => Blob::Uni(crate::market::demo_uni()),
+                Func::Gc => Blob::Gc(crate::market::demo_gc(today)),
+                Func::Wirp => Blob::Wirp(crate::market::demo_wirp(today)),
                 Func::Em => Blob::Em(crate::rvdata::demo_em(&s.ticker, if s.last != 0.0 { s.last } else { 100.0 }, today)),
                 _ => return,
             };
@@ -465,6 +505,9 @@ impl App {
                     crate::fund::Blob::Hivg(h) => h.iv_done,
                     crate::fund::Blob::Des(d) => d.peers.is_some(),
                     crate::fund::Blob::Anr(a) => a.daily.is_some(),
+                    crate::fund::Blob::Gc(g) => g.done,
+                    crate::fund::Blob::Wirp(w) => w.done,
+                    crate::fund::Blob::Uni(u) => u.finished,
                     _ => true,
                 };
                 if done {
@@ -668,7 +711,7 @@ impl App {
     }
 
     fn research_tick_one(&mut self, now: Instant) {
-        if self.research.as_ref().is_some_and(|r| matches!(r.func, Func::Etf | Func::Adr | Func::Fvd)) {
+        if self.research.as_ref().is_some_and(|r| matches!(r.func, Func::Etf | Func::Adr | Func::Fvd) || r.func.is_market()) {
             return self.fund_load(); // refetches only what is older than its TTL
         }
         let Some(r) = self.research.as_mut() else { return };
@@ -748,6 +791,10 @@ impl App {
             }
             return true;
         }
+        if func.is_market() && self.mkt_key(k) {
+            return true;
+        }
+        let Some(r) = self.research.as_mut() else { return true };
         let omon = func == Func::Omon;
         let skew = func == Func::Skew;
         let data = !func.is_options();
