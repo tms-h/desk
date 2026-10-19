@@ -1,0 +1,50 @@
+
+  MOST   ASX 200 members only   Yahoo ~15m delayed
+ ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+ │  S&P 500   ASX 200   [ ]                                                                                                                                                                           │
+ │                                                                                                                                                                                                    │
+ │  ACTIVE  196                                                      GAINERS  88                                                      LOSERS  99                                                      │
+ │  QUB   Qube Holdings         A$5.11  +0.00%  ██████████  403M    CWY   Cleanaway                A$2.96 +19.84%  ██████████████   MSB   Mesoblast                A$1.81  -9.05%  ██████████████     │
+ │  CWY   Cleanaway             A$2.96 +19.84%  █████████▌  367M    CGF   Challenger              A$11.53 +17.01%  ████████████     DYL   Deep Yellow              A$0.77  -6.46%  ██████████         │
+ │  BHP   BHP                  A$60.32  +0.48%  ████▌      83.5M    TUA   Tuas                     A$1.74  +5.79%  ████▏            ZIM   Zimplats Holdings       A$13.53  -5.45%  ████████▍          │
+ │  WDS   Woodside Energy…     A$33.94  +2.40%  ███▉       60.5M    WHC   Whitehaven Coal          A$7.91  +4.91%  ███▌             IFT   Infratil                 A$9.90  -4.94%  ███████▋           │
+ │  RIO   Rio Tinto           A$155.14  +0.14%  ███▉       59.2M    YAL   Yancoal Australia        A$6.24  +4.79%  ███▍             PLS   PLS Group                A$2.86  -4.03%  ██████▎            │
+ │  CSL   CSL                 A$193.74  +0.80%  ███▋       54.7M    NHC   New Hope                 A$6.10  +4.45%  ███▏             ALD   Ampol                   A$41.37  -3.82%  █████▉             │
+ │  PLS   PLS Group             A$2.86  -4.03%  ███▌       50.5M    SMR   Stanmore Resources       A$2.81  +3.69%  ██▋              TAH   Tabcorp                  A$0.86  -3.71%  █████▊             │
+ │  CBA   Commonwealth Bank   A$154.94  +0.36%  ███▌       48.7M    CHC   Charter Hall            A$19.16  +3.54%  ██▌              MXT   Metrics Master…          A$1.66  -3.65%  █████▋             │
+ │  CGF   Challenger           A$11.53 +17.01%  ███▍       44.5M    BPT   Beach Energy             A$0.90  +2.87%  ██               4DX   4DMedical                A$3.94  -3.55%  █████▌             │
+ │  NAB   National Australi…   A$39.67  +0.89%  ███▏       38.5M    AMP   AMP                      A$2.44  +2.73%  █▉               BEN   Bendigo & Adelaide…     A$10.18  -3.51%  █████▍             │
+ │  WBC   Westpac              A$35.31  +0.47%  ██▊        31.3M    STO   Santos                   A$9.33  +2.41%  █▊               XRO   Xero                    A$59.73  -3.33%  █████▏             │
+ │  TLS   Telstra               A$4.75  +0.32%  ██▊        30.8M    WDS   Woodside Energy Group   A$33.94  +2.40%  █▊               CSC   Capstone Copper         A$12.61  -3.15%  ████▉              │
+ │  ANZ   Australia & New…     A$39.18  +0.75%  ██▊        29.2M    GDG   Generation Developme…    A$3.06  +2.34%  █▋               NIC   Nickel Industries        A$0.67  -2.90%  ████▌              │
+ │  WTC   Wisetech Global      A$37.74  +0.35%  ██▋        27.8M    FLT   Flight Centre…          A$10.70  +2.29%  █▋               CTD   Corporate Travel…        A$2.44  -2.79%  ████▍              │
+ │  FMG   Fortescue            A$15.32  +0.86%  ██▌        25.6M    NEM   Newmont                A$169.59  +2.06%  █▌               SGP   Stockland                A$4.12  -2.72%  ████▎              │
+ │  MQG   Macquarie Group     A$247.02  -0.93%  ██▌        24.9M    TLC   The Lottery…             A$5.34  +2.00%  █▍               OBM   Ora Banda Mining         A$1.37  -2.70%  ████▏              │
+ │  ALD   Ampol                A$41.37  -3.82%  ██▍        23.2M    PMV   Premier Investments     A$13.13  +1.86%  █▍               SEK   Seek                    A$12.73  -2.68%  ████▏              │
+ │  MIN   Mineral Resources    A$44.45  -0.49%  ██▎        20.9M    HDN   HomeCo Daily Needs…      A$1.09  +1.86%  █▍               LTR   Liontown Resources       A$0.69  -2.53%  ███▉               │
+ │  NXT   NextDC                A$9.18  +0.00%  ██▎        20.5M    LYC   Lynas Rare Earths       A$11.27  +1.76%  █▎               360   Life360                 A$19.89  -2.43%  ███▊               │
+ │  S32   South32               A$4.54  -2.05%  ██▎        20.3M    BXB   Brambles                A$20.48  +1.59%  █▏               SGM   Sims Metal              A$20.66  -2.32%  ███▋               │
+ │  STO   Santos                A$9.33  +2.41%  ██▎        20.0M    AMC   Amcor                   A$63.03  +1.51%  █▏               EMR   Emerald Resources        A$6.49  -2.26%  ███▌               │
+ │  EVN   Evolution Mining     A$12.47  -1.03%  ██▏        19.2M    EDV   Endeavour Group          A$3.15  +1.45%  █                NWL   Netwealth Group         A$16.20  -2.23%  ███▌               │
+ │  NST   Northern Star…       A$24.97  -0.56%  ██▏        18.1M    ASX   ASX                     A$63.38  +1.44%  █                TLX   Telix Pharmaceuticals   A$15.38  -2.23%  ███▌               │
+ │  XRO   Xero                 A$59.73  -3.33%  ██         17.0M    A2M   a2 Milk Company          A$6.91  +1.25%  ▉                IGO   IGO                      A$5.32  -2.21%  ███▍               │
+ │  LYC   Lynas Rare Earths    A$11.27  +1.76%  ██         16.3M    MFG   Magellan Financial…      A$8.56  +1.24%  ▉                S32   South32                  A$4.54  -2.05%  ███▏               │
+ │  WES   Wesfarmers           A$78.80  -0.64%  ██         16.0M    IAG   Insurance Australia…     A$8.68  +1.23%  ▉                NXG   Nexgen Energy           A$12.14  -2.02%  ███▏               │
+ │  RMD   ResMed               A$34.13  -0.64%  ██         15.7M    COL   Coles Group             A$24.18  +1.17%  ▉                TNE   TechnologyOne           A$31.27  -2.01%  ███▏               │
+ │  GMG   Goodman Group        A$26.23  -0.63%  ██         15.6M    AAI   Alcoa                   A$60.05  +1.13%  ▊                PXA   Pexa Group               A$6.48  -1.97%  ███                │
+ │  RWC   Reliance Worldwid…    A$4.63  -0.11%  ██         15.3M    GQG   GQG Partners             A$1.08  +1.13%  ▊                EOS   Electro Optic…           A$9.23  -1.81%  ██▊                │
+ │  NEM   Newmont             A$169.59  +2.06%  ██         15.2M    MTS   Metcash                  A$3.17  +1.12%  ▊                RSG   Resolute Mining          A$1.09  -1.79%  ██▊                │
+ │  WOW   Woolworths Group     A$41.22  +0.05%  █▉         14.5M    TPG   TPG Telecom              A$3.76  +1.08%  ▊                CDA   Codan                   A$61.78  -1.78%  ██▊                │
+ │  WHC   Whitehaven Coal       A$7.91  +4.91%  █▉         14.1M    AGL   AGL Energy               A$8.88  +1.02%  ▊                ASB   Austal                   A$3.89  -1.77%  ██▊                │
+ │  DXS   Dexus                 A$5.66  -0.53%  █▊         12.8M    DNL   Dyno Nobel               A$3.99  +1.01%  ▊                EBO   EBOS Group              A$16.30  -1.75%  ██▊                │
+ │  NHC   New Hope              A$6.10  +4.45%  █▊         12.8M    WAF   West African…            A$3.60  +0.98%  ▊                PDI   Predictive Discovery     A$4.30  -1.71%  ██▋                │
+ │  PME   Pro Medicus         A$176.48  +0.43%  █▊         12.8M    CPU   Computershare           A$42.36  +0.98%  ▊                ALK   Alkane Resources         A$1.75  -1.69%  ██▋                │
+ │  BEN   Bendigo &…           A$10.18  -3.51%  █▊         12.7M    BFL   BSP Financial Group      A$7.73  +0.91%  ▋                TWE   Treasury Wine Estates    A$5.95  -1.65%  ██▌                │
+ │  TWE   Treasury Wine…        A$5.95  -1.65%  █▋         11.4M    NAB   National Australia…     A$39.67  +0.89%  ▋                BGL   Bellevue Gold            A$1.43  -1.58%  ██▌                │
+ │  ALL   Aristocrat Leisure   A$62.27  -1.19%  █▋         11.2M    FMG   Fortescue               A$15.32  +0.86%  ▋                PDN   Paladin Energy           A$7.21  -1.57%  ██▍                │
+ │  COH   Cochlear            A$129.53  -1.22%  █▋         10.8M    CAR   CAR Group               A$24.00  +0.84%  ▋                CNU   Chorus                   A$6.53  -1.51%  ██▍                │
+ │                                                                                                                                                                                                    │
+ ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+   NVDA  ❯ command:  EQS · MOST · GC · WIRP · NVDA GP · esc back
+  MOST   ← → h l list  ↑↓ j k row  ⏎ load  [ ] US / ASX  tab next screen  esc back
+                                                                                                                                                             yfinance ~15m delayed · 0m ago BTC ● LIVE

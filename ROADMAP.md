@@ -31,10 +31,10 @@ Research screens, Bloomberg-style. Each opens from the command bar or ctrl+p (`N
 - [x] ECO calendar: real ForexFactory weekly feed (desk/eco.py, tests/vectors_eco.json), local time, impact = dot colour, panel shows medium/high, ECO modal shows all; cached on disk, "stale"/"no data" in the panel title. The feed has no actuals, so ACT stays "—" until one appears.
 
 ## Phase 3: market screens
-- [ ] `EQS`: screener over S&P 500 + ASX 200 (P/E, market cap, % change, sector)
-- [ ] `MOST`: most active, top gainers and losers
-- [ ] `GC`: US Treasury curve (FRED), today vs 1M vs 1Y ago
-- [ ] `WIRP`-lite: Fed odds from ZQ futures, only as precise as the data allows
+- [x] `EQS`: screener over S&P 500 + ASX 200 (P/E, market cap, % change, sector)
+- [x] `MOST`: most active, top gainers and losers
+- [x] `GC`: US Treasury curve (FRED), today vs 1M vs 1Y ago
+- [x] `WIRP`-lite: Fed odds from ZQ futures, only as precise as the data allows
 
 ## Phase 4: relative value, arbitrage and pricing
 Pure maths in `desk/rv/maths.py` (formulas in docstrings), golden vectors in `tests/vectors_*.json` for the Rust port.

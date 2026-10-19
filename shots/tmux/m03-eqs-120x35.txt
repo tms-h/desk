@@ -1,0 +1,35 @@
+
+  EQS   S&P 500 + ASX 200   699/703 quoted   Yahoo ~15m delayed · 11s ago   ASX cap in US$
+ ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+ │  Energy +1.9   Util +1.2   Stapl +0.9   RE +0.4   Fin +0.3   Indu -0.1   Mater -0.2   Disc -0.4   Comm -0.7        │
+ │  1 ALL  2 Tech  3 P/E any  4 cap any  5 move any                                                         82 match  │
+ │  TICKER                        SECTOR     PRICE    CHG             MKT CAP       P/E ▲  $VOL          52W RANGE    │
+ │  SMCI    Supermicro            Tech       31.63 -9.86% █████│      ▍      20.8B    9.7  █▍      1.4B  ───●──────   │
+ │  FSLR    First Solar           Tech      172.64 -3.45%  ▐███│      ▍      18.6B   10.6  ▊       405M  ●─────────   │
+ │  HPQ     HP Inc.               Tech       30.01 -2.72%   ▐██│      ▍      27.1B   11.5  ▊       392M  ──────●───   │
+ │  MU      Micron Technology     Tech      878.84 -5.63% █████│      ██▋     994B   11.8  ██████ 26.8B  ──────●───   │
+ │  WDC     Western Digital       Tech      332.00 -6.86% █████│      ▉       124B   12.3  █▉      2.7B  ───●──────   │
+ │  ADBE    Adobe Inc.            Tech      245.20 -2.57%   ▐██│      ▉      95.4B   13.7  █▏      961M  ───●──────   │
+ │  GEN     Gen Digital           Tech       24.16 -2.66%   ▐██│      ▍      14.5B   14.1  ▌       193M  ────●─────   │
+ │  CTSH    Cognizant             Tech       66.03 +0.40%      │▍     ▌      29.7B   14.2  ▋       339M  ─────●────   │
+ │  GDDY    GoDaddy               Tech      105.96 -1.24%     █│      ▎      13.4B   15.8  ▍       111M  ─────●────   │
+ │  ROP     Roper Technologies    Tech      382.71 +0.07%      │▏     ▌      37.9B   15.9  ▋       282M  ───●──────   │
+ │  ACN     Accenture             Tech      229.68 +2.12%      │██▏   █       141B   16.9  █▌      1.7B  ──────●───   │
+ │  SNDK    Sandisk               Tech    1,299.30 -6.85% █████│      █▏      188B   17.6  ████   11.6B  ─────●────   │
+ │  CDW     CDW Corporation       Tech      150.48 -2.49%   ▐██│      ▍      18.8B   18.1  ▊       385M  ────────●─   │
+ │  IT      Gartner               Tech      205.35 -0.95%     █│      ▎      13.0B   18.6  ▌       163M  ─────●────   │
+ │  PTC     PTC Inc.              Tech      192.98 -0.09%      │      ▍      21.0B   18.7  ▉       606M  ────────●─   │
+ │  NXPI    NXP Semiconductors    Tech      229.33 -0.76%     █│      ▋      57.8B   19.6  █▏      1.0B  ───●──────   │
+ │  INTU    Intuit                Tech      325.15 -1.52%    ▐█│      ▊      86.9B   19.8  █▎      1.1B  ─●────────   │
+ │  QCOM    Qualcomm              Tech      172.11 -3.53%  ▐███│      █▏      184B   19.9  █▊      2.1B  ───●──────   │
+ │  ORCL    Oracle Corporation    Tech      128.23 -4.64% ▐████│      █▋      389B   20.1  ██▌     4.5B  ─●────────   │
+ │  IBM     IBM                   Tech      232.14 -0.85%     █│      █▎      219B   20.6  █▌      1.6B  ──●───────   │
+ │  TEL     TE Connectivity       Tech      212.64 -0.16%      │      ▋      61.6B   20.8  ▊       411M  ───●──────   │
+ │  CRM     Salesforce            Tech      240.70 -2.45%   ▐██│      █▏      198B   22.0  █▋      2.0B  ───────●──   │
+ │  FICO    Fair Isaac            Tech      771.19 +0.16%      │▏     ▍      16.7B   22.3  ▉       589M  ─●────────   │
+ │  360     Life360               Tech     A$19.89 -2.43%   ▐██│      ▏       3.4B   23.4  ▏       5.2M  ─●────────   │
+ │  DELL    Dell Technologies     Tech      451.71 -4.58% ▐████│      █▍      287B   26.3  ██▎     3.8B  ──────●───   │
+ ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+   NVDA  ❯ command:  EQS · MOST · GC · WIRP · NVDA GP · esc back
+  EQS   ↑↓ j k row  ⏎ load  ← → sort  - flip  1-5 filters  0 reset  tab next screen  esc back
+                                                                             yfinance ~15m delayed · 0m ago BTC ● LIVE

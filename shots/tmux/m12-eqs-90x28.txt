@@ -1,0 +1,28 @@
+
+  EQS   S&P 500 + ASX 200   699/703 quoted   Yahoo ~15m delayed · 36s ago   ASX cap in
+ ╭──────────────────────────────────────────────────────────────────────────────────────╮
+ │  Energy +1.9   Util +1.2   Stapl +0.9   RE +0.4   Fin +0.3   Indu -0.1               │
+ │  1 ALL  2 all  3 P/E any  4 cap any  5 move any                           699 match  │
+ │  TICKER                   PRICE    CHG             MKT CAP ▼       P/E  52W RANGE    │
+ │  NVDA    Nvidia          214.13 -1.43%    ▐█│      ██████  5.2T   27.1  ──────●───   │
+ │  AAPL    Apple Inc.      343.46 +0.43%      │▍     █████▉  5.0T   39.4  ─────────●   │
+ │  GOOGL   Alphabet…       340.59 -2.47%   ▐██│      █████▍  4.2T   17.1  ─────●────   │
+ │  GOOG    Alphabet…       336.91 -2.32%   ▐██│      █████▍  4.1T   16.9  ─────●────   │
+ │  MSFT    Microsoft       529.05 -1.93%    ██│      █████▎  3.9T   29.5  ────────●─   │
+ │  AMZN    Amazon          250.00 -1.87%    ██│      ████▍   2.7T   20.1  ─────●────   │
+ │  META    Meta Platf…     709.33 -3.72%  ▐███│      ███▌    1.8T   26.7  ───────●──   │
+ │  AVGO    Broadcom        328.75 -4.52% ▐████│      ███▎    1.6T   42.0  ──●───────   │
+ │  TSLA    Tesla, Inc.     354.72 -2.13%    ██│      ███▏    1.4T  328.4  ───●──────   │
+ │  BRK.B   Berkshire…      532.02 +1.21%      │█▎    ██▉     1.1T   13.4  ────────●─   │
+ │  LLY     Lilly (Eli)   1,257.03 +0.43%      │▍     ██▊     1.1T   42.2  ────────●─   │
+ │  MU      Micron…         878.84 -5.63% █████│      ██▋     994B   11.8  ──────●───   │
+ │  WMT     Walmart         118.81 +0.80%      │▊     ██▋     945B   43.0  ─────●────   │
+ │  JPM     JPMorgan…       339.72 +1.25%      │█▎    ██▌     902B   14.2  ──────●───   │
+ │  AMD     Advanced…       528.75 -5.95% █████│      ██▌     863B  134.9  ───────●──   │
+ │  V       Visa Inc.       402.61 +0.72%      │▊     ██▎     756B   34.3  ─────────●   │
+ │  XOM     ExxonMobil      178.98 +2.46%      │██▌   ██▎     736B   23.0  ─────────●   │
+ │  JNJ     Johnson &…      255.56 +0.90%      │▉     ██▏     616B   38.8  ───────●──   │
+ ╰──────────────────────────────────────────────────────────────────────────────────────╯
+   NVDA  ❯ command:  EQS · MOST · GC · WIRP · NVDA GP · esc back
+  EQS   ↑↓ j k row  ⏎ load  ← → sort  - flip  1-5 filters  0 reset  tab next screen
+                                                                      delayed BTC ● LIVE

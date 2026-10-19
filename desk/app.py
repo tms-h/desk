@@ -25,6 +25,7 @@ from . import palette as P
 from . import expr as E
 from . import sources as S
 from .alerts import AlertsScreen
+from .market import MARKET_FUNCS, open_market
 from .research import OmonScreen, ResearchScreen, SkewScreen
 
 from .research_fund import AnrScreen, DesScreen, EeScreen, FaScreen, HivgScreen
@@ -81,6 +82,7 @@ FUNCS = {
 SEC_FUNCS = ("GP", "N", "DES", "OMON", "SKEW", "HIVG", "FA", "EE", "ANR") + RV.SEC_FUNCS
 from . import layout as _LY  # noqa: E402
 
+FUNCS.update(MARKET_FUNCS)
 _LY.register_funcs(list(FUNCS) + list(RESEARCH_SCREENS))
 
 ET = ZoneInfo("America/New_York")
@@ -394,6 +396,7 @@ def help_body() -> Text:
     row("DES FA", "fundamentals; FA: [ ] statement, p annual/quarterly")
     row("EE ANR", "estimates; analyst ratings and targets (tab swaps)")
     row(" ".join(RV.FUNCS), "relative value: forwards, events, NAV, ADR, futures basis")
+    row("EQS MOST GC", "market screens (and WIRP): esc back, tab cycles them")
     row("esc", "clear command, back to the watchlist")
     row("ctrl+q", "quit")
     head("Lists (watchlist, portfolio, news)")
@@ -737,7 +740,7 @@ class DeskApp(App):
         view = [("[ ]", "view")] if self.views else []
         if isinstance(f, Input):
             mode, h = "CMD", [("⏎", "run"), ("tab", "complete"), ("↑↓", "pick"), ("esc", "cancel"),
-                              ("GP N DES FA EE ANR OMON SKEW HIVG LP ALRT TOP", "functions")]
+                              ("GP N DES OMON SKEW LP EQS MOST TOP", "functions")]
         elif isinstance(f, TopStrip):
             mode, h = "MARKETS", [("←→ h l", "index"), ("↓ ⏎", "watchlist"), ("1-5", "range"),
                                   ("N⏎", "its news"), ("TOP⏎", "top news")] + view + tail
@@ -1102,6 +1105,9 @@ class DeskApp(App):
                 status.flash(f"{self.sec.ticker} has no listed options here (stocks, ETFs, SPX, NDX)")
                 return True
             self.open_research(func, self.sec)
+        elif func in MARKET_FUNCS:
+            open_market(self, func)
+            return True
         elif func == "ADD":
             self.watch_add(self.sec)
             return True
