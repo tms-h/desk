@@ -163,6 +163,8 @@ pub struct App {
     pub status_msg: Option<(String, Instant)>,
     /// The command ⏎ (or a click on the flash) runs while the flash is up: "EWJ OMON".
     pub status_go: Option<String>,
+    /// OMON card label under the mouse (key, its rect last frame): its explanation box is open.
+    pub explain_hover: Option<(&'static str, ratatui::layout::Rect)>,
     pub flash: HashMap<String, (Instant, i8)>,
     pub modal: Option<Modal>,
     pub quit: bool,
@@ -243,6 +245,7 @@ impl App {
             shape: Shape::of(w, h),
             status_msg: None,
             status_go: None,
+            explain_hover: None,
             flash: HashMap::new(),
             modal: None,
             quit: false,

@@ -183,6 +183,10 @@ pub struct Research {
     /// FWD strike-table scroll; None = centred on spot (fwd_auto, as last drawn).
     pub fwd_top: Option<usize>,
     pub fwd_auto: std::cell::Cell<usize>,
+    /// OMON `?`: the card label whose explanation is open (←→ move it); None = closed.
+    pub explain: Option<&'static str>,
+    /// OMON card labels as last drawn, in order (for ←→).
+    pub card_keys: std::cell::RefCell<Vec<&'static str>>,
     /// OVDV: selected expiry row, delta (true) or moneyness axis.
     pub ovdv_row: usize,
     pub ovdv_delta: bool,
@@ -411,6 +415,8 @@ impl App {
                     next_refresh: Instant::now() + REFRESH,
                     fwd_top: None,
                     fwd_auto: std::cell::Cell::new(0),
+                    explain: None,
+                    card_keys: Default::default(),
                     ovdv_row: 0,
                     ovdv_delta: true,
                     osa_text: None,
@@ -893,6 +899,7 @@ impl App {
         let fwd = func == Func::Fwd;
         let fwd_move = |r: &mut Research, d: i64| r.fwd_top = Some((r.fwd_top.unwrap_or(r.fwd_auto.get()) as i64 + d).max(0) as usize);
         match k.code {
+            KeyCode::Esc if omon && r.explain.is_some() => r.explain = None,
             KeyCode::Esc => {
                 self.research = None;
                 self.focus_list();
@@ -908,6 +915,18 @@ impl App {
             KeyCode::Char('p') if func == Func::Fa && !ctrl => {
                 r.fa_quarterly = !r.fa_quarterly;
                 self.fund_load();
+            }
+            KeyCode::Char('?') if omon => {
+                r.explain = if r.explain.is_some() { None } else { r.card_keys.borrow().first().copied().or(Some("delta")) };
+            }
+            KeyCode::Left | KeyCode::Right if omon && !ctrl && r.explain.is_some() => {
+                let keys = r.card_keys.borrow();
+                let i = keys.iter().position(|k| Some(*k) == r.explain).unwrap_or(0) as i32;
+                let d = if k.code == KeyCode::Left { -1 } else { 1 };
+                let n = keys.len().max(1) as i32;
+                let next = keys.get(((i + d).rem_euclid(n)) as usize).copied();
+                drop(keys);
+                r.explain = next.or(r.explain);
             }
             KeyCode::Up | KeyCode::Char('k') if omon && !ctrl => self.move_strike(-1),
             KeyCode::Down | KeyCode::Char('j') if omon && !ctrl => self.move_strike(1),

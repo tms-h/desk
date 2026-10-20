@@ -32,4 +32,4 @@
  │  AVGO  ❯ type a command:  NVDA GP 6M  ·  SPX N  ·  TOP  ·  ? help                                                  │
  ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
   NEWS   ↑↓ j k story  ⏎ read  esc back  [ ] view  tab panel  ? help  ^P search
-  ● NYSE CLOSED  opens Mon 21:30 AWST            NY 23:15:11   HK 11:15   PER 11:15            SIMULATED · 15m delayed
+  ● NYSE OPEN  closes in 5h 13m   NY 10:46:39   LDN 15:46   HK 22:46   PER 22:46   SYD 01:46   SIMULATED · 15m delayed

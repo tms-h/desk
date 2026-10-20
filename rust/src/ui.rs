@@ -1086,7 +1086,17 @@ fn hints_for(app: &App) -> (&'static str, Vec<(&'static str, &'static str)>) {
             return ("EDIT", vec![("⏎", "apply"), ("esc", "stop editing"), ("^U", "clear")]);
         }
         let mut h = crate::ui_opt::hints(r.func);
-        h.extend(tail);
+        if r.func == crate::research::Func::Omon {
+            // `?` explains the card here; the other hints still say what they do
+            if r.explain.is_some() {
+                h = vec![("←→", "field"), ("↑↓ j k", "strike"), ("? esc", "close")];
+            } else {
+                h.push(("?", "explain"));
+            }
+            h.push(("^P", "search"));
+        } else {
+            h.extend(tail);
+        }
         return (r.func.label(), h);
     }
     let mode = match app.focus {

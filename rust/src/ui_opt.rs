@@ -439,10 +439,27 @@ pub(crate) fn draw_omon(buf: &mut Buffer, a: Rect, app: &App, r: &Research) {
     let cur = r.index(ch);
     table(buf, a.x, y0, tw, th, ch, cur, &r.flash);
     let row = &ch.rows[cur];
-    if card_right {
-        card_v(buf, a.x + tw as u16 + 2, y0, card_w, ch, row);
+    let labels = if card_right {
+        card_v(buf, a.x + tw as u16 + 2, y0, card_w, ch, row)
     } else if card_h > 0 {
-        card_h_draw(buf, a.x, y0 + th as u16 + 1, w, ch, row);
+        card_h_draw(buf, a.x, y0 + th as u16 + 1, w, ch, row)
+    } else {
+        vec![]
+    };
+    for (key, rect) in &labels {
+        crate::mouse::add(*rect, crate::mouse::Hit::Explain(key));
+    }
+    // hover wins; else `?` mode shows the chosen label (the first one if it is not on screen)
+    let hovered = app.explain_hover.filter(|h| labels.contains(h));
+    *r.card_keys.borrow_mut() = labels.iter().map(|l| l.0).collect();
+    let pick = hovered.or_else(|| {
+        let k = r.explain?;
+        labels.iter().find(|l| l.0 == k).or(labels.first()).copied()
+    });
+    if let Some((key, at)) = pick {
+        let lab = if card_right { CARD_ROWS.iter().find(|k| k.0 == key).map(|k| k.1) } else { CARD_H.iter().find(|k| k.0 == key).map(|k| k.1) };
+        let lab = if key == "mid" && matches!(ch.quotes, O::Quotes::Last(_)) { "last" } else { lab.unwrap_or(key) };
+        explain_box(buf, a, at, card_right, key, lab, ch, row);
     }
 }
 
@@ -720,20 +737,22 @@ fn row_draw(buf: &mut Buffer, x: u16, y: u16, w: usize, r: &Row, c: &Ctx, is_atm
 // -------- detail card for the selected strike
 
 #[derive(Default)]
-struct Card {
-    mid: Option<f64>,
-    spread: Option<f64>,
-    spread_pct: Option<f64>,
-    spread_vol: Option<f64>,
-    iv: Option<f64>,
+pub(crate) struct Card {
+    pub(crate) mid: Option<f64>,
+    pub(crate) spread: Option<f64>,
+    pub(crate) spread_pct: Option<f64>,
+    pub(crate) spread_vol: Option<f64>,
+    pub(crate) iv: Option<f64>,
     /// bid IV, ask IV
-    iv_ba: (Option<f64>, Option<f64>),
-    g: Option<O::Greeks>,
-    oi: Option<f64>,
-    vol: Option<f64>,
-    be: Option<f64>,
-    be_pct: Option<f64>,
-    lot: Option<f64>,
+    pub(crate) iv_ba: (Option<f64>, Option<f64>),
+    pub(crate) g: Option<O::Greeks>,
+    pub(crate) oi: Option<f64>,
+    pub(crate) vol: Option<f64>,
+    pub(crate) be: Option<f64>,
+    pub(crate) be_pct: Option<f64>,
+    pub(crate) lot: Option<f64>,
+    /// IV borrowed from the other leg at this strike (put-call parity).
+    pub(crate) parity: bool,
 }
 
 fn card_of(ch: &Chain, r: &Row, call: bool) -> Card {
@@ -755,6 +774,7 @@ fn card_of(ch: &Chain, r: &Row, call: bool) -> Card {
         be,
         be_pct: be.map(|b| (b / ch.spot - 1.0) * 100.0),
         lot: mid.map(|m| m * 100.0),
+        parity: leg.parity,
     }
 }
 
@@ -807,7 +827,8 @@ const CARD_ROWS: [(&str, &str); 16] = [
     ("lot", "1 contract"),
 ];
 
-fn card_v(buf: &mut Buffer, x: u16, y: u16, w: usize, ch: &Chain, r: &Row) {
+fn card_v(buf: &mut Buffer, x: u16, y: u16, w: usize, ch: &Chain, r: &Row) -> Vec<(&'static str, Rect)> {
+    let mut labels = vec![];
     let (gc, gp) = (card_of(ch, r, true), card_of(ch, r, false));
     let mut p = Pen::new(buf, x, y, w as u16);
     p.s(&format!(" {} ", strike(r.strike)), st(Some(T::BG), Some(T::ACCENT), true));
@@ -820,16 +841,20 @@ fn card_v(buf: &mut Buffer, x: u16, y: u16, w: usize, ch: &Chain, r: &Row) {
     for (i, (key, lab)) in CARD_ROWS.iter().enumerate() {
         let mut p = Pen::new(buf, x, y + 3 + i as u16, w as u16);
         let lab = if last && *key == "mid" { "last" } else { lab };
+        if !lab.is_empty() {
+            labels.push((*key, Rect::new(x, y + 3 + i as u16, clen(lab) as u16, 1)));
+        }
         p.s(&lj(lab, lab_w), fg(T::DIM));
         let c = if matches!(*key, "be_pct" | "spread_pct") { T::MUTED } else { T::TEXT };
         for g in [&gc, &gp] {
             p.s(&rj(&card_fmt(key, g), col_w), fg(c));
         }
     }
+    labels
 }
 
 /// (key, label, width, keep): a narrow card drops the lowest `keep` first.
-const CARD_H: [(&str, &str, usize, u8); 15] = [
+pub(crate) const CARD_H: [(&str, &str, usize, u8); 15] = [
     ("mid", "mid", 8, 14),
     ("spread", "sprd", 7, 13),
     ("spread_vol", "σ sprd", 7, 10),
@@ -847,7 +872,8 @@ const CARD_H: [(&str, &str, usize, u8); 15] = [
     ("lot", "1 lot", 9, 8),
 ];
 
-fn card_h_draw(buf: &mut Buffer, x: u16, y: u16, w: usize, ch: &Chain, r: &Row) {
+fn card_h_draw(buf: &mut Buffer, x: u16, y: u16, w: usize, ch: &Chain, r: &Row) -> Vec<(&'static str, Rect)> {
+    let mut labels = vec![];
     let (gc, gp) = (card_of(ch, r, true), card_of(ch, r, false));
     let mut keys = CARD_H.to_vec();
     let lead = 12;
@@ -859,8 +885,14 @@ fn card_h_draw(buf: &mut Buffer, x: u16, y: u16, w: usize, ch: &Chain, r: &Row) 
     let mut p = Pen::new(buf, x, y + 1, w as u16);
     p.s(&lj(&format!(" {} ", strike(r.strike)), lead), st(Some(T::ACCENT), None, true));
     let last = matches!(ch.quotes, O::Quotes::Last(_));
+    let mut lx = x + lead as u16;
     for (key, lab, kw, _) in &keys {
         let lab = if last && *key == "mid" { "last" } else { lab };
+        if !lab.is_empty() {
+            let n = clen(lab) as u16;
+            labels.push((*key, Rect::new(lx + *kw as u16 - n, y + 1, n, 1)));
+        }
+        lx += *kw as u16;
         p.s(&rj(lab, *kw), fg(T::DIM));
     }
     for (row, (name, g, col)) in [("CALL", &gc, T::CALL), ("PUT", &gp, T::PUT)].into_iter().enumerate() {
@@ -868,6 +900,59 @@ fn card_h_draw(buf: &mut Buffer, x: u16, y: u16, w: usize, ch: &Chain, r: &Row) 
         p.s(&lj(&format!(" {name}"), lead), st(Some(col), None, true));
         for (key, _, kw, _) in &keys {
             p.s(&rj(&card_fmt(key, g), *kw), fg(if *key == "be_pct" { T::MUTED } else { T::TEXT }));
+        }
+    }
+    labels
+}
+
+/// The explanation box for card `key`, next to its label `at`, clipped to `area`: above a bottom-card
+/// label, left of a side-card label.
+fn explain_box(buf: &mut Buffer, area: Rect, at: Rect, side: bool, key: &str, lab: &str, ch: &Chain, r: &Row) {
+    let Some(meaning) = crate::explain::meaning(key) else { return };
+    let exp = short_date(ch.expiry);
+    let cards = [(true, card_of(ch, r, true)), (false, card_of(ch, r, false))];
+    let sym = ch.symbol.trim_start_matches('^');
+    let worked: Vec<(bool, String)> = cards
+        .iter()
+        .filter_map(|(call, c)| {
+            let e = crate::explain::Ex { sym, strike: r.strike, spot: ch.spot, t: ch.t, expiry: &exp, call: *call, c };
+            crate::explain::worked(key, &e).map(|s| (*call, s))
+        })
+        .collect();
+    // inner width: the longest line, capped by the area (border + one space each side)
+    let lead = 6; // "CALL  "
+    let cap = (area.width as usize).saturating_sub(4).max(8);
+    let longest = worked
+        .iter()
+        .flat_map(|(_, s)| s.split('\n').map(|l| clen(l) + lead))
+        .chain([clen(meaning)])
+        .max()
+        .unwrap_or(0);
+    let iw = longest.min(cap);
+    let mut lines: Vec<Vec<(String, Style)>> = vec![];
+    for l in crate::explain::wrap(meaning, iw) {
+        lines.push(vec![(l, fg(T::MUTED))]);
+    }
+    for (call, s) in &worked {
+        let (name, col) = if *call { ("CALL", T::CALL) } else { ("PUT", T::PUT) };
+        for (i, l) in crate::explain::wrap(s, iw.saturating_sub(lead)).into_iter().enumerate() {
+            let head = if i == 0 { lj(name, lead) } else { " ".repeat(lead) };
+            lines.push(vec![(head, st(Some(col), None, true)), (l, fg(T::TEXT))]);
+        }
+    }
+    let (bw, bh) = ((iw + 4) as u16, (lines.len() + 2) as u16);
+    let (bw, bh) = (bw.min(area.width), bh.min(area.height));
+    let (x, y) = if side {
+        (at.x.saturating_sub(bw + 1).max(area.x), at.y.min(area.bottom().saturating_sub(bh)).max(area.y))
+    } else {
+        (at.x.min(area.right().saturating_sub(bw)).max(area.x), at.y.saturating_sub(bh).max(area.y))
+    };
+    let b = Rect::new(x, y, bw, bh).intersection(area);
+    let inner = ui::panel(buf, b, &Ln::new().s(lab, fg(T::ACCENT)), "", true);
+    for (i, l) in lines.iter().enumerate().take(inner.height as usize) {
+        let mut p = Pen::new(buf, inner.x, inner.y + i as u16, inner.width);
+        for (t, s) in l {
+            p.s(t, *s);
         }
     }
 }
