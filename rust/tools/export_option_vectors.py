@@ -49,10 +49,13 @@ def leg_in(leg):
     return {"bid": leg.bid, "ask": leg.ask, "last": leg.last, "vol": leg.vol, "oi": leg.oi, "yiv": leg.yiv}
 
 
-def leg_out(leg):
+def leg_out(ch, row, call):
+    leg = row.call if call else row.put
     if leg is None:
         return None
+    bid_iv, ask_iv = O.quote_ivs(ch, row, call)
     return {"iv": leg.iv, "delta": leg.delta, "gamma": leg.gamma, "parity": leg.parity, "wide": leg.wide,
+            "spread_vol": leg.spread_vol, "bid_iv": bid_iv, "ask_iv": ask_iv, "heat": O.spread_heat(leg.spread_vol),
             "usable": leg.usable}
 
 
@@ -94,7 +97,7 @@ def chain_case(name, ch):
     O.enrich(src)
     sm = O.smile(src)
     inp.update({
-        "out": [{"call": leg_out(r.call), "put": leg_out(r.put)} for r in src.rows],
+        "out": [{"call": leg_out(src, r, True), "put": leg_out(src, r, False)} for r in src.rows],
         "atm_index": O.atm_index(src), "atm_iv": O.atm_iv(src), "rr25": O.rr25(src),
         "c25": O.iv_at_delta(src, 0.25, True), "p25": O.iv_at_delta(src, -0.25, False),
         "smile": {"kept": sm[2], "dropped": sm[3]}, "smile_curve": O.smile_curve(src),

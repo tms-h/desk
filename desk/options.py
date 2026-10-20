@@ -83,6 +83,7 @@ class Leg:
     gamma: float | None = None
     parity: bool = False         # ITM leg: IV borrowed from the OTM leg (put-call parity)
     wide: bool = False           # spread wider than MAX_SPREAD_VOL vol points
+    spread_vol: float | None = None  # bid/ask spread in vol points (spread ÷ vega)
 
     @property
     def spread(self) -> float | None:
@@ -157,10 +158,26 @@ def enrich(ch: Chain) -> Chain:
             if vol and 0.01 < vol < 5:
                 leg.delta, leg.gamma = bs_greeks(call, ch.spot, row.strike, ch.t, ch.r, ch.q, vol)
                 vega = leg.gamma * ch.spot ** 2 * vol * ch.t / 100  # per vol point (vega = gamma S^2 vol T)
-                leg.wide = leg.spread is not None and vega > 0 and leg.spread / vega > MAX_SPREAD_VOL
+                leg.spread_vol = leg.spread / vega if leg.spread is not None and vega > 0 else None
+                leg.wide = leg.spread_vol is not None and leg.spread_vol > MAX_SPREAD_VOL
         if itm is not None and otm is not None and otm.wide:
             itm.wide = True  # its IV came from that unreliable mid
     return ch
+
+
+def spread_heat(sv: float | None) -> float:
+    """0..1 tint for a spread of `sv` vol points: 0 at 1 point or tighter, 1 at MAX_SPREAD_VOL (log scale)."""
+    if sv is None or sv <= 1:
+        return 0.0
+    return min(1.0, math.log(sv) / math.log(MAX_SPREAD_VOL))
+
+
+def quote_ivs(ch: Chain, row: Row, call: bool) -> tuple[float | None, float | None]:
+    """(bid IV, ask IV): each side of the quote solved on its own; None where it has no price or no IV."""
+    leg = row.call if call else row.put
+    if leg is None:
+        return None, None
+    return tuple(implied_vol(call, p, ch.spot, row.strike, ch.t, ch.r, ch.q) if p else None for p in (leg.bid, leg.ask))
 
 
 def atm_index(ch: Chain) -> int:

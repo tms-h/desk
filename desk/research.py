@@ -263,7 +263,8 @@ from .chart import _lerp_hex  # noqa: E402
 TERM_MAX = 14
 TICKS = " ▁▂▃▄▅▆▇█"
 GUIDE = "#1a1f28"
-WIDE = "#9a6a34"  # bid/ask text when the spread is very wide (>12% of mid)
+WIDE = "#9a6a34"  # bid/ask cell tint at a spread of MAX_SPREAD_VOL vol points
+WIDE_MIX = 0.4   # how far the widest spread pulls the cell toward WIDE
 
 
 def chip(label: str, value: str, colour: str = P.TEXT) -> Text:
@@ -729,12 +730,11 @@ class OmonBody(Widget, can_focus=True):
                             c.append(f"{leg.iv * 100:.0f}".rjust(wd), _st(P.TEXT, _lerp_hex("#12263a", "#3d2412", x)))
                     else:
                         c.append("·".rjust(wd), _st(P.DIM, bg))
-                else:  # bid / ask, coloured by spread: tight bright, wide dim, very wide warm
+                else:  # bid / ask, tinted warm by the spread in vol points
                     v = getattr(leg, name) if leg is not None else None
-                    sp = leg.spread_pct if leg is not None else None
-                    fg = P.DIM if not ok else P.TEXT if sp is not None and sp <= 0.04 else \
-                        P.MUTED if sp is not None and sp <= 0.12 else WIDE
-                    fbg = bg
+                    heat = O.spread_heat(leg.spread_vol) if leg is not None else 0.0
+                    fg = P.TEXT if ok else P.DIM
+                    fbg = _lerp_hex(bg or P.PANEL, WIDE, WIDE_MIX * heat) if heat else bg
                     fl = flash.get((r.strike, call, name))
                     if fl and now - fl[0] < 0.8:
                         fbg = _lerp_hex(P.UP if fl[1] > 0 else P.DOWN, P.PANEL, 0.55)
@@ -771,7 +771,9 @@ class OmonBody(Widget, can_focus=True):
         g = O.bs_full(call, ch.spot, r.strike, ch.t, ch.r, ch.q, vol) if vol else {}
         mid = leg.mid or leg.last
         be = (r.strike + mid if call else r.strike - mid) if mid else None
+        ivs = O.quote_ivs(ch, r, call)
         return {"mid": mid, "iv": leg.iv, **g, "oi": leg.oi, "vol": leg.vol, "be": be,
+                "spread_vol": leg.spread_vol, "iv_ba": ivs if any(ivs) else None,
                 "spread": leg.spread, "spread_pct": leg.spread_pct * 100 if leg.spread_pct is not None else None,
                 "be_pct": (be / ch.spot - 1) * 100 if be else None, "lot": mid * 100 if mid else None}
 
@@ -784,11 +786,19 @@ class OmonBody(Widget, can_focus=True):
             "gamma": lambda: f"{v:.4f}", "theta": lambda: f"{v:+.2f}", "vega": lambda: f"{v:.2f}", "rho": lambda: f"{v:+.2f}",
             "oi": lambda: _compact(v), "vol": lambda: _compact(v), "be": lambda: _px(v),
             "be_pct": lambda: f"{v:+.1f}%", "lot": lambda: f"${v:,.0f}",
-            "spread": lambda: _px(v), "spread_pct": lambda: f"{v:.1f}%",
+            "spread": lambda: _px(v), "spread_pct": lambda: f"{v:.1f}%", "spread_vol": lambda: f"{v:.1f}",
+            "iv_ba": lambda: "/".join(f"{x * 100:.1f}" if x else "–" for x in v),
         }[key]()
 
-    ROWS = [("mid", "mid"), ("spread", "spread"), ("spread_pct", ""), ("iv", "IV"), ("delta", "Δ"), ("gamma", "Γ"), ("theta", "Θ /day"), ("vega", "vega"), ("rho", "ρ"),
+    ROWS = [("mid", "mid"), ("spread", "spread"), ("spread_pct", ""), ("spread_vol", "spread σ"), ("iv", "IV"), ("iv_ba", "IV b/a"), ("delta", "Δ"), ("gamma", "Γ"), ("theta", "Θ /day"), ("vega", "vega"), ("rho", "ρ"),
             ("oi", "OI"), ("vol", "VOL"), ("be", "breakeven"), ("be_pct", ""), ("lot", "1 contract")]
+
+    # (key, label, width); a narrow card drops the lowest CARD_H_KEEP first
+    CARD_H = [("mid", "mid", 8), ("spread", "sprd", 7), ("spread_vol", "σ sprd", 7), ("iv", "IV", 7), ("iv_ba", "IV b/a", 11),
+              ("delta", "Δ", 7), ("gamma", "Γ", 8), ("theta", "Θ/d", 7), ("vega", "vega", 6), ("rho", "ρ", 7), ("oi", "OI", 7),
+              ("vol", "VOL", 7), ("be", "b/e", 8), ("be_pct", "", 7), ("lot", "1 lot", 9)]
+    CARD_H_KEEP = {"iv_ba": 0, "be_pct": 1, "theta": 2, "vega": 3, "rho": 4, "oi": 5, "vol": 6, "be": 7, "lot": 8,
+                   "gamma": 9, "spread_vol": 10, "delta": 11, "iv": 12, "spread": 13, "mid": 14}
 
     def _card_v(self, ch: O.Chain, r: O.Row, w: int) -> Text:
         gc, gp = self._greeks(ch, r, True), self._greeks(ch, r, False)
@@ -809,12 +819,10 @@ class OmonBody(Widget, can_focus=True):
 
     def _card_h(self, ch: O.Chain, r: O.Row, w: int) -> Text:
         gc, gp = self._greeks(ch, r, True), self._greeks(ch, r, False)
-        keys = [("mid", "mid", 8), ("spread", "sprd", 7), ("iv", "IV", 7), ("delta", "Δ", 7), ("gamma", "Γ", 8), ("theta", "Θ/d", 7),
-                ("vega", "vega", 6), ("rho", "ρ", 7), ("oi", "OI", 7), ("vol", "VOL", 7), ("be", "b/e", 8), ("be_pct", "", 7),
-                ("lot", "1 lot", 9)]
+        keys = [k[:3] for k in self.CARD_H]
         lead = 12
         while sum(k[2] for k in keys) + lead > w and len(keys) > 4:
-            keys.pop(5 if len(keys) > 5 else -1)
+            keys.remove(min(keys, key=lambda k: self.CARD_H_KEEP[k[0]]))
         out = Text(no_wrap=True)
         out.append("─" * w, _st(GUIDE))
         out.append("\n")
