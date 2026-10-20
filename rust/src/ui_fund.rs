@@ -411,7 +411,7 @@ pub fn chips(app: &App, r: &Research) -> Vec<Ln> {
                 items.push(chip("IV30", &pctf(Some(iv), 0, false), T::ACCENT));
                 if let Some(rv) = rv20 {
                     let sp = iv - rv;
-                    crate::explain::set_worked("IV−RV", || crate::explain::iv_rv_line(&pctf(Some(iv), 0, false), &pctf(Some(rv), 0, false), &format!("{:+.0}", sp * 100.0)));
+                    crate::explain::set_worked("IV−RV", || crate::explain::iv_rv_line(iv * 100.0, rv * 100.0, &format!("{:+.0}", sp * 100.0)));
                     items.push(chip("IV−RV", &format!("{:+.0}", sp * 100.0), if sp > 0.0 { GOOD } else { BAD }));
                 }
             }

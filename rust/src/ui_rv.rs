@@ -407,7 +407,7 @@ fn fwd_table(r: &Research, pr: &Parity, w: usize, h: i64) -> Vec<Ln> {
         .s(rj("STRIKE", kw) + " ", fg(T::DIM))
         .s(format!("{} {}  ", rj("C mid", mw), rj("P mid", mw)), fg(T::DIM));
     if let Some(n) = rows.iter().filter(|x| x.near).min_by(|a, b| (a.k - pr.s).abs().total_cmp(&(b.k - pr.s).abs())) {
-        crate::explain::set_worked("F*", || format!("{}\n↳ one strike; F* = the median over near strikes", crate::explain::fwd_line(&crate::ui_opt::strike(n.k), &px(n.cm), &px(n.pm), (pr.r * pr.t).exp(), &px(n.k + (n.cm - n.pm) * (pr.r * pr.t).exp()))));
+        crate::explain::set_worked("F*", || format!("{}\n↳ one strike; F* = the median over near strikes", crate::explain::fwd_line(&crate::ui_opt::strike(n.k), n.cm, n.pm, (pr.r * pr.t).exp(), &px(n.k + (n.cm - n.pm) * (pr.r * pr.t).exp()))));
     }
     let lab = format!("F*  {}", px(f));
     let lpad = (plot_w as i64 - clen(&lab) as i64).div_euclid(2);
@@ -731,12 +731,11 @@ fn ovdv_body(app: &App, r: &Research, w: usize, h: usize) -> Vec<Ln> {
             if side_w > 0 && vals.is_some() && sub == mid {
                 let (atm, rr, fly) = ovdv_side(side);
                 let a = atm.filter(|v| *v != 0.0).map(|v| format!("{:.1}", v * 100.0)).unwrap_or("·".into());
-                if let (true, Some(p), Some(c)) = (sel, side[0], side[2]) {
-                    // the grid's 25Δ cells and ATM column as shown
-                    let (c, p) = (format!("{:.0}", c * 100.0), format!("{:.0}", p * 100.0));
+                if let (true, Some(p), Some(av), Some(c)) = (sel, side[0], side[1], side[2]) {
+                    // the grid's 25Δ cells (whole points) and ATM column (one decimal), finer if needed
                     let (rs, fs) = (signed(rr.map(|x| x * 100.0), 1), signed(fly.map(|x| x * 100.0), 1));
-                    crate::explain::set_worked("RR25", || crate::explain::rr_line(&c, &p, &rs));
-                    crate::explain::set_worked("FLY25", || crate::explain::fly_line(&c, &p, &a, &fs));
+                    crate::explain::set_worked("RR25", || crate::explain::rr_line(c * 100.0, p * 100.0, 0, &rs));
+                    crate::explain::set_worked("FLY25", || crate::explain::fly_line(c * 100.0, p * 100.0, av * 100.0, 0, 1, &fs));
                 }
                 t.push(format!("   {}", rj(&a, 6)), fg(if sel { T::ACCENT } else { T::TEXT }));
                 let rc = match rr {
@@ -912,7 +911,7 @@ fn osa_chips(app: &App, r: &Research) -> Vec<Ln> {
         let g = M::net_greeks(&b.legs, b.s, b.r, b.q);
         let cost: f64 = b.legs.iter().map(|x| M::leg_value(x, b.s, b.r, b.q, 0.0, 0.0)).sum();
         let (ds, dd) = (signed_commas(g.delta, 0), money(g.dollar_delta));
-        crate::explain::set_worked("$Δ", || crate::explain::dollar_delta_line(&ds, &px(b.s), &dd));
+        crate::explain::set_worked("$Δ", || crate::explain::dollar_delta_line(g.delta, b.s, &dd));
         items.push(chip("Δ", &format!("{ds} sh"), T::TEXT));
         items.push(chip("$Δ", &dd, T::TEXT));
         items.push(chip("Γ", &signed_commas(g.gamma, 1), T::TEXT));
@@ -1179,7 +1178,7 @@ fn em_main(a: Option<&Em>, err: bool, w: usize, h: usize) -> Vec<Ln> {
     match (a.mv.filter(|m| *m != 0.0), a.spot.filter(|s| *s != 0.0)) {
         (Some(mv), Some(spot)) => {
             if let Some(st) = a.straddle {
-                crate::explain::set_worked("IMPLIED", || crate::explain::straddle_line(&px(st), &px(spot), &format!("±{:.1}%", mv * 100.0)));
+                crate::explain::set_worked("IMPLIED", || crate::explain::straddle_line(st, spot, &format!("±{:.1}%", mv * 100.0)));
             }
             let post = a.post.map(|d| d.format("%m-%d").to_string()).unwrap_or_default();
             let dte = a.post_dte.map(|d| d.to_string()).unwrap_or_default();
@@ -1531,7 +1530,7 @@ fn etf_table(app: &App, r: &Research, snap: &HashMap<String, EtfRow>, w: usize) 
                     match (etf_premium(app, Some(d)), d.price, d.nav) {
                         ((Some(_), false), Some(p), Some(n)) => {
                             let bp = signed(etf_premium(app, Some(d)).0, 1);
-                            crate::explain::set_worked("bp", || crate::explain::prem_line(&s.replace(".AX", ""), &px(p), "NAV", &px(n), &bp))
+                            crate::explain::set_worked("bp", || crate::explain::prem_line(&s.replace(".AX", ""), p, "NAV", n, &bp))
                         }
                         ((Some(_), true), ..) => crate::explain::set_worked("bp", || "↳ NAV rolled forward by the basket's move today".into()),
                         _ => {}
@@ -1765,7 +1764,7 @@ fn adr_table(app: &App, rows: &[AdrRow], cur: usize, w: usize, h: usize) -> Vec<
             continue;
         };
         if sel {
-            crate::explain::set_worked("PREM bp", || crate::explain::prem_line(&r.adr, &px(r.adr_px), "parity", &px(r.parity), &signed(Some(prem), 0)));
+            crate::explain::set_worked("PREM bp", || crate::explain::prem_line(&r.adr, r.adr_px, "parity", r.parity, &signed(Some(prem), 0)));
         }
         t.push(rj(&px(r.adr_px), num), st(Some(T::TEXT), bg, false));
         t.push(rj(&px(r.parity), num), st(Some(T::MUTED), bg, false));
@@ -1959,7 +1958,7 @@ fn fvd_table(rows: &[FvdRow], cur: usize, w: usize) -> Vec<Ln> {
             t.push(lj(&r.idx, 8), st(Some(T::MUTED), bg, false));
         }
         if sel && r.at.is_some() {
-            crate::explain::set_worked("RICH/CHEAP pt", || crate::explain::rich_line(&signed(Some(r.basis), 2), &signed(Some(r.fair_basis), 2), &signed(Some(r.mis), 2)));
+            crate::explain::set_worked("RICH/CHEAP pt", || crate::explain::rich_line(r.basis, r.fair_basis, &signed(Some(r.mis), 2)));
         }
         let Some((_, f, s)) = r.at else {
             t.push(rj("no data", 11), st(Some(T::DIM), bg, false));

@@ -227,8 +227,7 @@ pub(crate) fn chips(app: &App, r: &Research, room: usize) -> Ln {
         items.push(chip("ATM IV", &atm.map(|a| format!("{:.0}%", a * 100.0)).unwrap_or("–".into()), T::ACCENT));
         let rr = O::rr25(ch).map(|v| format!("{:+.1}", v * 100.0).replace('-', "−")).unwrap_or("–".into());
         if let (Some(c), Some(p)) = (O::iv_at_delta(ch, 0.25, true), O::iv_at_delta(ch, -0.25, false)) {
-            // the 25Δ IVs are not on screen: two decimals, so the chip's RR adds up
-            crate::explain::set_worked("RR", || crate::explain::rr_line(&format!("{:.2}", c * 100.0), &format!("{:.2}", p * 100.0), &rr));
+            crate::explain::set_worked("RR", || crate::explain::rr_line(c * 100.0, p * 100.0, 0, &rr));
         }
         items.push(chip("RR", &rr, T::TEXT));
         items.push(chip("", &format!("{}d", O::dte(ch.expiry, Utc::now())), T::TEXT));

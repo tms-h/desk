@@ -1,48 +1,48 @@
 
-  MOST   most active · gainers · losers                                                                                                                                   Yahoo ~15m delayed · 17s ago
+  MOST   most active · gainers · losers                                                                                                                                   Yahoo ~15m delayed · 16s ago
  ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
  │  S&P 500   ASX 200                                                                                                                                                                                 │
  │                                                                                                                                                                                                    │
- │  ACTIVE  503                                                      GAINERS  399                                                     LOSERS  103                                                     │
- │  MU    Micron Technology     910.55  +0.62%  ██████████ 10.2B     EFX   Equifax                  176.71 +11.44%  ██████████████    GM    General Motors            76.81  -7.18%  ██████████████   │
- │  ╭─ ACTIVE ──────────────────╮17.09  +0.00%  █████████▍  9.1B     HAS   Hasbro                   104.56  +6.16%  ███████▌          DVA   DaVita                   174.44  -6.72%  █████████████▏   │
- │  │ most dollars traded today │73.91  +1.59%  ████████    6.6B     MMM   3M                       170.37  +5.16%  ██████▎           HWM   Howmet Aerospace         208.94  -5.04%  █████████▉       │
- │  ╰───────────────────────────╯90.19  -2.16%  ███████▌    5.7B     CRL   Charles River…           315.44  +5.14%  ██████▎           GE    GE Aerospace             298.32  -4.16%  ████████▏        │
- │  SNDK  Sandisk             1,379.69  +0.63%  ███████▏    5.1B     NOC   Northrop Grumman         536.60  +5.08%  ██████▎           FIX   Comfort Systems USA    1,408.74  -3.78%  ███████▍         │
- │  INTC  Intel                  93.27  +1.34%  ██████▊     4.6B     IT    Gartner                  217.40  +4.66%  █████▊            BAX   Baxter International      24.11  -3.50%  ██████▉          │
- │  AMZN  Amazon                263.20  +0.29%  ██████▋     4.5B     BIIB  Biogen                   244.08  +4.54%  █████▌            PWR   Quanta Services          600.49  -2.90%  █████▋           │
- │  AMD   Advanced Micro…       542.51  +0.83%  ██████▋     4.4B     SKYD  Skydance Corporation       7.11  +4.49%  █████▌            KLAC  KLA Corporation          162.15  -2.56%  █████            │
- │  AAPL  Apple Inc.            340.66  -0.67%  ██████▌     4.3B     LLY   Lilly (Eli)            1,295.68  +4.46%  █████▌            LRCX  Lam Research             265.25  -2.55%  █████            │
- │  MSFT  Microsoft             531.89  -0.30%  █████▏      2.6B     AXON  Axon Enterprise          400.07  +4.43%  █████▍            PH    Parker Hannifin          942.05  -2.51%  ████▉            │
- │  GOOGL Alphabet Inc.…        341.48  -0.78%  ████▋       2.2B     BMY   Bristol Myers Squibb      61.33  +4.25%  █████▎            RL    Ralph Lauren…            372.63  -2.39%  ████▋            │
- │  AVGO  Broadcom              334.89  +0.09%  ████▋       2.2B     MSCI  MSCI                     587.39  +4.24%  █████▎            EME   Emcor                    700.62  -2.26%  ████▍            │
- │  MRVL  Marvell Technology    241.55  +1.88%  ████▌       2.1B     BX    Blackstone Inc.          111.41  +4.03%  ████▉             META  Meta Platforms           690.19  -2.16%  ████▎            │
- │  LITE  Lumentum              822.49  -1.44%  ████▌       2.1B     CSGP  CoStar Group              32.99  +3.71%  ████▌             GPC   Genuine Parts Company    127.41  -2.13%  ████▏            │
- │  LLY   Lilly (Eli)         1,295.68  +4.46%  ████▍       2.0B     LEN   Lennar                    78.62  +3.62%  ████▍             ETN   Eaton Corporation        383.91  -1.94%  ███▊             │
- │  GOOG  Alphabet Inc.…        337.66  -0.73%  ████▎       1.9B     HLT   Hilton Worldwide         358.58  +3.62%  ████▍             WAB   Wabtec                   281.19  -1.93%  ███▊             │
- │  MRNA  Moderna               234.25  +3.25%  ████▏       1.8B     UNH   UnitedHealth Group       421.57  +3.61%  ████▍             AMAT  Applied Materials        405.60  -1.82%  ███▌             │
- │  ORCL  Oracle Corporation    132.44  +2.20%  ███▉        1.5B     NCLH  Norwegian Cruise…         15.79  +3.58%  ████▍             DDOG  Datadog                  255.90  -1.71%  ███▍             │
- │  BE    Bloom Energy          223.20  -1.33%  ███▊        1.5B     NXPI  NXP Semiconductors       238.39  +3.56%  ████▍             PANW  Palo Alto Networks       341.14  -1.67%  ███▎             │
- │  GE    GE Aerospace          298.32  -4.16%  ███▊        1.4B     KEY   KeyCorp                   20.62  +3.54%  ████▍             TPR   Tapestry, Inc.           115.80  -1.63%  ███▏             │
- │  PLTR  Palantir Technolo…    194.82  +0.35%  ███▊        1.4B     ON    ON Semiconductor          75.61  +3.40%  ████▏             UBER  Uber                      68.84  -1.60%  ███▏             │
- │  STX   Seagate Technology    674.34  +2.05%  ███▋        1.4B     RCL   Royal Caribbean Group    291.43  +3.35%  ████▏             JBL   Jabil                    277.57  -1.59%  ███▏             │
- │  UNH   UnitedHealth Group    421.57  +3.61%  ███▋        1.4B     MKC   McCormick & Company       47.38  +3.32%  ████              SNPS  Synopsys                 447.46  -1.57%  ███              │
- │  DELL  Dell Technologies     464.28  +2.08%  ███▋        1.3B     CBRE  CBRE Group               135.10  +3.31%  ████              DVN   Devon Energy              50.14  -1.53%  ███              │
- │  WDC   Western Digital       359.72  +2.13%  ███▌        1.3B     CCL   Carnival Corporation      27.32  +3.30%  ████              APH   Amphenol                  79.12  -1.44%  ██▉              │
- │  V     Visa Inc.             407.49  +1.13%  ███▍        1.2B     ADBE  Adobe Inc.               255.22  +3.29%  ████              LITE  Lumentum                 822.49  -1.44%  ██▊              │
- │  GEV   GE Vernova            900.49  -0.88%  ███▍        1.2B     WDAY  Workday, Inc.            201.59  +3.27%  ████              ANET  Arista Networks          180.45  -1.37%  ██▋              │
- │  AMAT  Applied Materials     405.60  -1.82%  ███▎        1.1B     MRNA  Moderna                  234.25  +3.25%  ████              BE    Bloom Energy             223.20  -1.33%  ██▋              │
- │  NFLX  Netflix                69.71  -0.20%  ███▏        1.0B     TYL   Tyler Technologies       371.56  +3.18%  ███▉              ABT   Abbott Laboratories      102.79  -1.22%  ██▍              │
- │  BRK.B Berkshire Hathaway    538.52  +1.18%  ███▏        1.0B     DPZ   Domino's                 315.11  +3.17%  ███▉              STLD  Steel Dynamics           242.22  -1.20%  ██▍              │
- │  TMO   Thermo Fisher…        688.47  +1.34%  ███▏        1.0B     MRK   Merck & Co.              148.14  +3.14%  ███▉              CDNS  Cadence Design…          322.00  -1.18%  ██▎              │
- │  WMT   Walmart               118.29  -0.35%  ███▏        991M     FITB  Fifth Third Bancorp       52.09  +3.14%  ███▉              CRM   Salesforce               239.59  -1.18%  ██▎              │
- │  XOM   ExxonMobil            176.50  -1.00%  ███         916M     UAL   United Airlines…          98.58  +3.12%  ███▉              SYF   Synchrony Financial       73.39  -1.14%  ██▎              │
- │  BAC   Bank of America        51.05  +1.30%  ███         906M     HUM   Humana                   427.84  +3.10%  ███▊              WRB   W. R. Berkley…            73.26  -1.11%  ██▏              │
- │  RTX   RTX Corporation       190.62  -0.78%  ██▉         855M     INTU  Intuit                   335.56  +3.05%  ███▊              HUBB  Hubbell Incorporated     459.81  -1.10%  ██▏              │
- │  HOOD  Robinhood Markets      98.84  +2.40%  ██▉         842M     CNC   Centene Corporation       70.67  +2.98%  ███▋              HONA  Honeywell Aerospace      160.75  -1.07%  ██▏              │
- │  LRCX  Lam Research          265.25  -2.55%  ██▉         842M     RVTY  Revvity                  155.43  +2.97%  ███▋              BALL  Ball Corporation          63.20  -1.00%  ██               │
- │  COHR  Coherent Corp.        232.38  +0.16%  ██▉         835M     ILMN  Illumina, Inc.           270.19  +2.87%  ███▌              XOM   ExxonMobil               176.50  -1.00%  ██               │
- │  CRM   Salesforce            239.59  -1.18%  ██▉         835M     DAL   Delta Air Lines           76.74  +2.83%  ███▌              ICE   Intercontinental…        156.83  -0.99%  █▉               │
+ │  ACTIVE  503                                                      GAINERS  396                                                     LOSERS  105                                                     │
+ │  MU    Micron Technology     913.26  +0.92%  ██████████ 10.6B     EFX   Equifax                  174.94 +10.32%  ██████████████    GM    General Motors            76.14  -7.99%  ██████████████   │
+ │  ╭─ ACTIVE ──────────────────╮17.10  +0.00%  █████████▍  9.4B     HAS   Hasbro                   105.14  +6.75%  █████████▏        DVA   DaVita                   177.31  -5.18%  █████████▏       │
+ │  │ most dollars traded today │74.21  +1.67%  ████████    6.9B     MMM   3M                       171.61  +5.93%  ████████          HWM   Howmet Aerospace         208.94  -5.04%  ████████▉        │
+ │  ╰───────────────────────────╯90.88  -2.06%  ███████▌    6.0B     CRL   Charles River…           316.18  +5.39%  ███████▎          GE    GE Aerospace             298.16  -4.21%  ███████▍         │
+ │  SNDK  Sandisk             1,383.70  +0.92%  ███████     5.3B     NOC   Northrop Grumman         537.02  +5.16%  ███████           FIX   Comfort Systems USA    1,405.55  -4.00%  ███████          │
+ │  INTC  Intel                  93.32  +1.40%  ██████▊     4.8B     BIIB  Biogen                   244.20  +4.59%  ██████▎           BAX   Baxter International      24.05  -3.76%  ██████▋          │
+ │  AMZN  Amazon                262.73  +0.10%  ██████▋     4.7B     SKYD  Skydance Corporation       7.11  +4.56%  ██████▏           PWR   Quanta Services          600.75  -2.86%  █████            │
+ │  AMD   Advanced Micro…       543.00  +0.92%  ██████▌     4.6B     IT    Gartner                  217.05  +4.49%  ██████▏           LRCX  Lam Research             264.76  -2.73%  ████▊            │
+ │  AAPL  Apple Inc.            340.82  -0.62%  ██████▌     4.5B     LLY   Lilly (Eli)            1,295.34  +4.43%  ██████            PH    Parker Hannifin          941.19  -2.59%  ████▌            │
+ │  MSFT  Microsoft             532.19  -0.25%  █████▏      2.7B     BMY   Bristol Myers Squibb      61.32  +4.23%  █████▊            KLAC  KLA Corporation          162.38  -2.41%  ████▎            │
+ │  GOOGL Alphabet Inc.…        341.56  -0.76%  ████▋       2.3B     MRNA  Moderna                  236.09  +4.06%  █████▌            RL    Ralph Lauren…            372.79  -2.35%  ████▏            │
+ │  AVGO  Broadcom              335.58  +0.30%  ████▋       2.3B     NCLH  Norwegian Cruise…         15.84  +3.94%  █████▍            GPC   Genuine Parts Company    127.33  -2.19%  ███▉             │
+ │  LITE  Lumentum              827.85  -0.80%  ████▋       2.2B     AXON  Axon Enterprise          398.00  +3.89%  █████▎            EME   Emcor                    701.56  -2.12%  ███▊             │
+ │  MRVL  Marvell Technology    241.93  +2.04%  ████▌       2.2B     HLT   Hilton Worldwide         359.21  +3.81%  █████▏            ETN   Eaton Corporation        383.19  -2.12%  ███▊             │
+ │  LLY   Lilly (Eli)         1,295.34  +4.43%  ████▍       2.1B     ON    ON Semiconductor          75.89  +3.79%  █████▏            META  Meta Platforms           690.88  -2.06%  ███▋             │
+ │  GOOG  Alphabet Inc.…        337.74  -0.71%  ████▎       2.0B     NXPI  NXP Semiconductors       238.91  +3.79%  █████▏            WAB   Wabtec                   281.38  -1.87%  ███▎             │
+ │  MRNA  Moderna               236.09  +4.06%  ████▎       1.9B     TYL   Tyler Technologies       373.20  +3.64%  ████▉             UBER  Uber                      68.70  -1.79%  ███▏             │
+ │  ORCL  Oracle Corporation    132.53  +2.27%  ███▉        1.6B     BX    Blackstone Inc.          110.97  +3.62%  ████▉             DDOG  Datadog                  255.71  -1.79%  ███▏             │
+ │  BE    Bloom Energy          223.49  -1.21%  ███▊        1.5B     UNH   UnitedHealth Group       421.59  +3.62%  ████▉             AMAT  Applied Materials        405.85  -1.76%  ███▏             │
+ │  GE    GE Aerospace          298.16  -4.21%  ███▊        1.5B     WDAY  Workday, Inc.            202.13  +3.55%  ████▉             JBL   Jabil                    277.31  -1.68%  ███              │
+ │  STX   Seagate Technology    675.45  +2.21%  ███▊        1.5B     LEN   Lennar                    78.50  +3.46%  ████▊             PANW  Palo Alto Networks       341.23  -1.65%  ██▉              │
+ │  PLTR  Palantir Technolo…    194.79  +0.33%  ███▊        1.5B     KEY   KeyCorp                   20.60  +3.41%  ████▋             SNPS  Synopsys                 447.20  -1.62%  ██▉              │
+ │  UNH   UnitedHealth Group    421.59  +3.62%  ███▊        1.5B     CCL   Carnival Corporation      27.34  +3.36%  ████▋             TPR   Tapestry, Inc.           115.83  -1.60%  ██▊              │
+ │  DELL  Dell Technologies     464.45  +2.12%  ███▋        1.4B     MSCI  MSCI                     582.08  +3.30%  ████▌             STLD  Steel Dynamics           241.41  -1.53%  ██▋              │
+ │  WDC   Western Digital       360.79  +2.44%  ███▋        1.4B     RCL   Royal Caribbean Group    291.24  +3.29%  ████▌             APH   Amphenol                  79.14  -1.43%  ██▌              │
+ │  V     Visa Inc.             406.67  +0.93%  ███▌        1.3B     MKC   McCormick & Company       47.35  +3.25%  ████▍             DVN   Devon Energy              50.22  -1.38%  ██▍              │
+ │  GEV   GE Vernova            901.76  -0.74%  ███▍        1.2B     FITB  Fifth Third Bancorp       52.15  +3.25%  ████▍             HONA  Honeywell Aerospace      160.27  -1.37%  ██▍              │
+ │  AMAT  Applied Materials     405.85  -1.76%  ███▎        1.1B     DPZ   Domino's                 315.33  +3.25%  ████▍             ANET  Arista Networks          180.65  -1.26%  ██▎              │
+ │  NFLX  Netflix                69.61  -0.35%  ███▎        1.1B     CSGP  CoStar Group              32.84  +3.22%  ████▍             SYF   Synchrony Financial       73.31  -1.26%  ██▎              │
+ │  BRK.B Berkshire Hathaway    537.90  +1.07%  ███▎        1.1B     HUM   Humana                   428.20  +3.19%  ████▍             BE    Bloom Energy             223.49  -1.21%  ██▏              │
+ │  TMO   Thermo Fisher…        687.17  +1.15%  ███▏        1.1B     ADBE  Adobe Inc.               254.95  +3.18%  ████▍             ABT   Abbott Laboratories      102.89  -1.12%  ██               │
+ │  WMT   Walmart               118.05  -0.55%  ███▏        1.0B     CNC   Centene Corporation       70.74  +3.07%  ████▏             F     Ford Motor Company        12.05  -1.09%  █▉               │
+ │  XOM   ExxonMobil            176.73  -0.87%  ███         952M     MRK   Merck & Co.              148.04  +3.07%  ████▏             CDNS  Cadence Design…          322.50  -1.03%  █▊               │
+ │  BAC   Bank of America        51.02  +1.24%  ███         941M     RVTY  Revvity                  155.49  +3.01%  ████▏             LIN   Linde plc                498.49  -0.98%  █▊               │
+ │  RTX   RTX Corporation       191.10  -0.53%  ██▉         888M     CVNA  Carvana                   60.47  +2.99%  ████              FCX   Freeport-McMoRan          69.07  -0.97%  █▊               │
+ │  LRCX  Lam Research          264.76  -2.73%  ██▉         878M     INTU  Intuit                   335.26  +2.96%  ████              CMG   Chipotle Mexican…         29.56  -0.97%  █▊               │
+ │  COHR  Coherent Corp.        233.93  +0.82%  ██▉         876M     ILMN  Illumina, Inc.           270.39  +2.94%  ████              BALL  Ball Corporation          63.22  -0.97%  █▊               │
+ │  HOOD  Robinhood Markets      98.76  +2.32%  ██▉         870M     CBRE  CBRE Group               134.61  +2.94%  ████              HUBB  Hubbell Incorporated     460.43  -0.97%  █▊               │
+ │  CRM   Salesforce            240.36  -0.86%  ██▉         869M     SWK   Stanley Black &…          93.73  +2.79%  ███▊              NUE   Nucor                    258.23  -0.96%  █▋               │
  │                                                                                                                                                                                                    │
  ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
   NVDA  ❯ command:  EQS · MOST · GC · WIRP · NVDA GP · esc back

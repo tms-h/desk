@@ -1,50 +1,50 @@
 
-  SPX     +0.34%  │ NDX     +0.09%  │ DJI     +0.90%  │ NKY     -1.30%  │ HSI     -1.32%  │ AS51    +0.12%  │ DXY     -0.23%  │ AUDUSD  +0.29%  │ WTI     -0.91%  │ XAU     -0.23%  │ BTC     +0.54%
-  7,716.82        │ 29,554.54       │ 52,433.05       │ 64,075.42       │ 23,867.74       │ 8,816.90        │ 101.744         │ 0.7002          │ 97.64           │ 4,150.60        │ 82,460
+  SPX     +0.37%  │ NDX     +0.13%  │ DJI     +0.93%  │ NKY     -1.30%  │ HSI     -1.32%  │ AS51    +0.12%  │ DXY     -0.19%  │ AUDUSD  +0.28%  │ WTI     -0.60%  │ XAU     -0.43%  │ BTC     +0.51%
+  7,718.90        │ 29,567.49       │ 52,448.58       │ 64,075.42       │ 23,867.74       │ 8,816.90        │ 101.782         │ 0.7001          │ 97.95           │ 4,142.10        │ 82,488
  ╭─ WATCHLIST ────────────────────────────────────╮╭─ NVDA GP ────────────────────────────────────────────────────────────────────────────────╮╭─ NEWS · NVDA ────────────────────────────────────────╮
- │  TICKER     LAST     CHG    VOL   1M           ││ NVDA US Equity   NVIDIA Corporation  ·  NASDAQ  ·  Technology   1D   5D   1M   6M   1Y   ││  50m  BARR                                    • NEU  │
- │ ▍NVDA     216.98  -0.05%  41.6M   ▄▃▃▃▄▅▆▆▄▃▁▁ ││ 216.98  -0.11  -0.05%  1D    15m delayed · 12:12 ET       O 215.65   H 218.23   L 213.07 ││    Not Even Rumors of a Big China Chip Purchase Can  │
- │  AAPL     340.48  -0.╭─ CHG ───────────────────────────╮                                                                                   ││    Lift Nvidia Stock                                 │
- │  MSFT     531.48  -0.│ change since the previous close │                                                                        │          ││                                                      │
- │  AMZN     262.99  +0.╰─────────────────────────────────╯                                                                        │          ││  56m  YF                                      ▲ POS  │
- │  GOOGL    341.17  -0.87%  6.43M   ▆▃▁▁▁▁▃▄▅▅▂▁ ││ ·   ·   ·   ·   ·   ·   ·   ▂▄  ·   ·    ▂▂ ·   ·   ·   ·   ·   ·   ·   ·   · ┤   218.00 ││    Nvidia Raises Stakes With Massive New AI          │
- │  META     689.80  -2.22%  8.24M   ▅▆▆▆▄▄▅▄▅▆▃▁ ││                            ▃▃       ▅ ▃▇▇▇▅▅ ▃                                │          ││    Investment                                        │
- │  TSLA     373.61  +1.51%  17.5M   ▆▆▆▃▁▃▆▆▆▅▂▃ ││                                 ▃▄▅▃▃▇▇    ▇▇▅▅▂                              │          ││                                                      │
- │  AVGO     335.20  +0.18%  6.41M   ▆▅▄▄▃▄▆▆▅▄▁▁ ││                        ▁  ▆▆ ▆▆▄▄                                    ▂ ▆      │          ││  57m  YF                                      • NEU  │
- │  JPM      336.43  +0.87%  2.38M   ▆▄▃▃▁▁▁▁▁▁▂▂ ││                         ▅▅▅                    ▅▅  ▄                ▂▂▅▅▅ ▅▂  │          ││    Investors pledge 230 billion euros at German      │
- │  TSM      427.07  +1.63%  5.97M   ▃▃▃▄▄▅▆▅▄▂▁▁ ││ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ▄▄╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌   ╌ ▇ ╌ ╌ ╌ ╌ ╌▆╌▆▆▃▃ ╌ ▅▅▅▆▆▂◀   216.98 ││    summit: Merz                                      │
- │  BHP       59.50  -1.59%  5.51M   ▄▄▃▃▄▅▆▅▅▁▁▂ ││                      ▃▃                           ▅▅  ▁▁▁▁ ▇  ▇▇▇▇           ▇│          ││                                                      │
- │  CBA      155.60  +0.14%  1.45M   ▃▂▂▂▂▂▁▁▃▆▆▆ ││                                                     ▇▇▆ ▆▆▆▆                  │          ││  59m  YF                                      • NEU  │
- │  FIG       22.77  +5.73%  6.18M   ▆▅▃▁▁▃▄▆▆▅▄▆ ││                    ▅                            ▄▄▄         ▆▆▆               │          ││    What Do Tencent Holdings (SEHK:700) Chip Orders   │
- ╰────────────────────────────────────────────────╯│                     ▃▃                                                        │          ││    Mean For Its AI Push?                             │
- ╭─ PORTFOLIO ────────────────────────────────────╮│ ·   ·   ·   ·   ·                                                             ┤   216.00 ││                                                      │
- │  TICKER    QTY       LAST        P&L         % ││                  ▄▄                                                           │          ││   1h  YF                                      • NEU  │
- │  NVDA      120     216.98     +8,986   +52.70% ││                                                                               │          ││    Chinese Tech Giants Order $35 Billion In          │
- │  MSFT       40     531.48     +4,397   +26.08% ││                                                                               │          ││    Compliant Nvidia Chips                            │
- │  TSLA       25     373.61     -2,665   -22.20% ││                 ▃▃                                                            │          ││                                                      │
- │  AVGO       60     335.20     +2,808   +16.23% ││    ▄·   ·   ·                                                                 ┤   215.00 ││   1h  YF                                      • NEU  │
- │  JPM        80     336.43     +6,774   +33.64% ││                                                                               │          ││    Nvidia Stock Is Near Its High, but the Market Is  │
- │  ────────────────────────────────────────────  ││     ▁         ▃▃                                                              │          ││    Wobbling. Should Investors Sell?                  │
- │  TOTAL                   104K  +20,300 +24.35% ││  ▅▅▅         ▂▂                                                               │          ││                                                      │
- ╰────────────────────────────────────────────────╯│         ·  ▃·                                                                 ┤   214.00 ││   1h  YF                                      • NEU  │
- ╭─ ECO · this week ──────────────────────────────╮│             ▅▅                                                                │          ││    These 2 Billionaires Like Nvidia (NVDA). Should   │
- │  TIME  CTY    EVENT                 ACT   FCST ││          ▇                                                                    │          ││    You Buy the Dip Ahead of Earnings?                │
- │  ─── now ────────────────────────────────────  ││     ▄▄▇▄▅▅▆▆                                                                  │          ││                                                      │
- │  14:00  GB  ● CPI y/y                 —   3.4% ││                                                                               │          ││   1h  BARC                                    • NEU  │
- │  21:00  GB  ● BOE Gov Bailey…         —      — ││                                                                               ┤   213.00 ││    Dear Nvidia Stock Fans, Mark Your Calendars for   │
- │  ─── tomorrow ───────────────────────────────  ││                                                                               │          ││    October 20                                        │
+ │  TICKER     LAST     CHG    VOL   1M           ││ NVDA US Equity   NVIDIA Corporation  ·  NASDAQ  ·  Technology   1D   5D   1M   6M   1Y   ││   1h  BARR                                    • NEU  │
+ │ ▍NVDA     217.09  +0.00%  42.9M   ▄▃▃▃▄▅▆▆▄▃▁▁ ││ 217.09  +0.00  +0.00%  1D    15m delayed · 12:29 ET       O 215.65   H 218.23   L 213.07 ││    Not Even Rumors of a Big China Chip Purchase Can  │
+ │  AAPL     340.82  -0.╭─ CHG ───────────────────────────╮                                                                                   ││    Lift Nvidia Stock                                 │
+ │  MSFT     532.32  -0.│ change since the previous close │                                                                        │          ││                                                      │
+ │  AMZN     262.84  +0.╰─────────────────────────────────╯                                                                        │          ││   1h  YF                                      ▲ POS  │
+ │  GOOGL    341.49  -0.78%  6.71M   ▆▃▁▁▁▁▃▄▅▅▂▁ ││ ·   ·   ·   ·   ·   ·   ·▅▇ ·   ·   ▆▂▂ ·   ·   ·   ·   ·   ·   ·   ·   ·   · ┤   218.00 ││    Nvidia Raises Stakes With Massive New AI          │
+ │  META     690.33  -2.14%  8.60M   ▅▆▆▆▄▄▅▄▅▆▃▁ ││                                    ▇▇▇▅▅▁▄                                    │          ││    Investment                                        │
+ │  TSLA     373.75  +1.55%  18.2M   ▆▆▆▃▁▃▆▆▆▅▂▃ ││                           ▁▁ ▃▃▂▂▆▇▇    ▆▇▇                                   │          ││                                                      │
+ │  AVGO     335.34  +0.22%  6.71M   ▆▅▄▄▃▄▆▆▅▄▁▁ ││                      ▁  ▆▆ ▅▅▅ ▇                              ▆ ▅▂            │          ││   1h  YF                                      • NEU  │
+ │  JPM      335.81  +0.69%  2.49M   ▆▄▃▃▁▁▁▁▁▁▂▂ ││                       ▇▅                      ▃                ▄▄  ▅▂         │          ││    Investors pledge 230 billion euros at German      │
+ │  TSM      427.94  +1.84%  6.18M   ▃▃▃▄▄▅▆▅▄▂▁▁ ││ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ▆▆╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌   ╌ ╌ ╌ ╌ ╌▆╌▇▆▅▅ ╌▆▆▆▄▄▅▅╌ ╌ ▂▆◀   217.09 ││    summit: Merz                                      │
+ │  BHP       59.50  -1.59%  5.51M   ▄▄▃▃▄▅▆▅▅▁▁▂ ││                    ▃▃                        ▄▄  ▃▆▂ ▁▄ ▅▅▅▅              ▅▄▄ │          ││                                                      │
+ │  CBA      155.60  +0.14%  1.45M   ▃▂▂▂▂▂▁▁▃▆▆▆ ││                                            ▇▇▇ ▇▇▇ ▆▆▆                  ▅▇▇   │          ││   1h  YF                                      • NEU  │
+ │  FIG       22.74  +5.57%  6.54M   ▆▅▃▁▁▃▄▆▆▅▄▆ ││                  ▂                                    ▆▆▆                     │          ││    What Do Tencent Holdings (SEHK:700) Chip Orders   │
+ ╰────────────────────────────────────────────────╯│                   ▅▅                                                          │          ││    Mean For Its AI Push?                             │
+ ╭─ PORTFOLIO ────────────────────────────────────╮│ ·   ·   ·   ·   ▁▁                                                            ┤   216.00 ││                                                      │
+ │  TICKER    QTY       LAST        P&L         % ││                                                                               │          ││   1h  YF                                      • NEU  │
+ │  NVDA      120     217.09     +8,999   +52.77% ││                ▄▄                                                             │          ││    Nvidia Stock Is Near Its High, but the Market Is  │
+ │  MSFT       40     532.32     +4,431   +26.28% ││                                                                               │          ││    Wobbling. Should Investors Sell?                  │
+ │  TSLA       25     373.75     -2,661   -22.17% ││               ▂▂                                                              │          ││                                                      │
+ │  AVGO       60     335.34     +2,816   +16.28% ││     ·   ·   ·                                                                 ┤   215.00 ││   1h  YF                                      • NEU  │
+ │  JPM        80     335.81     +6,725   +33.39% ││                                                                               │          ││    These 2 Billionaires Like Nvidia (NVDA). Should   │
+ │  ────────────────────────────────────────────  ││ ▄▄          ▁▆▆                                                               │          ││    You Buy the Dip Ahead of Earnings?                │
+ │  TOTAL                   104K  +20,310 +24.36% ││                                                                               │          ││                                                      │
+ ╰────────────────────────────────────────────────╯│   ▅▇▇   · ▂                                                                   ┤   214.00 ││   2h  BARC                                    • NEU  │
+ ╭─ ECO · this week ──────────────────────────────╮│            ▅                                                                  │          ││    Dear Nvidia Stock Fans, Mark Your Calendars for   │
+ │  TIME  CTY    EVENT                 ACT   FCST ││         ▇                                                                     │          ││    October 20                                        │
+ │  ─── now ────────────────────────────────────  ││     ▂▂ ▄▄▅▅                                                                   │          ││                                                      │
+ │  14:00  GB  ● CPI y/y                 —   3.4% ││                                                                               │          ││   4h  YF                                      • NEU  │
+ │  21:00  GB  ● BOE Gov Bailey…         —      — ││       ▅                                                                       ┤   213.00 ││    Germany and NVIDIA Expand AI Partnership With a   │
+ │  ─── tomorrow ───────────────────────────────  ││                                                                               │          ││    $10 Billion Commitment                            │
  │  05:45  NZ  ● CPI q/q                 —   0.8% ││                                                                               │          │╰──────────────────────────────────────────────────────╯
  │  20:30  US  ● Unemployment…           —   200K ││ █                                                                             │ vol      │╭─ TOP STORIES ────────────────────────────────────────╮
- │  ─── Fri 23 ─────────────────────────────────  ││ █                                                                             │          ││   1 Stocks making the biggest moves…        CNBC 6m  │
- │  14:00  GB  ● Retail Sales m/m        —  -0.1% ││ █▇▅▅▅▆▆▃▃▃▃▅▃▂▃▃▂▃▄▄▄▃▆▃▃▂▂▂▃▄▃▂▂▂▂▁▂▁▁▂▁▂▁▁▂▁▁▁▃▅▂▁▁▁▁▂▁ ▁▁▂▂▁▁▁▁▁▁ ▁▁▁▁▁ ▁  │          ││   2 Sonoco Declares Regular Quarterly…       YF 13m  │
- │  15:15  EZ  ● French Flash…           —   50.5 ││ 09:30         10:00                       11:00                        12:00  └───────── ││   3 Looking for AI stocks that are still…    MW 14m  │
- │  15:15  EZ  ● French Flash…           —   50.7 │╰──────────────────────────────────────────────────────────────────────────────────────────╯│   4 It’s no secret what the best financial…  MW 18m  │
- │  15:30  EZ  ● German Flash…           —   53.5 │╭─ KEY STATS ──────────────────────────────────────────────────────────────────────────────╮│   5 AI Swings Rock the S&P 500. Time to…     YF 22m  │
- │  15:30  EZ  ● German Flash…           —   52.5 ││  Open 215.65     Prev 217.09     Vol 41.6M     Avg 119M     Mkt cap 5.24T    P/E 27.4    ││   6 3 Reasons BLBD Has Explosive Upside…     YF 22m  │
- │  16:30  GB  ● Flash Manufactur…       —   51.8 ││  Day 213.07 ━━━━━━━━━━━━━━━━●━━━━━━ 218.23    52w 164.27 ━━━━━━━━━━━━━━●━━━━━━━━ 243.37  ││   7 American Airlines Rises 5% Ahead of…     YF 22m  │
+ │  ─── Fri 23 ─────────────────────────────────  ││ █                                                                             │          ││   1 Stocks making the biggest moves…       CNBC 23m  │
+ │  14:00  GB  ● Retail Sales m/m        —  -0.1% ││ █▇▅█▅█▅▃▃▅▄▃▄▃▃▃▆▄▄▅▄▃▄▂▂▄▄▃▂▃▁▂▃▂▁▃▁▂▂▁▁▁▂▂▅▅▁▁▂▁▁▁▁▁▁▄▁▁▂▁ ▂▁▁▁▁▁ ▁   ▁▁▁  ▁│          ││   2 Waste Management (WM): Buy, Sell, or…    YF 23m  │
+ │  15:15  EZ  ● French Flash…           —   50.5 ││ 09:30       10:00                     11:00                     12:00         └───────── ││   3 Sonoco Declares Regular Quarterly…       YF 30m  │
+ │  15:15  EZ  ● French Flash…           —   50.7 │╰──────────────────────────────────────────────────────────────────────────────────────────╯│   4 Looking for AI stocks that are still…    MW 31m  │
+ │  15:30  EZ  ● German Flash…           —   53.5 │╭─ KEY STATS ──────────────────────────────────────────────────────────────────────────────╮│   5 It’s no secret what the best financial…  MW 35m  │
+ │  15:30  EZ  ● German Flash…           —   52.5 ││  Open 215.65     Prev 217.09     Vol 42.9M     Avg 119M     Mkt cap 5.24T    P/E 27.4    ││   6 AI Swings Rock the S&P 500. Time to…     YF 39m  │
+ │  16:30  GB  ● Flash Manufactur…       —   51.8 ││  Day 213.07 ━━━━━━━━━━━━━━━━━●━━━━━ 218.23    52w 164.27 ━━━━━━━━━━━━━━●━━━━━━━━ 243.37  ││   7 3 Reasons BLBD Has Explosive Upside…     YF 39m  │
  ╰────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────╯
  ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
  │  NVDA  ❯ type a command:  NVDA GP 6M  ·  SPX N  ·  TOP  ·  F1 help                                                                                                                                 │
  ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
   WATCH   ↑↓ j k ticker  ↑ at top indices  1-5 range  tab panel  a-z command  / cmd w/ j k  ? explain  F1 help  ^P search
-  ● NYSE OPEN  closes in 3h 47m                                                NY 12:12:12   LDN 17:12   HK 00:12   PER 00:12   SYD 03:12                                                quotes 0m ago
+  ● NYSE OPEN  closes in 3h 30m                                                NY 12:29:11   LDN 17:29   HK 00:29   PER 00:29   SYD 03:29                                                quotes 0m ago

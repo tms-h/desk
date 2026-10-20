@@ -1,8 +1,8 @@
 
-  DES   NVDA NVIDIA Corporation                                                                                 Technology    Semiconductors   MKT CAP $5.24T   STAFF 42.0K   15m delayed · 12:15 ET
+  DES   NVDA NVIDIA Corporation                                                                                 Technology    Semiconductors   MKT CAP $5.24T   STAFF 42.0K   15m delayed · 12:32 ET
  ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
  │  VALUATION ──────────────────────────────────     PROFITABILITY ──────────────────────────────     BALANCE & PAYOUT ───────────────────────────     TRADING ────────────────────────────────────   │
- │  P/E ttm            27.4                          Gross margin        75% ▆▆▆▆▆▆▆▆▆▆▆▆▆▆           Cash             $62.5B                          52w range        217.08             ┃          │
+ │  P/E ttm            27.4                          Gross margin        75% ▆▆▆▆▆▆▆▆▆▆▆▆▆▆           Cash             $62.5B                          52w range        217.04             ┃          │
  │  P/E fwd            13.6 ▼                        Op margin           66% ▆▆▆▆▆▆▆▆▆▆▆▆▆            Debt             $38.9B                                          164–243                        │
  │  PEG                0.26                          Net margin          64% ▆▆▆▆▆▆▆▆▆▆▆▆             Net cash         $23.6B                          Avg volume         119M                        │
  │  EV/EBITDA          25.9                          ROE                117% ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆      Debt/Equity        0.17                          Shares out        24.1B                        │
