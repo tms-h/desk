@@ -1,4 +1,4 @@
-//! Pricing, parity and relative-value maths for FWD, EM, ETF, ADR, FVD, OVDV and OSA. A port of
+//! Pricing, parity and relative-value maths for FWD, EM, ETF, ADR, FVD, OVDV, CONE and OSA. A port of
 //! desk/rv/maths.py, golden-tested against tests/vectors_<screen>.json. Pure: no I/O, no clock.
 //! Rates are continuous decimals, t in years (ACT/365), bp = 1e-4, positive premium = left side rich.
 use crate::options::{Greeks, bs_full, bs_price};
@@ -269,6 +269,122 @@ pub fn surface_row(points: &[(f64, f64)], s: f64, t: f64, r: f64, q: f64, cols: 
     cols.iter().map(|c| interp(&xs, &ys, *c)).collect()
 }
 
+// ================================================================ CONE: realised-vol cone vs implied
+
+/// Trading days of returns matching `dte` calendar days: round(dte × 252/365), halves up, at least 2.
+pub fn cone_window(dte: i64) -> usize {
+    ((dte.max(0) as f64 * 252.0 / 365.0 + 0.5) as usize).max(2)
+}
+
+/// p-quantile of sorted values, linear between ranks (numpy's default): rank p·(n − 1).
+pub fn quantile(xs: &[f64], p: f64) -> f64 {
+    let pos = p * (xs.len() - 1) as f64;
+    let lo = pos as usize;
+    let hi = (lo + 1).min(xs.len() - 1);
+    xs[lo] + (xs[hi] - xs[lo]) * (pos - lo as f64)
+}
+
+/// Every rolling `window`-return realised vol over the closes, oldest first: the same numbers as
+/// analytics::rolling_realised (returns of non-positive prices count as 0), from running sums so a
+/// whole cone costs O(closes) per horizon.
+pub fn rolling_rv(closes: &[f64], window: usize) -> Vec<f64> {
+    if window < 2 || closes.len() <= window {
+        return vec![];
+    }
+    let (mut s1, mut s2) = (vec![0.0; closes.len()], vec![0.0; closes.len()]);
+    for i in 1..closes.len() {
+        let (a, b) = (closes[i - 1], closes[i]);
+        let r = if a > 0.0 && b > 0.0 { (b / a).ln() } else { 0.0 };
+        s1[i] = s1[i - 1] + r;
+        s2[i] = s2[i - 1] + r * r;
+    }
+    let n = window as f64;
+    (window..closes.len())
+        .map(|i| {
+            let (a, b) = (s1[i] - s1[i - window], s2[i] - s2[i - window]);
+            ((b - a * a / n) / (n - 1.0)).max(0.0).sqrt() * crate::analytics::TRADING_DAYS.sqrt()
+        })
+        .collect()
+}
+
+/// One horizon of the cone: the rolling RVs sorted, and the latest one.
+#[derive(Clone, Debug)]
+pub struct Cone {
+    pub window: usize,
+    pub sorted: Vec<f64>,
+    pub now: f64,
+}
+
+impl Cone {
+    pub fn new(closes: &[f64], window: usize) -> Option<Cone> {
+        let mut v = rolling_rv(closes, window);
+        let now = *v.last()?;
+        v.sort_by(f64::total_cmp);
+        Some(Cone { window, sorted: v, now })
+    }
+    pub fn q(&self, p: f64) -> f64 {
+        quantile(&self.sorted, p)
+    }
+    pub fn min(&self) -> f64 {
+        self.sorted[0]
+    }
+    pub fn max(&self) -> f64 {
+        self.sorted[self.sorted.len() - 1]
+    }
+    /// How many windows are at or below v.
+    pub fn at_or_below(&self, v: f64) -> usize {
+        self.sorted.partition_point(|x| *x <= v)
+    }
+    /// Share of windows at or below iv, 0..1.
+    pub fn rank(&self, iv: f64) -> f64 {
+        self.at_or_below(iv) as f64 / self.sorted.len() as f64
+    }
+}
+
+/// desk/rv/maths.py cone_card: the cone's numbers at one horizon, with IV's place in it.
+#[derive(Clone, Debug)]
+#[cfg_attr(not(test), allow(dead_code))]
+pub struct ConeCard {
+    pub n: usize,
+    pub min: f64,
+    pub p25: f64,
+    pub med: f64,
+    pub p75: f64,
+    pub max: f64,
+    pub now: f64,
+    pub iv_pct: Option<f64>,
+    pub iv_minus_med: Option<f64>,
+}
+
+#[cfg_attr(not(test), allow(dead_code))]
+pub fn cone_card(closes: &[f64], window: usize, iv: Option<f64>) -> Option<ConeCard> {
+    let c = Cone::new(closes, window)?;
+    let med = c.q(0.5);
+    Some(ConeCard {
+        n: c.sorted.len(),
+        min: c.min(),
+        p25: c.q(0.25),
+        med,
+        p75: c.q(0.75),
+        max: c.max(),
+        now: c.now,
+        iv_pct: iv.map(|v| c.rank(v)),
+        iv_minus_med: iv.map(|v| v - med),
+    })
+}
+
+/// IV with one earnings day's variance taken out: (ev_move / √(2/π))² is the event variance
+/// (EM's move is an expected absolute move); √((iv²t − that) / t). None when nothing is left.
+pub fn ex_event_iv(iv: f64, t: f64, ev_move: Option<f64>) -> Option<f64> {
+    let ev = ev_move?;
+    if t <= 0.0 {
+        return None;
+    }
+    let e = ev / (2.0 / std::f64::consts::PI).sqrt();
+    let left = iv * iv * t - e * e;
+    (left > 0.0).then(|| (left / t).sqrt())
+}
+
 // ================================================================ OSA: scenario analysis
 
 #[derive(Clone, Debug, PartialEq)]
@@ -473,6 +589,14 @@ mod tests {
                 let pts: Vec<(f64, f64)> = a["points"].as_array().unwrap().iter().map(|p| (p[0].as_f64().unwrap(), p[1].as_f64().unwrap())).collect();
                 json!(surface_row(&pts, f(a, "s"), f(a, "t"), f(a, "r"), f(a, "q"), &fv(&a["cols"]), a["by_delta"].as_bool().unwrap()))
             }
+            "cone_window" => json!(cone_window(a["dte"].as_i64().unwrap())),
+            "quantile" => json!(quantile(&fv(&a["xs"]), f(a, "p"))),
+            "cone_card" => match cone_card(&fv(&a["closes"]), a["window"].as_u64().unwrap() as usize, of(a, "iv")) {
+                None => Value::Null,
+                Some(c) => json!({"n": c.n, "min": c.min, "p25": c.p25, "med": c.med, "p75": c.p75, "max": c.max, "now": c.now,
+                                  "iv_pct": c.iv_pct, "iv_minus_med": c.iv_minus_med}),
+            },
+            "ex_event_iv" => json!(ex_event_iv(f(a, "iv"), f(a, "t"), of(a, "ev_move"))),
             "leg_value" => json!(leg_value(&leg(&a["leg"]), f(a, "s"), f(a, "r"), f(a, "q"), f(a, "dvol"), f(a, "dt"))),
             "scenario_grid" => json!(scenario_grid(&legs(&a["legs"]), f(a, "s"), f(a, "r"), f(a, "q"), &fv(&a["spot_moves"]), &fv(&a["vol_moves"]), of(a, "dt").unwrap_or(0.0))),
             "net_greeks" => {
@@ -491,7 +615,7 @@ mod tests {
     #[test]
     fn rv_maths_matches_python() {
         let mut n = 0;
-        for name in ["fwd", "etf", "adr", "em", "fvd", "ovdv", "osa"] {
+        for name in ["fwd", "etf", "adr", "em", "fvd", "ovdv", "cone", "osa"] {
             let p = format!("{}/../tests/vectors_{name}.json", env!("CARGO_MANIFEST_DIR"));
             let v: Value = serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
             let tol = v["rel_tol"].as_f64().unwrap_or(1e-9);
@@ -502,5 +626,25 @@ mod tests {
             }
         }
         assert!(n >= 80, "only {n} cases");
+    }
+
+    #[test]
+    fn rolling_rv_is_the_two_pass_rv() {
+        // running sums give analytics::rolling_realised's numbers, flat and zero prices included
+        let mut closes: Vec<f64> = (0..300).map(|i| 100.0 * (0.02 * (i as f64 * 0.9).sin() + 0.0005 * i as f64).exp()).collect();
+        closes[40] = closes[39];
+        closes[90] = 0.0;
+        for w in [2, 5, 21, 63, 252, 299] {
+            let slow: Vec<f64> = crate::analytics::rolling_realised(&closes, w).into_iter().flatten().collect();
+            let fast = rolling_rv(&closes, w);
+            assert_eq!(slow.len(), fast.len(), "window {w}");
+            for (a, b) in slow.iter().zip(&fast) {
+                assert!((a - b).abs() <= 1e-9 * a.abs().max(1e-6), "window {w}: {a} vs {b}");
+            }
+        }
+        assert!(rolling_rv(&closes, 300).is_empty());
+        let c = Cone::new(&closes, 21).unwrap();
+        assert_eq!(c.at_or_below(c.max()), c.sorted.len());
+        assert_eq!(c.at_or_below(c.min() - 1.0), 0);
     }
 }

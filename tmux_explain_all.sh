@@ -12,7 +12,8 @@ tmux new -d -s $S -c "$HOME" -x 200 -y 50 -e COLORTERM=truecolor "exec nice -n 1
 sleep "${WAIT:-3}"
 fails=0
 cap() { tmux capture-pane -p -t $S > "$OUT/$1.txt"; }
-png() { tmux capture-pane -p -e -N -t $S > "$OUT/$1.ans"; .venv/bin/python rust/tools/ansi2png.py "$OUT/$1.ans" "$OUT/$1.png" "$2" >/dev/null 2>&1; }
+PY=.venv/bin/python; [ -x $PY ] || PY=$HOME/Work/desk/.venv/bin/python   # a worktree has no venv
+png() { tmux capture-pane -p -e -N -t $S > "$OUT/$1.ans"; $PY rust/tools/ansi2png.py "$OUT/$1.ans" "$OUT/$1.png" "$2" >/dev/null 2>&1; }
 pos() { tmux capture-pane -p -t $S | python3 -c '
 import re, sys
 lab = sys.argv[1]
@@ -45,7 +46,8 @@ PY
     [ $3 = 200x50 ] && png e-$1-$3 200x50
     move 1 1
 }
-screen() { # name command label [label80]
+screen() { # name command label [label80]   (ONLY="cone ovdv" runs just those)
+    [ -n "${ONLY:-}" ] && [[ " $ONLY " != *" $1 "* ]] && return
     tmux resize-window -t $S -x 200 -y 50; sleep 0.3
     tmux send-keys -t $S Escape; sleep 0.3; tmux send-keys -t $S Escape; sleep 0.3
     if [ -n "$2" ]; then typ "$2"; tmux send-keys -t $S Enter; sleep "${NET:-9}"; fi
@@ -58,6 +60,9 @@ screen skew  "NVDA SKEW" "RR"        "ATM IV"
 screen skewp "NVDA SKEW" "25Δp"      "ATM"
 screen omon  "NVDA OMON" "BID"       "VOL"
 screen ovdv  "NVDA OVDV" "RR25"      "ATM"
+screen cone  "NVDA CONE" "IV pct"    "IV−med"
+screen conew "NVDA CONE" "RV now"    "window"
+screen conel "NVDA CONE" "25–75%"    "RV med"
 screen osa   "NVDA OSA"  "\$Δ"
 screen fwd   "NVDA FWD"  "F*"
 screen em    "NVDA EM"   "IMPLIED"   "event-only"
@@ -73,6 +78,18 @@ screen des   "NVDA DES"  "EV/EBITDA"
 screen fa    "NVDA FA"   "YoY"
 screen ee    "NVDA EE"   "EPS est"
 screen anr   "NVDA ANR"  "PT mean"   "RATINGS"
+# CONE card: each worked line adds up with "=" for the selected expiry
+if [ -z "${ONLY:-}" ] || [[ " $ONLY " == *" cone "* ]]; then
+    tmux resize-window -t $S -x 200 -y 50; sleep 0.3
+    tmux send-keys -t $S Escape; sleep 0.3; typ "NVDA CONE"; tmux send-keys -t $S Enter; sleep "${NET:-9}"
+    for lab in "IV pct" "IV−med" "RV now" "window" "IV exE"; do
+        p=$(pos "$lab"); [ -z "$p" ] && { echo "SKIP worked '$lab' not on screen"; continue; }
+        set -- $p; move $1 $2
+        if tmux capture-pane -p -t $S | grep -A6 -F "╭─ $lab " | grep -q " = "; then echo "PASS CONE worked '$lab'"; else echo "FAIL CONE worked '$lab'"; fails=$((fails+1)); fi
+        move 1 1
+    done
+fi
+[ -n "${ONLY:-}" ] && [[ " $ONLY " != *" ovdv "* ]] && { tmux kill-session -t $S; echo "fails=$fails"; exit $fails; }
 # keyboard: ? opens the first label, → the next, esc closes (OVDV)
 tmux resize-window -t $S -x 200 -y 50; sleep 0.3
 tmux send-keys -t $S Escape; sleep 0.3; typ "NVDA OVDV"; tmux send-keys -t $S Enter; sleep "${NET:-9}"

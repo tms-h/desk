@@ -1,4 +1,4 @@
-"""Pricing, parity and relative-value maths for FWD, EM, ETF, ADR, FVD, OVDV and OSA.
+"""Pricing, parity and relative-value maths for FWD, EM, ETF, ADR, FVD, OVDV, CONE and OSA.
 
 Pure functions: plain numbers in, plain numbers out. No Textual, no network, no clock (time to
 expiry is always an argument, in years). This module is the spec the Rust port golden-tests against
@@ -321,6 +321,53 @@ def surface_row(points: list[tuple[float, float]], s: float, t: float, r: float,
     if any(b < a for a, b in zip(xs, xs[1:])):  # non-monotone deltas (odd smile): sort them
         xs, ys = map(list, zip(*sorted(zip(xs, ys))))
     return [interp(xs, ys, c) for c in cols]
+
+
+# ================================================================ CONE: realised-vol cone vs implied
+
+
+def cone_window(dte: int) -> int:
+    """Trading days of returns that match `dte` calendar days to expiry: round(dte * 252 / 365),
+    halves up, at least 2 (a vol needs two returns)."""
+    return max(2, int(dte * 252 / 365 + 0.5))
+
+
+def quantile(xs_sorted: list[float], p: float) -> float:
+    """p-quantile of sorted values, linear between ranks (numpy's default): rank p * (n - 1)."""
+    pos = p * (len(xs_sorted) - 1)
+    lo = int(pos)
+    hi = min(lo + 1, len(xs_sorted) - 1)
+    return xs_sorted[lo] + (xs_sorted[hi] - xs_sorted[lo]) * (pos - lo)
+
+
+def cone_card(closes: list[float], window: int, iv: float | None) -> dict | None:
+    """One horizon of the vol cone: every rolling `window`-return realised vol over the closes
+    (analytics.rolling_realised: annualised, sample stdev), summarised as min / 25th / median /
+    75th / max, `now` = the latest window, n = how many windows. With an implied vol `iv`:
+    iv_pct = share of windows at or below iv (0..1), iv_minus_med = iv - median.
+    None when the history has no full window."""
+    from desk.analytics import rolling_realised
+
+    xs = sorted(v for v in rolling_realised(closes, window) if v is not None)
+    if not xs:
+        return None
+    out = {"n": len(xs), "min": xs[0], "p25": quantile(xs, 0.25), "med": quantile(xs, 0.5),
+           "p75": quantile(xs, 0.75), "max": xs[-1], "now": rolling_realised(closes, window)[-1],
+           "iv_pct": None, "iv_minus_med": None}
+    if iv is not None:
+        out["iv_pct"] = sum(1 for x in xs if x <= iv) / len(xs)
+        out["iv_minus_med"] = iv - out["med"]
+    return out
+
+
+def ex_event_iv(iv: float, t: float, ev_move: float | None) -> float | None:
+    """An expiry's IV with one earnings day's variance taken out. ev_move is EM's event move as an
+    expected absolute move, so its variance is (ev_move / sqrt(2/pi))^2; total variance iv^2 t
+    minus that, over t. None without an event move or when nothing would be left."""
+    if ev_move is None or t <= 0:
+        return None
+    left = iv * iv * t - (ev_move / math.sqrt(2 / math.pi)) ** 2
+    return math.sqrt(left / t) if left > 0 else None
 
 
 # ================================================================ OSA: scenario analysis

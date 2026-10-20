@@ -112,6 +112,21 @@ def ovdv() -> list[dict]:
     return out
 
 
+def cone() -> list[dict]:
+    closes = [100 * math.exp(0.03 * math.sin(i * 0.37) + 0.012 * math.sin(i * 1.9 + 0.4) * (1 + (i % 7) / 3) + 0.0007 * i)
+              for i in range(140)]
+    closes[60] = closes[59]  # a flat day
+    out = [case("cone_window", {"dte": d}, M.cone_window(d)) for d in (0, 1, 2, 3, 7, 30, 45, 92, 365, 400)]
+    xs = [0.1, 0.2, 0.25, 0.4, 0.9]
+    out += [case("quantile", {"xs": xs, "p": p}, M.quantile(xs, p)) for p in (0.0, 0.25, 0.5, 0.6, 1.0)]
+    out.append(case("quantile", {"xs": [0.3], "p": 0.5}, M.quantile([0.3], 0.5)))
+    for w, iv in ((5, 0.31), (21, 0.45), (21, None), (63, 0.2), (63, 9.0), (139, 0.3), (140, 0.3)):
+        out.append(case("cone_card", {"closes": closes, "window": w, "iv": iv}, M.cone_card(closes, w, iv)))
+    for iv, t, mv in ((0.55, 30 / 365, 0.06), (0.55, 30 / 365, None), (0.30, 3 / 365, 0.08), (0.4, 0.0, 0.05)):
+        out.append(case("ex_event_iv", {"iv": iv, "t": t, "ev_move": mv}, M.ex_event_iv(iv, t, mv)))
+    return out
+
+
 def osa() -> list[dict]:
     s_, r, q = 185.0, 0.04, 0.0
     legs = [M.Leg(1, "C", 185.0, 25 / 365, 0.42), M.Leg(1, "P", 185.0, 25 / 365, 0.42),
@@ -133,7 +148,7 @@ def osa() -> list[dict]:
     return out
 
 
-SCREENS = {"fwd": fwd, "etf": etf, "adr": adr, "em": em, "fvd": fvd, "ovdv": ovdv, "osa": osa}
+SCREENS = {"fwd": fwd, "etf": etf, "adr": adr, "em": em, "fvd": fvd, "ovdv": ovdv, "cone": cone, "osa": osa}
 
 
 def _close(a, b) -> bool:

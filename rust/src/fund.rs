@@ -130,6 +130,8 @@ pub enum Blob {
     Gc(crate::market::Gc),
     Wirp(crate::market::Wirp),
     Uni(crate::market::Uni),
+    /// CONE: daily closes (2 years) for the realised-vol cone.
+    Closes(Daily),
 }
 
 /// (Yahoo timeseries type, label) per statement, as desk/fund.py STATEMENTS.

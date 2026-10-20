@@ -242,6 +242,7 @@ pub fn hints(func: Func) -> Vec<(&'static str, &'static str)> {
     match func {
         Func::Fwd => vec![("[ ]", "expiry"), ("↑↓ j k", "scroll"), ("0", "ATM"), ("tab", "OMON"), ("a-z", "command"), ("esc", "back")],
         Func::Ovdv => vec![("↑↓ j k", "expiry"), ("m", "delta/moneyness"), ("tab", "SKEW"), ("a-z", "command"), ("esc", "back")],
+        Func::Cone => vec![("←→ h l", "expiry"), ("tab", "OVDV"), ("a-z", "command"), ("esc", "back")],
         Func::Osa => vec![("e", "edit position"), ("t", "horizon"), ("⏎", "apply"), ("a-z", "command"), ("esc", "back")],
         Func::Fvd => vec![("↑↓ j k", "contract"), ("a-z", "command"), ("esc", "back")],
         f if f.is_market() => crate::ui_mkt::hints(f),
@@ -256,6 +257,7 @@ pub fn chips(app: &App, r: &Research) -> Vec<Ln> {
     match r.func {
         Func::Fwd => fwd_chips(app, r),
         Func::Ovdv => ovdv_chips(app, r),
+        Func::Cone => cone_chips(app, r),
         Func::Osa => osa_chips(app, r),
         Func::Em => em_chips(app, r),
         Func::Etf => etf_chips(app, r),
@@ -275,6 +277,7 @@ pub fn draw(buf: &mut Buffer, a: Rect, app: &App, r: &Research) {
     let lines = match r.func {
         Func::Fwd => fwd_body(app, r, w, h),
         Func::Ovdv => ovdv_body(app, r, w, h),
+        Func::Cone => cone_body(app, r, w, h),
         Func::Osa => osa_body(app, r, w, h),
         Func::Em => em_body(app, r, w, h),
         Func::Etf => etf_body(app, r, w, h),
@@ -757,6 +760,590 @@ fn ovdv_body(app: &App, r: &Research, w: usize, h: usize) -> Vec<Ln> {
     out.push(Ln::new());
     out.push(key);
     out
+}
+
+// ---------------------------------------------------------------- CONE (realised-vol cone vs IV)
+
+/// Band colours: outside the middle half, the middle half; the median and IV lines.
+const CONE_OUTER: Color = Color::Rgb(0x18, 0x22, 0x2f);
+const CONE_INNER: Color = Color::Rgb(0x27, 0x38, 0x4d);
+const CONE_MED: Color = Color::Rgb(0x9f, 0xb2, 0xcc);
+
+/// One expiry on the cone.
+pub struct ConeRow {
+    pub d: chrono::NaiveDate,
+    pub dte: i64,
+    /// Years to expiry (the chain's own clock).
+    pub t: f64,
+    pub iv: Option<f64>,
+    pub cone: Option<M::Cone>,
+    /// The expiry is on or after the first one past the next earnings print.
+    pub ev: bool,
+}
+
+fn cone_daily<'a>(app: &'a App, r: &Research) -> (Option<&'a crate::fund::Daily>, String) {
+    match r.fund(&app.opt) {
+        (Some(crate::fund::Blob::Closes(d)), note) => (Some(d), note),
+        (_, note) => (None, note),
+    }
+}
+
+fn cone_em<'a>(app: &'a App, r: &Research) -> Option<&'a crate::rvdata::Em> {
+    match app.opt.fund.get(&format!("EM:{}", r.ysym)).and_then(|s| s.blob.as_ref()) {
+        Some(crate::fund::Blob::Em(e)) => Some(e),
+        _ => None,
+    }
+}
+
+/// What the cone rows are built from: symbol, today, closes (count, last), the earnings expiry, and
+/// each expiry with when its chain landed. Equal keys = equal rows.
+type ConeKey = (String, chrono::NaiveDate, usize, u64, Option<chrono::NaiveDate>, Vec<(chrono::NaiveDate, Option<std::time::Instant>)>);
+
+thread_local! {
+    /// The last cone built: a keypress redraws without refitting 14 smiles and re-sorting 14 cones.
+    static CONE_CACHE: std::cell::RefCell<Option<(ConeKey, std::rc::Rc<Vec<ConeRow>>)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// OVDV's expiries (2–400 days, at most 14), each with its ATM IV and the cone at its horizon.
+pub fn cone_rows(app: &App, r: &Research) -> std::rc::Rc<Vec<ConeRow>> {
+    let today = app.opt_today();
+    let closes = cone_daily(app, r).0.map(|d| d.closes.as_slice());
+    let post = app.opt.em_post.get(&r.ysym).copied();
+    let picks = ovdv_picks(r, today);
+    let key: ConeKey = (
+        r.symbol.clone(),
+        today,
+        closes.map_or(0, |c| c.len()),
+        closes.and_then(|c| c.last()).map_or(0, |v| v.to_bits()),
+        post,
+        picks.iter().map(|&i| (r.expiries[i], r.slot(&app.opt, i).filter(|s| s.chain.is_some()).map(|s| s.at))).collect(),
+    );
+    if let Some(hit) = CONE_CACHE.with(|c| c.borrow().as_ref().filter(|(k, _)| *k == key).map(|(_, v)| v.clone())) {
+        return hit;
+    }
+    let rows = std::rc::Rc::new(cone_rows_build(app, r, &picks, closes, post, today));
+    CONE_CACHE.with(|c| *c.borrow_mut() = Some((key, rows.clone())));
+    rows
+}
+
+fn cone_rows_build(app: &App, r: &Research, picks: &[usize], closes: Option<&[f64]>, post: Option<chrono::NaiveDate>, today: chrono::NaiveDate) -> Vec<ConeRow> {
+    picks
+        .iter()
+        .copied()
+        .into_iter()
+        .map(|i| {
+            let d = r.expiries[i];
+            let dte = (d - today).num_days();
+            let ch = chain_at(app, r, i);
+            ConeRow {
+                d,
+                dte,
+                t: ch.map_or(dte as f64 / 365.0, |c| c.t),
+                iv: ch.and_then(O::fit_atm).filter(|v| *v > 0.0),
+                cone: closes.and_then(|c| M::Cone::new(c, M::cone_window(dte))),
+                ev: post.is_some_and(|p| d >= p),
+            }
+        })
+        .collect()
+}
+
+/// The selected expiry: the one picked, else the one nearest 30 days.
+pub fn cone_sel(r: &Research, today: chrono::NaiveDate) -> usize {
+    let picks = ovdv_picks(r, today);
+    let near30 = || (0..picks.len()).min_by_key(|&i| ((r.expiries[picks[i]] - today).num_days() - 30).abs()).unwrap_or(0);
+    r.cone_sel.unwrap_or_else(near30).min(picks.len().saturating_sub(1))
+}
+
+pub fn cone_move(r: &mut Research, today: chrono::NaiveDate, d: i64) {
+    let n = ovdv_picks(r, today).len();
+    let cur = cone_sel(r, today) as i64;
+    r.cone_sel = Some((cur + d).clamp(0, n.saturating_sub(1) as i64) as usize);
+}
+
+/// Rich above the 75th percentile, cheap below the 25th, amber between.
+fn cone_colour(pct: f64) -> Color {
+    if pct > 0.75 {
+        RICH
+    } else if pct < 0.25 {
+        CHEAP
+    } else {
+        T::ACCENT
+    }
+}
+
+fn cone_chips(app: &App, r: &Research) -> Vec<Ln> {
+    let mut items = vec![];
+    let sec = &app.all[r.sec];
+    if (sec.has_quote || app.demo) && sec.last != 0.0 {
+        items.push(chip("SPOT", &px(sec.last), T::TEXT));
+    }
+    let picks = ovdv_picks(r, app.opt_today());
+    if !picks.is_empty() {
+        let n = picks.iter().filter(|&&i| chain_at(app, r, i).is_some()).count();
+        items.push(chip("loaded", &format!("{n}/{}", picks.len()), T::MUTED));
+    }
+    if let (Some(d), _) = cone_daily(app, r) {
+        items.push(chip("hist", &format!("{}d", d.closes.len()), T::MUTED));
+    }
+    let tag = quotes_tag(app, r);
+    if !tag.is_empty() {
+        items.push(chip("quotes", &tag, T::ACCENT));
+    }
+    items
+}
+
+/// One cell of the chart canvas.
+#[derive(Clone, Copy, PartialEq)]
+struct Px {
+    ch: char,
+    fg: Color,
+    bg: Option<Color>,
+    bold: bool,
+}
+const BLANK: Px = Px { ch: ' ', fg: T::TEXT, bg: None, bold: false };
+
+/// Canvas rows -> lines, equal neighbours merged; every cell of column x clicks to expiry hit[x].
+fn canvas_lines(rows: &[Vec<Px>], hit: &[Option<i32>]) -> Vec<Ln> {
+    rows.iter()
+        .map(|row| {
+            let mut ln = Ln::new();
+            let (mut x, mut start) = (0usize, 0usize);
+            let mut text = String::new();
+            for (i, p) in row.iter().enumerate() {
+                if i > start && (row[start] != *p || hit.get(start) != hit.get(i)) {
+                    let q = row[start];
+                    push_cell(&mut ln, &mut x, std::mem::take(&mut text), q, hit.get(start).copied().flatten());
+                    start = i;
+                }
+                text.push(p.ch);
+            }
+            if !text.is_empty() {
+                let q = row[start];
+                push_cell(&mut ln, &mut x, text, q, hit.get(start).copied().flatten());
+            }
+            ln
+        })
+        .collect()
+}
+
+fn push_cell(ln: &mut Ln, x: &mut usize, text: String, p: Px, h: Option<i32>) {
+    let n = text.chars().count();
+    if let Some(h) = h {
+        ln.1.push((*x, n, crate::mouse::Hit::Step(h)));
+    }
+    ln.0.push((text, st(Some(p.fg), p.bg, p.bold)));
+    *x += n;
+}
+
+fn cone_body(app: &App, r: &Research, w: usize, h: usize) -> Vec<Ln> {
+    if r.expiries.is_empty() {
+        return vec![Ln::new(), dim(&r.exp_note)];
+    }
+    let today = app.opt_today();
+    let rows = cone_rows(app, r);
+    if rows.is_empty() {
+        return vec![Ln::new(), dim("no expiries 2–400 days out")];
+    }
+    let sel = cone_sel(r, today);
+    let side = if w >= 110 { 30 } else { 0 };
+    let card_h = if side > 0 { 0 } else { 3 };
+    let legend = side > 0 && h >= 22;
+    let axis = 5usize;
+    let cw = w.saturating_sub(axis + side + if side > 0 { 3 } else { 1 });
+    let ch = h.saturating_sub(1 + 2 + legend as usize * 2 + card_h);
+    let mut out = vec![Ln::new()];
+    if cw < 12 || ch < 4 {
+        out.push(dim("window too small for the cone"));
+        return out;
+    }
+    let banded: Vec<usize> = (0..rows.len()).filter(|&i| rows[i].cone.is_some()).collect();
+    let (daily, note) = cone_daily(app, r);
+    let chart = cone_chart(&rows, &banded, sel, cw, ch, axis);
+    let mut lines = chart;
+    // y axis lives in the chart lines; the card goes beside or below
+    let card = cone_card_lines(app, r, &rows, sel, daily, if side > 0 { side } else { w.saturating_sub(axis) }, side == 0, card_h);
+    let card = if side > 0 {
+        let mut c = card.into_iter();
+        for ln in lines.iter_mut() {
+            let pad = (axis + cw + 3).saturating_sub(ln.width());
+            ln.push(" ".repeat(pad), Style::new());
+            if let Some(cl) = c.next() {
+                ln.append(cl);
+            }
+        }
+        vec![]
+    } else {
+        card
+    };
+    out.extend(lines);
+    if legend {
+        out.push(Ln::new());
+        let mut lg = Ln::new().s(" ".repeat(axis), Style::new());
+        lg.push("  ", st(None, Some(CONE_OUTER), false));
+        lg.push(" min–max   ", fg(T::DIM));
+        lg.push("  ", st(None, Some(CONE_INNER), false));
+        lg.push(" 25–75%   ", fg(T::DIM));
+        lg.push("⠒⠒", fg(CONE_MED));
+        lg.push(" median   ", fg(T::DIM));
+        lg.push("●", st(Some(T::ACCENT), None, true));
+        lg.push(" IV   ", fg(T::DIM));
+        lg.push("◆", st(Some(T::ACCENT), None, true));
+        lg.push(" IVᴱ   ", fg(T::DIM));
+        lg.push("×", st(Some(T::TEXT), None, true));
+        lg.push(" RV now   ", fg(T::DIM));
+        lg.push("▲▼", fg(CONE_MED));
+        lg.push(" clipped", fg(T::DIM));
+        if daily.is_none() {
+            lg.push(format!("   closes {}", if note.is_empty() { "loading…" } else { note.as_str() }), fg(T::DIM));
+        }
+        out.push(lg);
+    } else if card_h > 0 {
+        out.extend(card);
+    }
+    out
+}
+
+/// The chart: y axis + canvas rows (ch tall), then two rows of expiry labels.
+fn cone_chart(rows: &[ConeRow], banded: &[usize], sel: usize, cw: usize, ch: usize, axis: usize) -> Vec<Ln> {
+    // y range: the middle halves and the IVs, plus a margin; the wings clip
+    let mut lo_v = f64::MAX;
+    let mut hi_v = f64::MIN;
+    for r in rows {
+        let mut take = |v: f64| {
+            lo_v = lo_v.min(v);
+            hi_v = hi_v.max(v);
+        };
+        if let Some(c) = &r.cone {
+            take(c.q(0.25));
+            take(c.q(0.75));
+        }
+        if let Some(v) = r.iv {
+            take(v);
+        }
+    }
+    if lo_v > hi_v {
+        (lo_v, hi_v) = (0.2, 0.6);
+    }
+    let pad = (0.12 * (hi_v - lo_v)).max(0.02);
+    let (lo, hi) = ((lo_v - pad).max(0.0), hi_v + pad);
+    let rowf = |v: f64| (hi - v) / (hi - lo) * ch as f64; // fractional row from the top
+    let cell_row = |v: f64| (rowf(v).floor() as i64).clamp(0, ch as i64 - 1) as usize;
+    // x: √dte, inset so end labels fit
+    let inset = 3.0f64.min(cw as f64 / 4.0);
+    let (s0, s1) = ((rows[0].dte.max(1) as f64).sqrt(), (rows[rows.len() - 1].dte.max(1) as f64).sqrt());
+    let xs: Vec<f64> = rows
+        .iter()
+        .map(|r| if s1 > s0 { inset + ((r.dte.max(1) as f64).sqrt() - s0) / (s1 - s0) * (cw as f64 - 1.0 - 2.0 * inset) } else { cw as f64 / 2.0 })
+        .collect();
+    let col_of = |i: usize| (xs[i].round() as usize).min(cw - 1);
+    // each column clicks to its nearest expiry
+    let hit: Vec<Option<i32>> = (0..cw)
+        .map(|x| (0..rows.len()).min_by(|&a, &b| (xs[a] - x as f64).abs().total_cmp(&(xs[b] - x as f64).abs())).map(|i| i as i32 - sel as i32))
+        .collect();
+    let mut cv = vec![vec![BLANK; cw]; ch];
+    // grid lines
+    let span = hi - lo;
+    let step = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5].into_iter().find(|s| span / s <= ch as f64 / 2.5).unwrap_or(1.0);
+    let mut ticks = vec![];
+    let mut v = (lo / step).ceil() * step;
+    while v <= hi + 1e-9 {
+        let y = cell_row(v);
+        ticks.push((y, v));
+        for c in cv[y].iter_mut() {
+            *c = Px { ch: '┈', fg: T::GRID, ..BLANK };
+        }
+        v += step;
+    }
+    // bands: five numbers per column, linear in √dte between expiries, flat into the insets
+    let band_at = |x: f64| -> Option<[f64; 5]> {
+        let five = |c: &M::Cone| [c.min(), c.q(0.25), c.q(0.5), c.q(0.75), c.max()];
+        let (&first, &last) = (banded.first()?, banded.last()?);
+        if x < xs[first] - inset || x > xs[last] + inset {
+            return None;
+        }
+        if x <= xs[first] {
+            return Some(five(rows[first].cone.as_ref()?));
+        }
+        for w in banded.windows(2) {
+            let (a, b) = (w[0], w[1]);
+            if x <= xs[b] {
+                let (fa, fb) = (five(rows[a].cone.as_ref()?), five(rows[b].cone.as_ref()?));
+                let f = if xs[b] > xs[a] { (x - xs[a]) / (xs[b] - xs[a]) } else { 0.0 };
+                return Some(std::array::from_fn(|k| fa[k] + (fb[k] - fa[k]) * f));
+            }
+        }
+        Some(five(rows[last].cone.as_ref()?))
+    };
+    let mut bands: Vec<Option<[f64; 5]>> = Vec::with_capacity(cw);
+    for x in 0..cw {
+        let b = band_at(x as f64);
+        bands.push(b);
+        let Some(b) = b else { continue };
+        let class = |f: f64| {
+            let v = hi - f / ch as f64 * (hi - lo);
+            if v >= b[1] && v <= b[3] {
+                Some(CONE_INNER)
+            } else if v >= b[0] && v <= b[4] {
+                Some(CONE_OUTER)
+            } else {
+                None
+            }
+        };
+        for (y, row) in cv.iter_mut().enumerate() {
+            let (up, dn) = (class(y as f64 + 0.25), class(y as f64 + 0.75));
+            row[x] = match (up, dn) {
+                (None, None) => continue,
+                (Some(u), Some(d)) if u == d => Px { ch: ' ', bg: Some(u), ..BLANK },
+                (None, Some(d)) => Px { ch: '▄', fg: d, ..BLANK },
+                (Some(u), d) => Px { ch: '▀', fg: u, bg: d, ..BLANK },
+            };
+        }
+    }
+    let band_bg = |x: usize, y: usize| bands[x].and_then(|b| {
+        let v = hi - (y as f64 + 0.5) / ch as f64 * (hi - lo);
+        if v >= b[1] && v <= b[3] {
+            Some(CONE_INNER)
+        } else if v >= b[0] && v <= b[4] {
+            Some(CONE_OUTER)
+        } else {
+            None
+        }
+    });
+    // the selected expiry's guide
+    let gx = col_of(sel);
+    for y in 0..ch {
+        let p = cv[y][gx];
+        if p.ch == ' ' || p.ch == '┈' {
+            let base = p.bg.unwrap_or(T::BG);
+            cv[y][gx] = Px { ch: '│', fg: T::lerp(base, T::ACCENT, 0.35), bg: p.bg, bold: false };
+        }
+    }
+    // braille lines: the median, then IV on top
+    let iv_line = T::lerp(T::BG, T::ACCENT, 0.6);
+    let mut dots: Vec<Vec<(u8, Color)>> = vec![vec![(0, CONE_MED); cw]; ch];
+    let mut line = |pts: &[(f64, f64)], col: Color| {
+        for p in pts.windows(2) {
+            let ((x1, y1), (x2, y2)) = (p[0], p[1]);
+            let n = ((x2 - x1).abs() * 2.0).max((y2 - y1).abs() * 4.0) as usize + 1;
+            for k in 0..=n {
+                let t = k as f64 / n as f64;
+                let (px, py) = ((x1 + (x2 - x1) * t) * 2.0 + 1.0, ((y1 + (y2 - y1) * t) * 4.0).clamp(0.0, ch as f64 * 4.0 - 1.0));
+                let (cx, cy) = ((px / 2.0) as usize, (py / 4.0) as usize);
+                if cx >= cw || cy >= ch {
+                    continue;
+                }
+                const BITS: [[u8; 4]; 2] = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
+                let d = &mut dots[cy][cx];
+                d.0 |= BITS[px as usize % 2][py as usize % 4];
+                if col != CONE_MED {
+                    d.1 = col;
+                }
+            }
+        }
+    };
+    let med: Vec<(f64, f64)> = banded.iter().map(|&i| (xs[i], rowf(rows[i].cone.as_ref().unwrap().q(0.5)))).collect();
+    line(&med, CONE_MED);
+    let ivs: Vec<(f64, f64)> = (0..rows.len()).filter_map(|i| Some((xs[i], rowf(rows[i].iv?)))).collect();
+    line(&ivs, iv_line);
+    for y in 0..ch {
+        for x in 0..cw {
+            let (m, col) = dots[y][x];
+            if m != 0 {
+                cv[y][x] = Px { ch: char::from_u32(0x2800 + m as u32).unwrap_or(' '), fg: col, bg: band_bg(x, y), bold: false };
+            }
+        }
+    }
+    // markers: clipped wings, RV now, IV
+    for (i, r) in rows.iter().enumerate() {
+        let x = col_of(i);
+        if let Some(c) = &r.cone {
+            if c.max() > hi {
+                cv[0][x] = Px { ch: '▲', fg: CONE_MED, bg: band_bg(x, 0), bold: false };
+            }
+            if c.min() < lo {
+                cv[ch - 1][x] = Px { ch: '▼', fg: CONE_MED, bg: band_bg(x, ch - 1), bold: false };
+            }
+            let (glyph, y) = if c.now > hi {
+                ('▲', 0)
+            } else if c.now < lo {
+                ('▼', ch - 1)
+            } else {
+                ('×', cell_row(c.now))
+            };
+            cv[y][x] = Px { ch: glyph, fg: T::TEXT, bg: band_bg(x, y), bold: true };
+        }
+        if let Some(v) = r.iv {
+            let col = r.cone.as_ref().map_or(T::ACCENT, |c| cone_colour(c.rank(v)));
+            let y = cell_row(v);
+            cv[y][x] = Px { ch: if r.ev { '◆' } else { '●' }, fg: col, bg: band_bg(x, y), bold: true };
+        }
+    }
+    let mut lines = canvas_lines(&cv, &hit);
+    for (y, ln) in lines.iter_mut().enumerate() {
+        let lab = ticks.iter().find(|t| t.0 == y).map(|t| format!("{:>3.0}% ", t.1 * 100.0)).unwrap_or_default();
+        let mut l = Ln::new().s(rj(&lab, axis), fg(T::DIM));
+        l.append(std::mem::take(ln));
+        *ln = l;
+    }
+    // labels: the selected one first, then left to right, never overlapping
+    let mut date_row = vec![BLANK; cw + axis];
+    let mut dte_row = vec![BLANK; cw + axis];
+    let mut lab_hit: Vec<Option<i32>> = vec![None; cw + axis];
+    let mut taken: Vec<(usize, usize)> = vec![];
+    for i in std::iter::once(sel).chain((0..rows.len()).filter(|&i| i != sel)) {
+        let r = &rows[i];
+        let a = short_date(r.d);
+        let b = format!("{}d{}", r.dte, if r.ev { "ᴱ" } else { "" });
+        let lw = clen(&a).max(clen(&b));
+        let x0 = (axis + col_of(i)).saturating_sub(lw / 2).clamp(1, (cw + axis).saturating_sub(lw));
+        if taken.iter().any(|&(s, e)| x0 < e + 1 && s < x0 + lw + 1) {
+            continue;
+        }
+        taken.push((x0, x0 + lw));
+        let selected = i == sel;
+        for (k, c) in center(&a, lw).chars().enumerate() {
+            date_row[x0 + k] = if selected { Px { ch: c, fg: T::BG, bg: Some(T::ACCENT), bold: true } } else { Px { ch: c, fg: T::MUTED, ..BLANK } };
+            lab_hit[x0 + k] = Some(i as i32 - sel as i32);
+        }
+        for (k, c) in center(&b, lw).chars().enumerate() {
+            dte_row[x0 + k] = Px { ch: c, fg: if r.ev { T::ACCENT } else { T::DIM }, ..BLANK };
+            lab_hit[x0 + k] = Some(i as i32 - sel as i32);
+        }
+    }
+    lines.extend(canvas_lines(&[date_row, dte_row], &lab_hit));
+    lines
+}
+
+/// The selected expiry's numbers: a column beside the chart (wide) or flowing rows (narrow).
+#[allow(clippy::too_many_arguments)]
+fn cone_card_lines(app: &App, r: &Research, rows: &[ConeRow], sel: usize, daily: Option<&crate::fund::Daily>, w: usize, flow: bool, max_rows: usize) -> Vec<Ln> {
+    let row = &rows[sel];
+    let mut head = format!("▸{}  {}d", row.d.format("%-d %b %y"), row.dte);
+    if row.ev {
+        head.push_str("  ᴱ");
+    }
+    let mut out = vec![Ln::new().s(head, st(Some(T::ACCENT), None, true))];
+    let pct1 = |v: f64| format!("{:.1}", v * 100.0);
+    let iv_lab: &'static str = if row.ev { "IVᴱ" } else { "IV" };
+    let mut items: Vec<(&'static str, String, Color)> = vec![];
+    let em = cone_em(app, r);
+    let ex = row.iv.filter(|_| row.ev).and_then(|v| M::ex_event_iv(v, row.t, em.and_then(|e| e.ev_move)));
+    match (&row.cone, row.iv) {
+        (None, _) => {
+            let (_, note) = cone_daily(app, r);
+            items.push(("hist", if note.is_empty() { "loading…".into() } else { note }, T::DIM));
+            if let Some(v) = row.iv {
+                items.push((iv_lab, pct1(v), T::ACCENT));
+            }
+        }
+        (Some(c), iv) => {
+            let n = c.sorted.len();
+            let col = iv.map_or(T::TEXT, |v| cone_colour(c.rank(v)));
+            items.push((iv_lab, iv.map_or("·".into(), pct1), col));
+            if let Some(x) = ex {
+                items.push(("IV exE", pct1(x), T::MUTED));
+            }
+            let qs: [(&'static str, f64); 5] = [("RV max", c.max()), ("RV 75%", c.q(0.75)), ("RV med", c.q(0.5)), ("RV 25%", c.q(0.25)), ("RV min", c.min())];
+            for (lab, v) in qs {
+                items.push((lab, pct1(v), T::TEXT));
+            }
+            items.push(("RV now", pct1(c.now), T::TEXT));
+            if let Some(v) = iv {
+                let k = c.at_or_below(v);
+                let pct = format!("{:.0}%", c.rank(v) * 100.0);
+                let diff = signed(Some((v - c.q(0.5)) * 100.0), 1);
+                if crate::explain::active() {
+                    let (pv, mv) = (v * 100.0, c.q(0.5) * 100.0);
+                    let (pct_s, diff_s) = (pct.clone(), diff.clone());
+                    crate::explain::set_worked("IV pct", || crate::explain::share_line(k, n, &pct_s));
+                    crate::explain::set_worked("IV−med", || crate::explain::diff_line("IV", pv, "RV med", mv, &diff_s));
+                }
+                items.push(("IV pct", pct, col));
+                items.push(("IV−med", diff, col));
+            }
+            items.push(("window", format!("{} td", c.window), T::DIM));
+            if crate::explain::active() {
+                let chain = short_date(row.d);
+                let iv_note = if row.ev {
+                    let when = em.and_then(|e| e.next.as_ref()).map(|e| short_date(e.date)).unwrap_or_else(|| "next".into());
+                    format!("ATM IV of the {chain} chain\n↳ includes the {when} earnings day")
+                } else {
+                    format!("ATM IV of the {chain} chain")
+                };
+                crate::explain::set_worked(iv_lab, || Some(iv_note));
+                if let (Some(x), Some(v), Some(mv)) = (ex, row.iv, em.and_then(|e| e.ev_move)) {
+                    let sd = mv / (2.0 / std::f64::consts::PI).sqrt() * 100.0;
+                    let res = pct1(x);
+                    crate::explain::set_worked("IV exE", || crate::explain::ex_event_line(v * 100.0, sd, row.t * 365.0, &res));
+                }
+                for (lab, v) in qs {
+                    let k = c.at_or_below(v);
+                    crate::explain::set_worked(lab, move || Some(format!("{k} of {n} {}-day windows are at or below {}", c.window, pct1(v))));
+                }
+                let last = daily.and_then(|d| d.dates.last()).map(|d| short_date(*d)).unwrap_or_default();
+                let now_s = pct1(c.now);
+                crate::explain::set_worked("RV now", || crate::explain::rv_now_line(c.window, &last, c.now * 100.0 / crate::analytics::TRADING_DAYS.sqrt(), &now_s));
+                let wd = c.window;
+                crate::explain::set_worked("window", || crate::explain::window_line(row.dte, wd));
+            }
+        }
+    }
+    if !flow {
+        out.push(Ln::new());
+        for (lab, v, col) in &items {
+            out.push(Ln::new().s(lj(lab, 9), fg(T::DIM)).s(rj(v, 7), st(Some(*col), None, true)));
+        }
+        if let (Some(c), Some(iv)) = (&row.cone, row.iv) {
+            out.push(Ln::new());
+            out.push(cone_bar(c, iv, row.ev, w.saturating_sub(4).clamp(10, 26)));
+        }
+        return out;
+    }
+    // narrow: the header, then the items by rank, flowing into the rows there are; what won't fit drops
+    const RANK: [&str; 12] = ["IV", "IVᴱ", "IV pct", "IV−med", "RV med", "RV now", "RV 25%", "RV 75%", "IV exE", "RV min", "RV max", "window"];
+    items.sort_by_key(|it| RANK.iter().position(|r| *r == it.0).unwrap_or(RANK.len()));
+    out[0].push("  ", Style::new());
+    for (lab, v, col) in items {
+        let need = clen(lab) + 1 + clen(&v) + 3;
+        if out.last().is_some_and(|l| l.width() + need > w) {
+            if out.len() >= max_rows {
+                continue;
+            }
+            out.push(Ln::new());
+        }
+        let l = out.last_mut().unwrap();
+        l.push(format!("{lab} "), fg(T::DIM));
+        l.push(v, st(Some(col), None, true));
+        l.push("   ", Style::new());
+    }
+    out
+}
+
+/// The selected cone as one bar: min..max, the middle half, the median, RV now and IV.
+fn cone_bar(c: &M::Cone, iv: f64, ev: bool, w: usize) -> Ln {
+    let (lo, hi) = (c.min().min(iv), c.max().max(iv));
+    let at = |v: f64| if hi > lo { (((v - lo) / (hi - lo)) * (w - 1) as f64).round() as usize } else { 0 };
+    let mut cells: Vec<Px> = (0..w)
+        .map(|i| {
+            let v = lo + (hi - lo) * i as f64 / (w - 1) as f64;
+            let bg = if v >= c.q(0.25) && v <= c.q(0.75) {
+                Some(CONE_INNER)
+            } else if v >= c.min() && v <= c.max() {
+                Some(CONE_OUTER)
+            } else {
+                None
+            };
+            Px { bg, ..BLANK }
+        })
+        .collect();
+    let mut mark = |v: f64, ch: char, fg: Color| {
+        let i = at(v).min(w - 1);
+        cells[i] = Px { ch, fg, bg: cells[i].bg, bold: true };
+    };
+    mark(c.q(0.5), '│', CONE_MED);
+    mark(c.now, '×', T::TEXT);
+    mark(iv, if ev { '◆' } else { '●' }, cone_colour(c.rank(iv)));
+    canvas_lines(&[cells], &[]).pop().unwrap_or_default()
 }
 
 // ---------------------------------------------------------------- OSA (rv/osa.py)

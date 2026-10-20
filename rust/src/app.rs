@@ -24,6 +24,7 @@ pub const FUNCS: &[(&str, &str)] = &[
     ("ANR", "analyst ratings and price targets"),
     ("FWD", "implied forward from put-call parity, carry, parity breaks"),
     ("OVDV", "implied vol surface heatmap: delta or moneyness x expiry, RR and fly"),
+    ("CONE", "vol cone: ATM IV per expiry over 2y of realised-vol percentiles"),
     ("OSA", "scenario P&L (spot x vol) and greeks for a typed position"),
     ("EM", "earnings implied move vs past reactions; watchlist earnings calendar"),
     ("ETF", "ETF premium/discount to NAV, top-holdings basket check"),
@@ -38,7 +39,7 @@ pub const FUNCS: &[(&str, &str)] = &[
     ("RM", "remove the loaded security from the watchlist (saved)"),
     ("HELP", "all keys and commands"),
 ];
-const SEC_FUNCS: &[&str] = &["GP", "N", "DES", "OMON", "SKEW", "HIVG", "FA", "EE", "ANR", "FWD", "OVDV", "OSA", "EM"];
+const SEC_FUNCS: &[&str] = &["GP", "N", "DES", "OMON", "SKEW", "HIVG", "FA", "EE", "ANR", "FWD", "OVDV", "CONE", "OSA", "EM"];
 /// Bloomberg yellow keys and country codes after a ticker: `NVDA US Equity GP`.
 const MARKET_KEYS: &[&str] = &["EQUITY", "INDEX", "CURNCY", "COMDTY", "GOVT", "CORP", "US", "AU", "HK", "JP", "LN"];
 
@@ -954,7 +955,7 @@ impl App {
                 self.modal_func(&title, crate::ui::eco_body(self, 78), 78)
             }
             "HELP" => self.help(),
-            "OMON" | "SKEW" | "HIVG" | "DES" | "FA" | "EE" | "ANR" | "FWD" | "OVDV" | "OSA" | "EM" | "ETF" | "ADR" | "FVD" | "EQS" | "MOST" | "GC"
+            "OMON" | "SKEW" | "HIVG" | "DES" | "FA" | "EE" | "ANR" | "FWD" | "OVDV" | "CONE" | "OSA" | "EM" | "ETF" | "ADR" | "FVD" | "EQS" | "MOST" | "GC"
             | "WIRP" => {
                 if let Some(f) = crate::research::Func::parse(&func) {
                     self.open_research(f, self.sel);

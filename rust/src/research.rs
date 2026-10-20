@@ -24,6 +24,7 @@ pub enum Func {
     Anr,
     Fwd,
     Ovdv,
+    Cone,
     Osa,
     Em,
     Etf,
@@ -35,7 +36,7 @@ pub enum Func {
     Wirp,
 }
 impl Func {
-    pub const ALL: [Func; 18] = [
+    pub const ALL: [Func; 19] = [
         Func::Omon,
         Func::Skew,
         Func::Hivg,
@@ -45,6 +46,7 @@ impl Func {
         Func::Anr,
         Func::Fwd,
         Func::Ovdv,
+        Func::Cone,
         Func::Osa,
         Func::Em,
         Func::Etf,
@@ -66,6 +68,7 @@ impl Func {
             Func::Anr => "ANR",
             Func::Fwd => "FWD",
             Func::Ovdv => "OVDV",
+            Func::Cone => "CONE",
             Func::Osa => "OSA",
             Func::Em => "EM",
             Func::Etf => "ETF",
@@ -81,11 +84,11 @@ impl Func {
         Func::ALL.into_iter().find(|f| f.label() == s)
     }
     pub fn is_options(self) -> bool {
-        matches!(self, Func::Omon | Func::Skew | Func::Fwd | Func::Ovdv | Func::Osa)
+        matches!(self, Func::Omon | Func::Skew | Func::Fwd | Func::Ovdv | Func::Cone | Func::Osa)
     }
     /// Phase 4 relative-value screens (drawn by ui_rv).
     pub fn is_rv(self) -> bool {
-        matches!(self, Func::Fwd | Func::Ovdv | Func::Osa | Func::Em | Func::Etf | Func::Adr | Func::Fvd) || self.is_market()
+        matches!(self, Func::Fwd | Func::Ovdv | Func::Cone | Func::Osa | Func::Em | Func::Etf | Func::Adr | Func::Fvd) || self.is_market()
     }
     /// EQS, MOST, GC, WIRP (drawn by ui_mkt): not tied to the loaded security; tab cycles them.
     pub fn is_market(self) -> bool {
@@ -103,6 +106,7 @@ impl Func {
             Func::Anr => Func::Ee,
             Func::Fwd => Func::Omon,
             Func::Ovdv => Func::Skew,
+            Func::Cone => Func::Ovdv,
             Func::Osa => Func::Omon,
             Func::Em => Func::Ee,
             Func::Etf => Func::Etf,
@@ -190,6 +194,8 @@ pub struct Research {
     /// OVDV: selected expiry row, delta (true) or moneyness axis.
     pub ovdv_row: usize,
     pub ovdv_delta: bool,
+    /// CONE: selected expiry (index into ovdv_picks); None = the one nearest 30 days.
+    pub cone_sel: Option<usize>,
     /// OSA: the applied position, the input line, whether it is being edited, horizon index.
     pub osa_text: Option<String>,
     pub osa_input: String,
@@ -419,6 +425,7 @@ impl App {
                     card_keys: Default::default(),
                     ovdv_row: 0,
                     ovdv_delta: true,
+                    cone_sel: None,
                     osa_text: None,
                     osa_input: String::new(),
                     osa_edit: false,
@@ -445,12 +452,13 @@ impl App {
             return;
         }
         // the next earnings date for the expiry strip's ᴱ: one EM fetch per symbol
-        if !self.demo && !r.is_index && matches!(r.func, Func::Omon | Func::Skew) && !self.opt.em_post.contains_key(&r.ysym) {
+        if !self.demo && !r.is_index && matches!(r.func, Func::Omon | Func::Skew | Func::Cone) && !self.opt.em_post.contains_key(&r.ysym) {
             let (key, sym) = (format!("EM:{}", r.ysym), r.ysym.clone());
             if !self.opt.fund.contains_key(&key) {
                 self.fund_want(key, Func::Em, sym, false);
             }
         }
+        self.cone_load();
         let Some(r) = self.research.as_mut() else { return };
         if r.opt_started {
             self.rv_want();
@@ -514,6 +522,30 @@ impl App {
         let (func, sym, q) = (r.func, r.ysym.clone(), r.fa_quarterly);
         self.fund_want(key, func, sym, q);
         self.em_calendar_load();
+    }
+
+    /// CONE: daily closes for the realised-vol cone (and, in demo, the earnings EM would find).
+    fn cone_load(&mut self) {
+        let Some(r) = self.research.as_ref().filter(|r| r.func == Func::Cone) else { return };
+        let key = r.fund_key();
+        if self.opt.fund.get(&key).is_some_and(|s| s.blob.is_some() && s.at.elapsed() < FUND_TTL) {
+            return;
+        }
+        if !self.demo {
+            let sym = r.ysym.clone();
+            return self.fund_want(key, Func::Cone, sym, false);
+        }
+        let today = chrono::Local::now().date_naive();
+        let s = &self.all[r.sec];
+        let daily = crate::fund::demo_hivg(&s.ticker, today).daily;
+        let em = crate::rvdata::demo_em(&s.ticker, if s.last != 0.0 { s.last } else { 100.0 }, today);
+        let ysym = r.ysym.clone();
+        if let Some(p) = em.post {
+            self.opt.em_post.insert(ysym.clone(), p);
+        }
+        let now = Instant::now();
+        self.opt.fund.insert(format!("EM:{ysym}"), FundSlot { at: now, blob: Some(crate::fund::Blob::Em(em)), err: String::new() });
+        self.opt.fund.insert(key, FundSlot { at: now, blob: Some(crate::fund::Blob::Closes(daily)), err: String::new() });
     }
 
     /// ETF: the NAV snapshot (every 10 minutes) and the selected fund's holdings.
@@ -656,7 +688,7 @@ impl App {
             return;
         }
         let want: Vec<usize> = match r.func {
-            Func::Ovdv => crate::ui_rv::ovdv_picks(r, self.opt_today()),
+            Func::Ovdv | Func::Cone => crate::ui_rv::ovdv_picks(r, self.opt_today()),
             Func::Osa => crate::ui_rv::osa_expiries(self, r),
             _ => vec![],
         };
@@ -944,6 +976,8 @@ impl App {
                 r.ovdv_row = (r.ovdv_row + 1).min(n.saturating_sub(1));
             }
             KeyCode::Char('m') if func == Func::Ovdv && !ctrl => r.ovdv_delta = !r.ovdv_delta,
+            KeyCode::Left | KeyCode::Up | KeyCode::Char('h') | KeyCode::Char('k') if func == Func::Cone && !ctrl => crate::ui_rv::cone_move(r, today, -1),
+            KeyCode::Right | KeyCode::Down | KeyCode::Char('l') | KeyCode::Char('j') if func == Func::Cone && !ctrl => crate::ui_rv::cone_move(r, today, 1),
             KeyCode::Char('t') if func == Func::Osa && !ctrl => r.osa_h = (r.osa_h + 1) % 3,
             KeyCode::Up | KeyCode::Char('k') if func == Func::Adr && !ctrl => {
                 let r = self.research.as_mut().unwrap();

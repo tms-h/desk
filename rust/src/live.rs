@@ -269,6 +269,7 @@ async fn fund_task(y: Arc<Yahoo>, ui: mpsc::Sender<Msg>, key: String, func: Func
         Func::Gc => crate::market::gc_fetch(&y, &|r| send(r.map(Blob::Gc))).await,
         Func::Wirp => crate::market::wirp_fetch(&y, &|r| send(r.map(Blob::Wirp))).await,
         Func::Eqs | Func::Most => crate::market::uni_fetch(&y, &|r| send(r.map(Blob::Uni))).await,
+        Func::Cone => send(fund::daily(&y, &sym).await.map(Blob::Closes)),
         Func::Omon | Func::Skew | Func::Fwd | Func::Ovdv | Func::Osa => {}
     }
 }

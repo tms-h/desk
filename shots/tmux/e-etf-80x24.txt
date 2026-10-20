@@ -1,22 +1,22 @@
 
-  ETF   premium / discount to NAV       widest disc IOZ −40bp   prem SPY +62bp
+  ETF   premium / discount to NAV       widest disc IOZ −40bp   prem SPY +59bp
  ╭────────────────────────╭─ NAV ──────────────────────────────────────────────╮
  │   ETF         PRICE    │ value of the fund's holdings per share (published) │
  │                        ╰────────────────────────────────────────────────────╯
- │  US EQUITY  ±62bp                                                          │
- │ ▸ SPY        769.62   766.49          ┃━━━━━━━━ +61.6~   +0.41%     809B   │
- │   QQQ        719.63   718.27                     no NAV  +0.18%     499B   │
- │   IWM        275.73   271.12                     no NAV  +1.64%      78B   │
- │   DIA        524.07   518.88                     no NAV  +0.99%      44B   │
+ │  US EQUITY  ±59bp                                                          │
+ │ ▸ SPY        768.86   766.49          ┃━━━━━━━━ +59.3~   +0.31%     809B   │
+ │   QQQ        718.55   718.27                     no NAV  +0.03%     499B   │
+ │   IWM        275.44   271.12                     no NAV  +1.53%      78B   │
+ │   DIA        523.61   518.88                     no NAV  +0.90%      44B   │
  │                                                                            │
  │  SECTOR  ±5bp                                                              │
- │   XLF         55.63    55.07                     no NAV  +1.04%      51B   │
+ │   XLF         55.62    55.07                     no NAV  +1.01%      51B   │
  │ ────────────────────────────────────────────────────────────────────────── │
  │  SPY   top holdings vs the fund                                            │
  │                                                                            │
- │  NVDA      8.4% ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  +0.2%                       │
+ │  NVDA      8.4% ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  −0.1%                       │
  │                                                                            │
- │  basket 1D −0.21%  fund +0.41%  gap +62bp                                  │
+ │  basket 1D −0.28%  fund +0.31%  gap +60bp                                  │
  │  covers 39% of the fund                                                    │
  ╰────────────────────────────────────────────────────────────────────────────╯
   NVDA  ❯ command:  NVDA ETF  ·  ETF  ·  GP  ·  esc back
