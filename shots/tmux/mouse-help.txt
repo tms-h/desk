@@ -10,26 +10,26 @@
  │  GOOGL    251.06  │    tab ⇧tab      next / previous panel                                     │        │          │
  │  META     712.88  │    [  ]          previous / next view (narrow layouts)                     │      ▄▄│          │
  │  TSLA     437.70  │    ctrl+p        fuzzy search every ticker and function                    │▂▂   ▅▅ │          │
- │ ▍AVGO     349.85  │    ?             this help                                                 │ ▂▂▃▇▇  │          │
- │  JPM      302.62  │    esc           clear command, back to the watchlist                      │╌ ▇ ╌ ╌ ┤     prev │
- │  TSM      296.45  │    ctrl+q        quit                                                      │        │          │
- │  BHP       42.18  │    mouse         click picks, again ⏎ · wheel scrolls · shift+drag selects │        ┤   340.00 │
- │  CBA      171.71  │                                                                            │        │          │
- ╰───────────────────│  Lists (watchlist, portfolio, news)                                        │        │          │
- ╭─ PORTFOLIO ───────│    ↑ ↓  j k      move; the selection loads everywhere                      │        │          │
- │  TICKER      LAST │    ↑ at top      jump up to the market indices strip                       │  ▂▄ ▅▂▅│ vol      │
- │  NVDA      183.10 │    ⏎             chart it (news: read the story)                           │▂███████│          │
- │  MSFT      514.15 │                                                                            │████████│          │
- │  TSLA      437.70 │  Market strip                                                              │00      └───────── │
- │  AVGO      349.85 │    ← →  h l      select an index, FX, commodity or crypto                  │───────────────────╯
- │  JPM       302.62 │    ↓  ⏎          back down to the watchlist                                │───────────────────╮
- │  ─────────────────│                                                                            │22.6M              │
- │  TOTAL      98.7K │  Command bar                                                               │88.3               │
- │                   │    ⏎             run;  tab completes;  ↑ ↓ pick a suggestion               │━━━━━●━━━━ 350.62  │
- │                   │                                                                            │━━━━━━━━━━ 496.61  │
- ╰───────────────────│  Commands  [TICKER [Market key]] FUNC [RANGE]                              │───────────────────╯
- ╭───────────────────│    GP            price graph; GP NVDA/AMD, GP SPY-IVV, GP 2*XLK-QQQ chart  │───────────────────╮
- │  AVGO  ❯ type a co│    N             news for the loaded security                              │                   │
+ │ ▍AVGO     349.85  │    F1            this help                                                 │ ▂▂▃▇▇  │          │
+ │  JPM      302.62  │    ?             explain the labels on screen: ← → next, esc closes        │╌ ▇ ╌ ╌ ┤     prev │
+ │  TSM      296.45  │    hover label   the same with the mouse                                   │        │          │
+ │  BHP       42.18  │    esc           clear command, back to the watchlist                      │        ┤   340.00 │
+ │  CBA      171.71  │    ctrl+q        quit                                                      │        │          │
+ ╰───────────────────│    mouse         click picks, again ⏎ · wheel scrolls · shift+drag selects │        │          │
+ ╭─ PORTFOLIO ───────│                                                                            │        │          │
+ │  TICKER      LAST │  Lists (watchlist, portfolio, news)                                        │  ▂▄ ▅▂▅│ vol      │
+ │  NVDA      183.10 │    ↑ ↓  j k      move; the selection loads everywhere                      │▂███████│          │
+ │  MSFT      514.15 │    ↑ at top      jump up to the market indices strip                       │████████│          │
+ │  TSLA      437.70 │    ⏎             chart it (news: read the story)                           │00      └───────── │
+ │  AVGO      349.85 │                                                                            │───────────────────╯
+ │  JPM       302.62 │  Market strip                                                              │───────────────────╮
+ │  ─────────────────│    ← →  h l      select an index, FX, commodity or crypto                  │22.6M              │
+ │  TOTAL      98.7K │    ↓  ⏎          back down to the watchlist                                │88.3               │
+ │                   │                                                                            │━━━━━●━━━━ 350.62  │
+ │                   │  OMON card                                                                 │━━━━━━━━━━ 496.61  │
+ ╰───────────────────│    ? or hover    each field worked out for the selected strike's call and  │───────────────────╯
+ ╭───────────────────│                                                                            │───────────────────╮
+ │  AVGO  ❯ type a co│  Command bar                                                               │                   │
  ╰───────────────────╰──────────────────────────────────────────────────────────────── esc close ─╯───────────────────╯
   VIEW   esc close  ↑↓ scroll
-  ● NYSE OPEN  closes in 5h 13m   NY 10:46:40   LDN 15:46   HK 22:46   PER 22:46   SYD 01:46   SIMULATED · 15m delayed
+  ● NYSE OPEN  closes in 3h 40m   NY 12:19:23   LDN 17:19   HK 00:19   PER 00:19   SYD 03:19   SIMULATED · 15m delayed

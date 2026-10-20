@@ -330,6 +330,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     let area = f.area();
     let buf = f.buffer_mut();
     mouse::clear();
+    crate::explain::begin_frame(app.explain_hover.is_some() || app.explain_key.is_some() || app.pointer_dirty);
     fill(buf, area, T::BG);
     if area.width < 20 || area.height < 8 {
         put(buf, 0, 0, "desk: window too small", area.width, fg(T::DIM));
@@ -340,6 +341,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         let cmd = if app.alrt.is_some() {
             crate::ui_alrt::draw(buf, area, app)
         } else if app.lp.is_some() { crate::ui_lp::draw(buf, area, app) } else { crate::ui_opt::draw(buf, area, app) };
+        crate::ui_opt::explain_pass(buf, area, app);
         if !app.completions.is_empty() && app.focus == Focus::Cmd {
             draw_completions(buf, area, cmd, app);
         }
@@ -398,6 +400,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     draw_cmdbar(buf, a.cmd, app);
     draw_hints(buf, a.hints, app);
     draw_status(buf, a.status, app);
+    crate::ui_opt::explain_pass(buf, area, app);
     if !app.completions.is_empty() && app.focus == Focus::Cmd {
         draw_completions(buf, area, a.cmd, app);
     }
@@ -1052,21 +1055,24 @@ fn draw_cmdbar(buf: &mut Buffer, r: Rect, app: &App) {
         .s(format!(" {} ", app.sec().ticker), fg_bg(T::BG, T::ACCENT).add_modifier(ratatui::style::Modifier::BOLD))
         .s(" ❯ ", fg(T::ACCENT));
     if app.cmd.is_empty() && !focused {
-        ln.push("type a command:  NVDA GP 6M  ·  SPX N  ·  TOP  ·  ? help", fg(T::DIM));
+        ln.push("type a command:  NVDA GP 6M  ·  SPX N  ·  TOP  ·  F1 help", fg(T::DIM));
     } else {
         ln.push(&app.cmd, fg(T::TEXT));
         if focused {
             ln.push(" ", fg_bg(T::BG, T::ACCENT));
         }
         if app.cmd.is_empty() {
-            ln.push(" type a command:  NVDA GP 6M  ·  SPX N  ·  TOP  ·  ? help", fg(T::DIM));
+            ln.push(" type a command:  NVDA GP 6M  ·  SPX N  ·  TOP  ·  F1 help", fg(T::DIM));
         }
     }
     draw_ln(buf, inner.x, inner.y, inner.width, &ln);
 }
 
 fn hints_for(app: &App) -> (&'static str, Vec<(&'static str, &'static str)>) {
-    let tail = [("?", "help"), ("^P", "search")];
+    if app.explain_key.is_some() && app.focus != Focus::Cmd {
+        return ("EXPLAIN", vec![("←→", "label"), ("? esc", "close"), ("F1", "help")]);
+    }
+    let tail = [("?", "explain"), ("F1", "help"), ("^P", "search")];
     let view: Vec<(&str, &str)> = if app.shape.views.is_empty() { vec![] } else { vec![("[ ]", "view")] };
     let mut h: Vec<(&str, &str)>;
     if app.alrt.is_some() && app.focus != Focus::Cmd {
@@ -1420,7 +1426,9 @@ pub fn help_body() -> Vec<Ln> {
     row(&mut t, "tab ⇧tab", "next / previous panel");
     row(&mut t, "[  ]", "previous / next view (narrow layouts)");
     row(&mut t, "ctrl+p", "fuzzy search every ticker and function");
-    row(&mut t, "F1  ?", "this help (in OMON ? explains the card: F1 for help)");
+    row(&mut t, "F1", "this help");
+    row(&mut t, "?", "explain the labels on screen: ← → next, esc closes");
+    row(&mut t, "hover label", "the same with the mouse");
     row(&mut t, "esc", "clear command, back to the watchlist");
     row(&mut t, "ctrl+q", "quit");
     row(&mut t, "mouse", "click picks, again ⏎ · wheel scrolls · shift+drag selects");
@@ -1432,8 +1440,7 @@ pub fn help_body() -> Vec<Ln> {
     row(&mut t, "← →  h l", "select an index, FX, commodity or crypto");
     row(&mut t, "↓  ⏎", "back down to the watchlist");
     head(&mut t, "OMON card");
-    row(&mut t, "hover label", "what it means, worked out for the selected strike");
-    row(&mut t, "?  then ← →", "the same from the keyboard, field by field; esc closes");
+    row(&mut t, "? or hover", "each field worked out for the selected strike's call and put");
     head(&mut t, "Command bar");
     row(&mut t, "⏎", "run;  tab completes;  ↑ ↓ pick a suggestion");
     head(&mut t, "Commands  [TICKER [Market key]] FUNC [RANGE]");

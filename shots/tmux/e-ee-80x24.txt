@@ -1,0 +1,24 @@
+
+  EE   NVDA NVIDIA Corporation          EARNINGS 17 Nov · 27d   EPS est 2.47
+ ╭─────────────────────────────────────╭─ EPS est ─────────────────────────────╮
+ │  EPS ESTIMATES ───────────────── low│ analysts' expected earnings per share │
+ │  this quarter       2.47 ▲  +90%    ╰───────────────────────────────────────╯
+ │  next quarter       2.75 ▲  +70%    │     ━●━━   42  ▃▄███ ▲+3.5%          │
+ │  this year          9.31 ▲  +95%    │      ━●━   51  ▃▃███ ▲+4.0%          │
+ │  next year         15.91 ▲  +71%    │  ━━━●━━━   52  ▁▁▇██ ▲+24.4%         │
+ │                                                                            │
+ │  REVENUE ESTIMATES ──────────────────────────── low ━●━ high · │ year ago  │
+ │  this quarter      $109B ▲  +91%    │      ━●━   45                        │
+ │  next quarter      $124B ▲  +83%    │     ━●━━   42                        │
+ │  this year         $412B ▲  +91%    │       ━●   54                        │
+ │  next year         $692B ▲  +68%    │ ━━━━━●━━   57                        │
+ │                                                                            │
+ │  EPS SURPRISES ──────────────────────────────────────────── miss ◀ ▶ beat  │
+ │  Aug 26   2.22  2.09  +6.2%                      │▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆         │
+ │  May 26   1.87  1.77  +5.6%                      │▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆          │
+ │  Feb 26   1.62  1.54  +5.2%                      │▆▆▆▆▆▆▆▆▆▆▆▆▆▆           │
+ │  Nov 25   1.30  1.26  +3.2%                      │▆▆▆▆▆▆▆▆                 │
+ ╰────────────────────────────────────────────────────────────────────────────╯
+  NVDA  ❯ command:  NVDA EE  ·  ANR  ·  GP  ·  esc back
+  EE   ↑↓ j k scroll  tab ANR  a-z command  esc back  ? explain  F1 help
+

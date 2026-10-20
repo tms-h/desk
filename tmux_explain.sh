@@ -50,7 +50,7 @@ move 2 2
 # F1 = help on every screen; ? stays explain in OMON and help elsewhere
 tmux send-keys -t $S F1; sleep 0.4; cap x-200x50-f1-omon; has "HELP · keys and commands" "F1 opens help in OMON"
 tmux send-keys -t $S F1; sleep 0.3; hasnt "HELP · keys and commands" "F1 again closes it"
-tmux send-keys -t $S Escape; sleep 0.4; tmux send-keys -t $S '?'; sleep 0.4; has "HELP · keys and commands" "? is help on the dashboard"
+tmux send-keys -t $S Escape; sleep 0.4; tmux send-keys -t $S '?'; sleep 0.4; has "╭─ " "? explains on the dashboard"; tmux send-keys -t $S Escape; sleep 0.3
 tmux send-keys -t $S Escape; sleep 0.3; tmux send-keys -t $S F1; sleep 0.4; has "HELP · keys and commands" "F1 is help on the dashboard"
 tmux send-keys -t $S Escape; sleep 0.3
 tmux kill-session -t $S

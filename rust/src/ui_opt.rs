@@ -226,6 +226,9 @@ pub(crate) fn chips(app: &App, r: &Research, room: usize) -> Ln {
         let atm = O::fit_atm(ch).filter(|v| *v != 0.0);
         items.push(chip("ATM IV", &atm.map(|a| format!("{:.0}%", a * 100.0)).unwrap_or("–".into()), T::ACCENT));
         let rr = O::rr25(ch).map(|v| format!("{:+.1}", v * 100.0).replace('-', "−")).unwrap_or("–".into());
+        if let (Some(c), Some(p)) = (O::iv_at_delta(ch, 0.25, true), O::iv_at_delta(ch, -0.25, false)) {
+            crate::explain::set_worked("RR", || crate::explain::rr_line(c * 100.0, p * 100.0, 0, &rr));
+        }
         items.push(chip("RR", &rr, T::TEXT));
         items.push(chip("", &format!("{}d", O::dte(ch.expiry, Utc::now())), T::TEXT));
     }
@@ -447,10 +450,13 @@ pub(crate) fn draw_omon(buf: &mut Buffer, a: Rect, app: &App, r: &Research) {
         vec![]
     };
     for (key, rect) in &labels {
-        crate::mouse::add(*rect, crate::mouse::Hit::Explain(key));
+        crate::mouse::add(*rect, crate::mouse::Hit::Card(key));
     }
     // hover wins; else `?` mode shows the chosen label (the first one if it is not on screen)
-    let hovered = app.explain_hover.filter(|h| labels.contains(h));
+    let hovered = match app.explain_hover {
+        Some((crate::mouse::Hit::Card(k), rect)) => labels.iter().find(|l| **l == (k, rect)).copied(),
+        _ => None,
+    };
     *r.card_keys.borrow_mut() = labels.iter().map(|l| l.0).collect();
     let pick = hovered.or_else(|| {
         let k = r.explain?;
@@ -960,18 +966,58 @@ fn explain_box(buf: &mut Buffer, area: Rect, at: Rect, side: bool, key: &str, la
     }
     let (bw, bh) = ((iw + 4) as u16, (lines.len() + 2) as u16);
     let (bw, bh) = (bw.min(area.width), bh.min(area.height));
-    let (x, y) = if side {
-        (at.x.saturating_sub(bw + 1).max(area.x), at.y.min(area.bottom().saturating_sub(bh)).max(area.y))
-    } else {
-        (at.x.min(area.right().saturating_sub(bw)).max(area.x), at.y.saturating_sub(bh).max(area.y))
-    };
-    let b = Rect::new(x, y, bw, bh).intersection(area);
+    // never over the selected strike, the label, or (bottom card) the call and put values under it
+    let mut keep = crate::explain::selected_in(buf, area);
+    if !side {
+        keep.extend(at.y..area.bottom()); // a side box sits left of its label, clear of it already
+    }
+    let prefer = if side { crate::explain::Side::Left } else { crate::explain::Side::Above };
+    let b = crate::explain::place(area, at, bw, bh, &keep, prefer);
     let inner = ui::panel(buf, b, &Ln::new().s(lab, fg(T::ACCENT)), "", true);
     for (i, l) in lines.iter().enumerate().take(inner.height as usize) {
         let mut p = Pen::new(buf, inner.x, inner.y + i as u16, inner.width);
         for (t, s) in l {
             p.s(t, *s);
         }
+    }
+}
+
+/// The explanation pass, last in every frame. Only when a box is open or the pointer needs its
+/// label: read the labels and selected rows off the drawn frame, settle the hovered or `?` label,
+/// draw its box. Otherwise nothing, so a keypress costs what it did before explanations.
+pub(crate) fn explain_pass(buf: &mut Buffer, area: Rect, app: &mut App) {
+    if !(app.pointer_dirty || app.explain_hover.is_some() || app.explain_key.is_some()) {
+        return;
+    }
+    let scope = app.research.as_ref().filter(|_| app.lp.is_none()).map_or("", |r| r.func.label());
+    crate::explain::scan(buf, area, scope);
+    app.pointer_dirty = false;
+    app.resolve_hover();
+    let labels = crate::explain::labels();
+    if let Some((k, r)) = app.explain_key {
+        let now = labels.iter().find(|l| (l.0, l.2) == (k, r)).or(labels.iter().find(|l| l.0 == k)).or(labels.first());
+        app.explain_key = now.map(|l| (l.0, l.2)).or(app.explain_key);
+    }
+    let pick = match app.explain_hover {
+        Some((crate::mouse::Hit::Explain(k), r)) => Some((k, r)),
+        _ => app.explain_key,
+    };
+    let Some((key, at)) = pick else { return };
+    let Some(def) = labels.iter().find(|l| (l.0, l.2) == (key, at)).map(|l| l.1) else { return };
+    let cap = (area.width as usize).saturating_sub(4).clamp(8, crate::explain::MAX_LINE);
+    let mut lines: Vec<(String, Style)> = crate::explain::wrap(def, cap).into_iter().map(|l| (l, fg(T::MUTED))).collect();
+    if let Some(w) = crate::explain::worked_for(key) {
+        for l in crate::explain::wrap(&w, cap) {
+            lines.push((l, fg(T::TEXT)));
+        }
+    }
+    let iw = lines.iter().map(|l| clen(&l.0)).max().unwrap_or(0).max(clen(key) + 4);
+    let mut keep = crate::explain::selected_rows();
+    keep.push(at.y);
+    let b = crate::explain::place(area, at, (iw + 4) as u16, (lines.len() + 2) as u16, &keep, crate::explain::Side::Below);
+    let inner = ui::panel(buf, b, &Ln::new().s(key, fg(T::ACCENT)), "", true);
+    for (i, (t, s)) in lines.iter().enumerate().take(inner.height as usize) {
+        put(buf, inner.x, inner.y + i as u16, t, inner.width, *s);
     }
 }
 

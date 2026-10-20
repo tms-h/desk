@@ -205,6 +205,487 @@ pub fn wrap(s: &str, w: usize) -> Vec<String> {
     out
 }
 
+// ================================================================ every other screen
+
+/// Label exactly as a screen shows it -> one plain-English line (≤ MAX_LINE). States what the code
+/// computes; a screen adds the selected row's worked numbers with [`set_worked`] while drawing.
+pub static GLOSSARY: &[(&str, &str)] = &[
+    // options, shared
+    ("ATM IV", "IV of the strike nearest the stock price, this expiry"),
+    ("ATM", "IV at the money (50Δ) for this expiry"),
+    ("RR", "25Δ call IV − 25Δ put IV; below 0 = puts dearer"),
+    ("RR25", "25Δ call IV − 25Δ put IV; below 0 = puts dearer"),
+    ("FLY25", "avg of the 25Δ call and put IV, minus ATM IV"),
+    ("IV30", "ATM IV for a constant 30 days, blended across expiries"),
+    ("Δ axis", "columns are deltas: 25Δp = the put with Δ −0.25"),
+    ("m axis", "columns are strikes as % from the stock price"),
+    ("10Δp", "IV of the put with delta −0.10"),
+    ("15Δp", "IV of the put with delta −0.15"),
+    ("20Δp", "IV of the put with delta −0.20"),
+    ("25Δp", "IV of the put with delta −0.25"),
+    ("30Δp", "IV of the put with delta −0.30"),
+    ("40Δp", "IV of the put with delta −0.40"),
+    ("40Δc", "IV of the call with delta +0.40"),
+    ("30Δc", "IV of the call with delta +0.30"),
+    ("25Δc", "IV of the call with delta +0.25"),
+    ("20Δc", "IV of the call with delta +0.20"),
+    ("15Δc", "IV of the call with delta +0.15"),
+    ("10Δc", "IV of the call with delta +0.10"),
+    // HIVG
+    ("RV20", "how much the stock really moved: 20-day, yearly %"),
+    ("RV60", "how much the stock really moved: 60-day, yearly %"),
+    ("IV−RV", "IV30 minus RV20 in vol points; above 0 = options rich"),
+    ("RV20 pctl 1y", "where today's RV20 ranks in the past year, 0–100"),
+    ("IV hist", "days of IV history recorded so far"),
+    // FWD
+    ("FWD", "forward the options imply (F*), see F*"),
+    ("F*", "median over strikes of K + (C − P)·e^(rT)"),
+    ("S impl", "spot the options imply: F*·e^(−(r−q)T)"),
+    ("vs carry", "F* vs S·e^((r−q)T) from rates and dividends, in bp"),
+    ("breaks", "strikes whose bid/ask can't reach F*: parity breaks"),
+    ("American", "early exercise allowed, so parity is approximate"),
+    ("F−F* bp", "this strike's K + (C − P)·e^(rT) minus F*, in bp"),
+    ("edge", "how far the quotes miss F*, $ per share, discounted"),
+    ("q impl", "yield the options imply: r − ln(F*/S)/T"),
+    ("C mid", "call mid price at this strike"),
+    ("P mid", "put mid price at this strike"),
+    // OSA
+    ("Δ", "the position moves like this many shares"),
+    ("$Δ", "stock exposure in $: Δ shares × stock price"),
+    ("Γ", "shares Δ changes by when the stock moves $1"),
+    ("vega", "P&L if IV rises 1 point"),
+    ("θ", "P&L from one day passing"),
+    ("cost", "what the position is worth now at mid"),
+    ("vol =", "IV unchanged"),
+    // EM
+    ("EARNINGS", "next earnings date (Yahoo)"),
+    ("IMPLIED", "(call + put) ÷ stock: the move priced by expiry"),
+    ("event-only", "the move priced for earnings day alone"),
+    ("avg |move|", "average size of the last 8 earnings-day moves"),
+    ("realised/implied", "past moves ÷ priced moves; under 1 = priced rich"),
+    // ETF
+    ("NAV", "value of the fund's holdings per share (published)"),
+    ("DISC PREM", "price vs NAV: left = discount, right = premium"),
+    ("bp", "basis points: 1bp = 0.01%"),
+    ("AUM", "money in the fund"),
+    // ADR
+    ("×", "home shares per ADR"),
+    ("ADR $", "the ADR's price in US$"),
+    ("PARITY $", "home price × ratio × FX: what the ADR should cost"),
+    ("PREM bp", "(ADR ÷ parity − 1) × 10,000"),
+    ("home", "age of the home market's last price"),
+    // FVD
+    ("BASIS", "future − cash index"),
+    ("FAIR", "basis from carry: S·e^((r−q)T) − S"),
+    ("RICH/CHEAP pt", "basis − fair basis, in index points"),
+    ("IMPL r", "rate the future implies: ln(F/S)/T + q"),
+    ("vs bill", "implied rate − T-bill rate"),
+    ("DTE", "days to expiry"),
+    ("bill", "3-month T-bill rate, continuous"),
+    // WIRP, GC
+    ("EFFR", "the overnight rate banks actually paid (NY Fed)"),
+    ("target", "the Fed's target range for overnight rates"),
+    ("NEXT FOMC", "the next Fed rate decision"),
+    ("implied after", "rate the futures price in after the meeting"),
+    ("par curve", "yield a bond priced at par pays, by maturity"),
+    // EQS, MOST, dashboard
+    ("P/E", "price ÷ last 12 months' earnings per share"),
+    ("MKT CAP", "price × shares outstanding"),
+    ("$VOL", "dollars traded today: price × volume"),
+    ("52W RANGE", "where the price sits in its 1-year low–high"),
+    ("CHG", "change since the previous close"),
+    ("ACTIVE", "most dollars traded today"),
+    ("GAINERS", "biggest rises since the previous close"),
+    ("LOSERS", "biggest falls since the previous close"),
+    ("1M", "1 month: a sparkline in lists, a range on the chart"),
+    // DES, FA, EE, ANR
+    ("P/E ttm", "price ÷ last 12 months' earnings per share"),
+    ("P/E fwd", "price ÷ next 12 months' expected earnings per share"),
+    ("PEG", "P/E ÷ expected yearly earnings growth (%)"),
+    ("EV/EBITDA", "firm value ÷ profit before interest, tax, depreciation"),
+    ("P/S", "price ÷ sales per share"),
+    ("Gross margin", "share of revenue left after the cost of goods"),
+    ("Op margin", "share of revenue left after running costs"),
+    ("Net margin", "share of revenue left as profit"),
+    ("ROE", "yearly profit ÷ shareholders' equity"),
+    ("Rev growth", "revenue vs a year earlier"),
+    ("Net cash", "cash − debt"),
+    ("Debt/Equity", "debt ÷ shareholders' equity"),
+    ("Current ratio", "short-term assets ÷ short-term debts"),
+    ("Float", "shares free to trade"),
+    ("Shares out", "all shares issued"),
+    ("Avg volume", "shares traded on an average day"),
+    ("YoY", "vs the same period a year earlier"),
+    ("Net debt", "debt − cash"),
+    ("EPS est", "analysts' expected earnings per share"),
+    ("beats", "quarters EPS beat the estimate, of the last 4"),
+    ("90d revision", "change in the estimate over 90 days"),
+    ("score", "average rating: 1 strong buy … 5 strong sell"),
+    ("PT mean", "average analyst target price"),
+    ("RATINGS", "analysts' buy/hold/sell counts, now and 1–3 months ago"),
+    ("LAST", "latest trade price"),
+];
+
+/// Labels that mean something else on one screen (scope = the screen's function name). They win over
+/// [`GLOSSARY`] there; plain words that would match news text live here, not in the global table.
+pub static SCOPED: &[(&str, &str, &str)] = &[
+    ("OMON", "Δ", "option delta: price change per $1 in the stock"),
+    ("OMON", "IV", "implied vol: the yearly move the mid price implies"),
+    ("OMON", "BID", "best price a buyer offers, per share"),
+    ("OMON", "ASK", "best price a seller asks, per share"),
+    ("OMON", "OI", "open interest: contracts still open"),
+    ("OMON", "VOL", "contracts traded today"),
+    ("SKEW", "min", "the lowest IV on this smile"),
+    ("SKEW", "TERM", "ATM IV by expiry: the term structure"),
+    ("SKEW", "Δ", "option delta: price change per $1 in the stock"),
+];
+
+fn sep_char(c: char) -> bool {
+    // whitespace, box drawing and block elements (frames, bars, plot pixels), plot markers
+    c.is_whitespace() || ('\u{2500}'..='\u{259F}').contains(&c) || "●◆•·▸‹›".contains(c)
+}
+
+type ByFirst = std::collections::HashMap<char, Vec<(&'static str, &'static str, usize)>>;
+
+/// The labels a screen can explain, indexed by first char, longest first, the screen's own first.
+fn table(scope: &str) -> &'static ByFirst {
+    static BY_SCOPE: std::sync::OnceLock<std::collections::HashMap<&'static str, ByFirst>> = std::sync::OnceLock::new();
+    let all = BY_SCOPE.get_or_init(|| {
+        let mut scopes: Vec<&'static str> = SCOPED.iter().map(|s| s.0).collect();
+        scopes.push("");
+        let mut out = std::collections::HashMap::new();
+        for sc in scopes {
+            let mut m: ByFirst = Default::default();
+            let own = SCOPED.iter().filter(|s| s.0 == sc).map(|s| (s.1, s.2));
+            let global = GLOSSARY.iter().filter(|g| !SCOPED.iter().any(|s| s.0 == sc && s.1 == g.0)).copied();
+            for (lab, def) in own.chain(global) {
+                let n = lab.chars().count();
+                m.entry(lab.chars().next().unwrap()).or_default().push((lab, def, n));
+            }
+            for v in m.values_mut() {
+                v.sort_by_key(|x| std::cmp::Reverse(x.2)); // longest first: "RV20 pctl 1y" before "RV20"
+            }
+            out.insert(sc, m);
+        }
+        out
+    });
+    all.get(scope).unwrap_or(&all[""])
+}
+
+/// A label's definition on a screen (`scope` = its function name, "" = dashboard).
+#[cfg(test)]
+pub fn define(scope: &str, label: &str) -> Option<&'static str> {
+    let first = label.chars().next()?;
+    table(scope).get(&first)?.iter().find(|x| x.0 == label).map(|x| x.1)
+}
+
+#[cfg(test)]
+pub fn glossary(label: &str) -> Option<&'static str> {
+    define("", label)
+}
+
+/// Glossary labels standing alone in `text` (a separator or edge either side), longest first, no
+/// overlaps: (char offset, char len, label, definition).
+pub fn tokens_in(text: &str, scope: &str) -> Vec<(usize, usize, &'static str, &'static str)> {
+    let by_first = table(scope);
+    let sep = |c: Option<char>| c.is_none_or(sep_char);
+    // one pass: a label can only start right after a separator
+    let mut out = vec![];
+    let (mut ci, mut prev_sep) = (0usize, true);
+    let mut it = text.char_indices();
+    'chars: while let Some((bi, c)) = it.next() {
+        if prev_sep && let Some(cands) = by_first.get(&c) {
+            for &(lab, def, n) in cands {
+                if text[bi..].starts_with(lab) && sep(text[bi + lab.len()..].chars().next()) {
+                    out.push((ci, n, lab, def));
+                    for _ in 1..n {
+                        it.next();
+                    }
+                    ci += n;
+                    prev_sep = false;
+                    continue 'chars;
+                }
+            }
+        }
+        prev_sep = sep(Some(c));
+        ci += 1;
+    }
+    out
+}
+
+#[cfg(test)]
+pub fn tokens(text: &str) -> Vec<(usize, usize, &'static str)> {
+    tokens_in(text, "").into_iter().map(|t| (t.0, t.1, t.2)).collect()
+}
+
+// ---- targets: found in the last drawn frame, only when asked (pointer moved, `?`, a box open).
+
+use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
+
+#[derive(Default)]
+struct Scan {
+    frame: u64,
+    labels: Vec<(&'static str, &'static str, Rect)>,
+    /// rows showing a selection (cursor background or ▸): a box never covers them
+    selected: Vec<u16>,
+}
+
+thread_local! {
+    static FRAME: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    static SCAN: std::cell::RefCell<Scan> = std::cell::RefCell::new(Scan::default());
+}
+
+/// Read the labels and selected rows off the drawn buffer.
+pub fn scan(buf: &Buffer, area: Rect, scope: &str) {
+    let mut labels = vec![];
+    let mut selected = vec![];
+    let (mut text, mut xs) = (String::new(), Vec::<u16>::new());
+    for y in area.top()..area.bottom() {
+        text.clear();
+        xs.clear();
+        let mut sel = false;
+        for x in area.left()..area.right() {
+            let c = &buf[(x, y)];
+            let s = c.symbol();
+            sel |= is_selection(c);
+            for ch in s.chars() {
+                text.push(ch);
+                xs.push(x);
+            }
+        }
+        if sel {
+            selected.push(y);
+        }
+        for (ci, n, lab, def) in tokens_in(&text, scope) {
+            let (x0, x1) = (xs[ci], xs[ci + n - 1]);
+            labels.push((lab, def, Rect::new(x0, y, x1 - x0 + 1, 1)));
+        }
+    }
+    let frame = FRAME.with(|f| f.get());
+    SCAN.with(|s| *s.borrow_mut() = Scan { frame, labels, selected });
+}
+
+fn is_selection(c: &ratatui::buffer::Cell) -> bool {
+    c.bg == crate::theme::SELECT_BG || c.symbol() == "▸"
+}
+
+/// Rows of `area` drawn so far that show a selection.
+pub fn selected_in(buf: &Buffer, area: Rect) -> Vec<u16> {
+    (area.top()..area.bottom()).filter(|&y| (area.left()..area.right()).any(|x| is_selection(&buf[(x, y)]))).collect()
+}
+
+/// The scan is of the frame on screen now.
+pub fn fresh() -> bool {
+    SCAN.with(|s| s.borrow().frame) == FRAME.with(|f| f.get())
+}
+
+/// Labels of the last scan, top to bottom, left to right.
+pub fn labels() -> Vec<(&'static str, &'static str, Rect)> {
+    SCAN.with(|s| s.borrow().labels.clone())
+}
+
+pub fn label_at(x: u16, y: u16) -> Option<(&'static str, Rect)> {
+    SCAN.with(|s| s.borrow().labels.iter().find(|l| l.2.contains((x, y).into())).map(|l| (l.0, l.2)))
+}
+
+pub fn selected_rows() -> Vec<u16> {
+    SCAN.with(|s| s.borrow().selected.clone())
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Side {
+    Below,
+    Above,
+    Left,
+}
+
+/// Where a w×h box goes so it covers neither its target nor any `keep` row: on the preferred side,
+/// sliding away from the target past kept rows, else the other side, else the preferred side as is.
+pub fn place(area: Rect, at: Rect, w: u16, h: u16, keep: &[u16], prefer: Side) -> Rect {
+    let (w, h) = (w.min(area.width), h.min(area.height));
+    let clear = |y: u16| !keep.iter().any(|&k| k >= y && k < y + h);
+    let x_under = at.x.min(area.right().saturating_sub(w)).max(area.x);
+    let below = (at.bottom()..=area.bottom().saturating_sub(h)).find(|&y| clear(y));
+    let above = (area.y..=at.y.saturating_sub(h)).rev().find(|&y| y + h <= at.y && clear(y));
+    let left = || {
+        let x = at.x.checked_sub(w + 1).filter(|x| *x >= area.x)?;
+        let top = at.y.min(area.bottom().saturating_sub(h)).max(area.y);
+        let y = (top..=area.bottom().saturating_sub(h)).chain((area.y..top).rev()).find(|&y| clear(y))?;
+        Some(Rect::new(x, y, w, h))
+    };
+    let vert = |y: Option<u16>| y.map(|y| Rect::new(x_under, y, w, h));
+    let r = match prefer {
+        Side::Below => vert(below).or(vert(above)),
+        Side::Above => vert(above).or(vert(below)),
+        Side::Left => left().or(vert(below)).or(vert(above)),
+    };
+    r.unwrap_or_else(|| {
+        let y = if at.bottom() + h <= area.bottom() { at.bottom() } else { at.y.saturating_sub(h).max(area.y) };
+        Rect::new(x_under, y, w, h)
+    })
+    .intersection(area)
+}
+
+thread_local! {
+    /// A box is open this frame: screens fill in worked lines only then.
+    static ACTIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static WORKED: std::cell::RefCell<Vec<(&'static str, String)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+pub fn begin_frame(active: bool) {
+    FRAME.with(|f| f.set(f.get() + 1));
+    ACTIVE.with(|a| a.set(active));
+    WORKED.with(|w| w.borrow_mut().clear());
+}
+
+pub fn active() -> bool {
+    ACTIVE.with(|a| a.get())
+}
+
+/// A screen's worked line for `label` (the selected row's numbers), when a box is open.
+pub fn set_worked(label: &'static str, line: impl FnOnce() -> String) {
+    if active() {
+        WORKED.with(|w| w.borrow_mut().push((label, line())));
+    }
+}
+
+pub fn worked_for(label: &str) -> Option<String> {
+    WORKED.with(|w| w.borrow().iter().rev().find(|x| x.0 == label).map(|x| x.1.clone()))
+}
+
+// ---- worked lines. The result is the exact string the screen shows; each input is written in the
+// screen's style (sign, separators, %) with just enough extra decimals that the line adds up exactly.
+
+/// A number as a screen shows it: "+1,542", "−6.5", "40%", "$763.25", "±7.9%", "+1.2k", "-15".
+/// (value, size of one unit in its last place)
+pub fn shown(s: &str) -> Option<(f64, f64)> {
+    let mut neg = false;
+    let mut body = String::new();
+    let mut mult = 1.0;
+    let mut started = false;
+    for c in s.chars() {
+        match c {
+            '0'..='9' | '.' => {
+                started = true;
+                body.push(c)
+            }
+            ',' if started => {}
+            '-' | '−' if !started => neg = true,
+            'k' if started => {
+                mult = 1e3;
+                break;
+            }
+            'M' if started => {
+                mult = 1e6;
+                break;
+            }
+            _ if started => break,
+            _ => {}
+        }
+    }
+    let v: f64 = body.parse().ok()?;
+    let dp = body.split_once('.').map_or(0, |x| x.1.len());
+    Some((if neg { -v } else { v } * mult, 10f64.powi(-(dp as i32)) * mult))
+}
+
+/// `from_inputs` rounds to the shown result at the result's precision.
+pub fn adds_up(from_inputs: f64, result: &str) -> bool {
+    shown(result).is_some_and(|(v, unit)| (from_inputs - v).abs() <= unit / 2.0 + 1e-9 * v.abs().max(1.0))
+}
+
+/// How an input is written on its screen.
+#[derive(Clone, Copy)]
+pub enum Style {
+    /// 37.5
+    Plain,
+    /// +40.96 / −1.2 (unicode minus)
+    Signed,
+    /// 39.4%
+    Pct,
+    /// 1,234.56
+    Price,
+}
+
+fn style(v: f64, dp: usize, s: Style) -> String {
+    match s {
+        Style::Plain => format!("{v:.dp$}").replace('-', "−"),
+        Style::Signed => format!("{}{}", if v < 0.0 { "−" } else { "+" }, num(v.abs(), dp, true)),
+        Style::Pct => format!("{v:.dp$}%").replace('-', "−"),
+        Style::Price => format!("{}{}", if v < 0.0 { "−" } else { "" }, num(v.abs(), dp, true)),
+    }
+}
+
+/// The inputs written with the fewest extra decimals (0..=4 beyond each one's screen decimals) for
+/// `calc` on the written values to give `result` exactly. Inputs of one kind (same group number:
+/// call and put IV, price and fair value) always share their decimals; groups vary independently.
+fn finer<const N: usize>(inputs: [(f64, usize, Style, usize); N], calc: impl Fn([f64; N]) -> f64, result: &str) -> [String; N] {
+    const MAX: usize = 4;
+    let groups = inputs.iter().map(|x| x.3 + 1).max().unwrap_or(1);
+    let write = |extra: &[usize]| inputs.map(|(v, dp, s, g)| style(v, dp + extra[g], s));
+    let mut best: Option<(usize, Vec<usize>)> = None;
+    for code in 0..(MAX + 1).pow(groups as u32) {
+        let extra: Vec<usize> = (0..groups).map(|i| code / (MAX + 1).pow(i as u32) % (MAX + 1)).collect();
+        let total: usize = extra.iter().sum();
+        if best.as_ref().is_some_and(|b| b.0 <= total) {
+            continue;
+        }
+        if adds_up(calc(write(&extra).map(|s| shown(&s).map_or(f64::NAN, |x| x.0))), result) {
+            best = Some((total, extra));
+        }
+    }
+    write(&best.map_or(vec![MAX; groups], |b| b.1))
+}
+
+/// RR from 25Δ IVs in percent: "call 37.47 − put 43.94 = −6.5".
+pub fn rr_line(c: f64, p: f64, dp: usize, result: &str) -> String {
+    let [c, p] = finer([(c, dp, Style::Plain, 0), (p, dp, Style::Plain, 0)], |[c, p]| c - p, result);
+    format!("call {c} − put {p} = {result}")
+}
+
+/// FLY from 25Δ IVs and ATM in percent: "(37.5 + 43.9)/2 − 39.4 = +1.3".
+pub fn fly_line(c: f64, p: f64, atm: f64, dp: usize, atm_dp: usize, result: &str) -> String {
+    let [c, p, a] = finer([(c, dp, Style::Plain, 0), (p, dp, Style::Plain, 0), (atm, atm_dp, Style::Plain, 1)], |[c, p, a]| (c + p) / 2.0 - a, result);
+    format!("({c} + {p})/2 − {a} = {result}")
+}
+
+/// One strike's forward: "215 + (5.38 − 6.50)·1.0033 = 213.88".
+pub fn fwd_line(k: &str, cm: f64, pm: f64, growth: f64, result: &str) -> String {
+    let kv = shown(k).map_or(f64::NAN, |x| x.0);
+    let [cm, pm, g] = finer([(cm, 2, Style::Price, 0), (pm, 2, Style::Price, 0), (growth, 4, Style::Plain, 1)], |[c, p, g]| kv + (c - p) * g, result);
+    format!("{k} + ({cm} − {pm})·{g} = {result}")
+}
+
+/// "+14.07 sh × 216.98 = +3,052".
+pub fn dollar_delta_line(delta: f64, spot: f64, result: &str) -> String {
+    let [d, s] = finer([(delta, 0, Style::Signed, 0), (spot, 2, Style::Price, 1)], |[d, s]| d * s, result);
+    format!("{d} sh × {s} = {result}")
+}
+
+/// "straddle 20.25 ÷ 217.02 = ±9.3%".
+pub fn straddle_line(straddle: f64, spot: f64, result: &str) -> String {
+    let [st, s] = finer([(straddle, 2, Style::Price, 0), (spot, 2, Style::Price, 0)], |[st, s]| st / s * 100.0, result);
+    format!("straddle {st} ÷ {s} = {result}")
+}
+
+/// IV30 and RV20 in percent: "IV30 39.4% − RV20 23.6% = +16".
+pub fn iv_rv_line(iv: f64, rv: f64, result: &str) -> String {
+    let [i, r] = finer([(iv, 0, Style::Pct, 0), (rv, 0, Style::Pct, 0)], |[i, r]| i - r, result);
+    format!("IV30 {i} − RV20 {r} = {result}")
+}
+
+/// Price vs a fair value in bp: "SPY 763.25 ÷ NAV 763.37 − 1 = −1.6bp".
+pub fn prem_line(name: &str, px: f64, fair_name: &str, fair: f64, result: &str) -> String {
+    let [p, f] = finer([(px, 2, Style::Price, 0), (fair, 2, Style::Price, 0)], |[p, f]| (p / f - 1.0) * 1e4, result);
+    format!("{name} {p} ÷ {fair_name} {f} − 1 = {result}bp")
+}
+
+/// Future vs fair: "basis +44.26 − fair +41.71 = +2.55 pt".
+pub fn rich_line(basis: f64, fair: f64, result: &str) -> String {
+    let [b, f] = finer([(basis, 2, Style::Signed, 0), (fair, 2, Style::Signed, 0)], |[b, f]| b - f, result);
+    format!("basis {b} − fair {f} = {result} pt")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -462,5 +943,104 @@ mod tests {
         for w in [10, 30, 76] {
             assert!(wrap(s, w).iter().all(|l| l.chars().count() <= w));
         }
+    }
+
+    /// Re-does a worked line's arithmetic from the numbers it shows (rounded as displayed).
+    fn nums(s: &str) -> Vec<f64> {
+        let s = s.replace('−', "-").replace(['$', ',', '±', '(', ')', '/'], " ").replace('·', " ");
+        s.split(|c: char| c.is_whitespace() || c == '%')
+            .filter_map(|w| w.trim_end_matches("bp").trim_end_matches("pts").parse::<f64>().ok())
+            .collect()
+    }
+
+    #[test]
+    fn worked_lines_add_up_as_shown() {
+        // result = the screen's string; the written inputs give it exactly at its precision
+        let cases = [
+            rr_line(37.47, 43.94, 0, "−6.5"),
+            rr_line(39.449, 40.951, 0, "−1.5"),
+            fly_line(37.47, 43.94, 39.40, 0, 1, "+1.3"),
+            fly_line(38.6, 39.71, 40.62, 0, 1, "−1.5"),
+            fwd_line("215", 5.38, 6.505, 1.00334, "213.87"),
+            dollar_delta_line(14.07, 216.98, "+3,053"),
+            dollar_delta_line(295.4, 214.13, "+63.3k"),
+            straddle_line(16.89, 214.13, "±7.9%"),
+            iv_rv_line(39.43, 23.62, "+16"),
+            iv_rv_line(39.43, 23.62, "-16"),
+            prem_line("SPY", 763.25, "NAV", 763.37, "−1.6"),
+            prem_line("TSM", 427.444, "parity", 370.991, "+1522"),
+            rich_line(44.26, 41.71, "+2.55"),
+        ];
+        let mut wrong = 0;
+        for line in cases {
+            assert!(!line.contains('≈'), "{line}");
+            let (lhs, rhs) = line.split_once(" = ").unwrap_or_else(|| panic!("{line}"));
+            let n: Vec<f64> = lhs.split([' ', '(', ')', '·']).filter(|w| !w.starts_with(char::is_alphabetic)).filter_map(|w| shown(w).map(|x| x.0)).collect();
+            let got = if line.starts_with("call") || line.starts_with("IV30") || line.starts_with("basis") {
+                n[0] - n[1]
+            } else if line.starts_with('(') {
+                (n[0] + n[1]) / n[2] - n[3]
+            } else if line.contains("sh ×") {
+                n[0] * n[1]
+            } else if line.starts_with("straddle") {
+                n[0] / n[1] * 100.0
+            } else if line.contains(" − 1 ") {
+                (n[0] / n[1] - 1.0) * 1e4
+            } else {
+                n[0] + (n[1] - n[2]) * n[3]
+            };
+            if !adds_up(got, rhs) {
+                wrong += 1; // only the deliberately impossible "-16" may fail
+                assert!(rhs == "-16", "{line}: inputs give {got}");
+            }
+        }
+        assert_eq!(wrong, 1);
+        assert_eq!(rr_line(39.449, 40.951, 0, "−1.5"), "call 39.45 − put 40.95 = −1.5");
+        assert_eq!(dollar_delta_line(13.46, 216.8401, "+2,919"), "+13.46 sh × 216.84 = +2,919", "only the input that needs it gets finer");
+        assert_eq!(iv_rv_line(39.43, 23.62, "+16"), "IV30 39.4% − RV20 23.6% = +16");
+        assert_eq!(shown("+1,542"), Some((1542.0, 1.0)));
+        assert_eq!(shown("-15").unwrap().0, -15.0);
+        assert_eq!(shown("±7.9%").unwrap().0, 7.9);
+    }
+
+    #[test]
+    fn glossary_lines_fit_and_tokens_stand_alone() {
+        for (lab, def) in GLOSSARY {
+            assert!(def.chars().count() <= MAX_LINE, "{lab}: {} chars", def.chars().count());
+        }
+        let t = tokens(" RR25   FLY25  $Δ +631  Δ +3 sh  −0.8σ  10Δp ATM");
+        let labs: Vec<&str> = t.iter().map(|x| x.2).collect();
+        assert!(labs.contains(&"RR25") && labs.contains(&"FLY25") && labs.contains(&"$Δ") && labs.contains(&"Δ") && labs.contains(&"ATM"));
+        assert_eq!(labs.iter().filter(|l| **l == "Δ").count(), 1, "Δ inside $Δ or 10Δp is not a label");
+        assert_eq!(tokens("RV20 pctl 1y 3")[0].2, "RV20 pctl 1y");
+    }
+
+    #[test]
+    fn a_box_never_covers_its_label_or_a_selected_row() {
+        let area = Rect::new(0, 0, 200, 50);
+        let at = Rect::new(150, 3, 4, 1); // OVDV's RR25 header, selected expiry on row 5
+        let b = place(area, at, 50, 4, &[3, 5], Side::Below);
+        assert!(b.y > 5 && b.height == 4, "{b:?}");
+        // bottom of the screen: goes above, past a selected row there too
+        let at = Rect::new(10, 47, 4, 1);
+        let b = place(area, at, 30, 5, &[47, 44], Side::Below);
+        assert!(b.bottom() <= 44 && b.height == 5, "{b:?}");
+        // side card: to the left, never on the selected row
+        let at = Rect::new(120, 10, 4, 1);
+        let b = place(area, at, 40, 6, &[12], Side::Left);
+        assert!(b.right() < 120 && !(b.y..b.bottom()).contains(&12), "{b:?}");
+        // no room anywhere: still clear of the label itself
+        let b = place(Rect::new(0, 0, 80, 6), Rect::new(5, 2, 4, 1), 30, 3, &[0, 1, 2, 3, 4, 5], Side::Below);
+        assert!(!(b.y..b.bottom()).contains(&2), "{b:?}");
+    }
+
+    #[test]
+    fn screen_labels_drawn_by_hand_are_found() {
+        let labs: Vec<&str> = tokens_in("  OI ━VOL   Δ   IV   BID   ASK  ", "OMON").iter().map(|t| t.2).collect();
+        assert_eq!(labs, ["OI", "VOL", "Δ", "IV", "BID", "ASK"]);
+        assert_eq!(define("OMON", "Δ"), Some("option delta: price change per $1 in the stock"));
+        let labs: Vec<&str> = tokens_in("▀▀  ▀▄25Δp 38%───  ▀ATM 36%  ▄▄25Δc 34%   min 34%", "SKEW").iter().map(|t| t.2).collect();
+        assert_eq!(labs, ["25Δp", "ATM", "25Δc", "min"]);
+        assert!(tokens_in("min", "").is_empty(), "screen words stay on their screen");
     }
 }

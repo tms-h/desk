@@ -1,0 +1,50 @@
+
+  DES   NVDA NVIDIA Corporation                                                                                 Technology    Semiconductors   MKT CAP $5.24T   STAFF 42.0K   15m delayed · 12:32 ET
+ ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+ │  VALUATION ──────────────────────────────────     PROFITABILITY ──────────────────────────────     BALANCE & PAYOUT ───────────────────────────     TRADING ────────────────────────────────────   │
+ │  P/E ttm            27.4                          Gross margin        75% ▆▆▆▆▆▆▆▆▆▆▆▆▆▆           Cash             $62.5B                          52w range        217.04             ┃          │
+ │  P/E fwd            13.6 ▼                        Op margin           66% ▆▆▆▆▆▆▆▆▆▆▆▆▆            Debt             $38.9B                                          164–243                        │
+ │  PEG                0.26                          Net margin          64% ▆▆▆▆▆▆▆▆▆▆▆▆             Net cash         $23.6B                          Avg volume         119M                        │
+ │  EV/EBITDA          25.9                          ROE                117% ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆      Debt/Equity        0.17                          Shares out        24.1B                        │
+ │  ╭─ EV/EBITDA ────────────────────────────────────────────╮h        +106% ▲                        Current ratio       4.6                          Float             23.1B                        │
+ │  │ firm value ÷ profit before interest, tax, depreciation │h        +128% ▲                        EPS ttm / fwd 7.91/15.91                         Short % float      1.3% ▆                      │
+ │  ╰────────────────────────────────────────────────────────╯        $41.8B                          Div yield         0.13%                          Institutions        71% ▆▆▆▆▆▆▆▆▆▆▆▆▆▆         │
+ │                                                                                                    Beta               2.22                                                                         │
+ │                                                                                                                                                                                                    │
+ │  PRICE 1Y ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── +19.1% · high 239.24 06 Oct · low 164.79 30 Mar  │
+ │                                                                                                                                                                                          │         │
+ │                                                                                                        ▄▄                                                                       ▀        │         │
+ │                                                                                                                                                             ▄▄  ▄▄       ▄  ▄▄ ▀  ▄▄▄    │         │
+ │ ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ▀ ▄▄·  ▄▄▄  ·   ·   ·   ·   ·   ·   ·   ·  ▄▄ ▀ ·      ▄ ▀ ▄·  ▄ ▀▀▀▀▀  ·    ▄  ·┤     225 │
+ │                                                                                                ▄      ▀▀  ▀▀     ▀                               ▀▀    ▀ ▄   ▀     ▀   ▀              ▄▄▄│         │
+ │                                                                                                 ▄    ▀      ▀▀▀          ▄▄        ▄▄      ▄             ▀▀           ▀                ▀ │         │
+ │       ▄                                                                                     ▄ ▀     ▀               ▀ ▄           ▄   ▀  ▀      ▀          ▀                             │         │
+ │ ·       ▄ ▄▄·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  ▄▄ ▀▀▀▀  ▀ ▄ ·   ·   ·   ·   ·▀  · ▀ ▄   ▄▄  ·   ·   ▄▄ ▀·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·┤     200 │
+ │    ▄    ▀  ▀ ▄▄                   ▄              ▄▄▄    ▄▄   ▄▄                                                             ▀ ▀ ▀▀            ▀                                          │         │
+ │   ▄      ▀▀ ▀▀▀        ▄▄▄▄      ▀▀▀▀▀▀▀ ▄▄  ▄▄ ▀▀  ▄ ▄ ▀▀  ▀▀   ▄ ▄▄ ▄▄             ▄ ▀                                                                                                 │         │
+ │ ▀▀▀            ▀▀▀    ▀ ▀ ▀  ▄  ▀          ▀        ▀      ▀      ▀▀  ▀▀▀▀▀ ▄ ▄   ▄▄ ▀                                                                                                   │         │
+ │ ·   ·   ·   ·   ·   ·   ·  ▀▀  ▀·   ·   ·   ·   ·   ·▀  ·   ·   ·   ·   ·    ▀ ▄· ▀ ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·┤     175 │
+ │                                                                                ▀▀                                                                                                        │         │
+ │                                                                                                                                                                                          │         │
+ │       Nov           Dec             Jan            Feb           Mar             Apr            May            Jun             Jul             Aug            Sep            Oct         └──────── │
+ │                                                                                                                                                                                                    │
+ │  PEERS ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── Semiconductors  │
+ │                     P/E fwd                           Gross margin                      Op margin                         Rev growth                        ROE                                    │
+ │  NVDA        $5.24T    13.6 ▆▆▆▆▆▆▆▆▆▆                    75% ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆       66% ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆        106% ▆▆▆▆▆▆▆                      117% ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆      │
+ │                                                                                                                                                                                                    │
+ │  AVGO        $1.60T    17.3 ▆▆▆▆▆▆▆▆▆▆▆▆▆                 76% ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆       54% ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆             86% ▆▆▆▆▆▆                        44% ▆▆▆▆▆▆▆▆▆                      │
+ │                                                                                                                                                                                                    │
+ │  MU          $1.03T     4.4 ▆▆▆                           81% ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆     81% ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆    379% ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆     88% ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆            │
+ │                                                                                                                                                                                                    │
+ │  SKHY        $1.02T     4.1 ▆▆▆                           76% ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆      76% ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆     257% ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆             93% ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆           │
+ │                                                                                                                                                                                                    │
+ │  AMD          $886B    34.4 ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆     56% ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆             17% ▆▆▆▆▆                         50% ▆▆▆                           10% ▆▆                             │
+ │                                                                                                                                                                                                    │
+ │  BUSINESS ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────  │
+ │  NVIDIA Corporation operates as a data center scale AI infrastructure company in the United States, Taiwan, China, Hong Kong, Europe, and internationally. It operates through Compute &           │
+ │  Networking, and Graphics segments. The Compute & Networking segment provides data center accelerated computing and networking platforms and artificial intelligence solutions and software, and   │
+ │  automotive platforms and autonomous and electric vehicle solutions, including software. The Graphics segment offers GeForce GPUs for gaming and PCs; Quadro/NVIDIA RTX GPUs for enterprise        │
+ ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  NVDA  ❯ command:  NVDA DES  ·  FA  ·  GP  ·  esc back
+  DES   ↑↓ j k scroll  tab FA  a-z command  esc back  ? explain  F1 help  ^P search
+                                                                                                                                                                                         quotes 0m ago
