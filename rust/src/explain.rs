@@ -544,9 +544,12 @@ pub fn active() -> bool {
 }
 
 /// A screen's worked line for `label` (the selected row's numbers), when a box is open.
-pub fn set_worked(label: &'static str, line: impl FnOnce() -> String) {
-    if active() {
-        WORKED.with(|w| w.borrow_mut().push((label, line())));
+/// `None` = the numbers don't add up as shown: the box shows only the definition.
+pub fn set_worked(label: &'static str, line: impl FnOnce() -> Option<String>) {
+    if active()
+        && let Some(l) = line()
+    {
+        WORKED.with(|w| w.borrow_mut().push((label, l)));
     }
 }
 
@@ -617,9 +620,10 @@ fn style(v: f64, dp: usize, s: Style) -> String {
 }
 
 /// The inputs written with the fewest extra decimals (0..=4 beyond each one's screen decimals) for
-/// `calc` on the written values to give `result` exactly. Inputs of one kind (same group number:
+/// `calc` on the written values to give `result` exactly; `None` when no choice does (the result was
+/// not worked from these inputs), so a line never shows a false "=". Inputs of one kind (same group number:
 /// call and put IV, price and fair value) always share their decimals; groups vary independently.
-fn finer<const N: usize>(inputs: [(f64, usize, Style, usize); N], calc: impl Fn([f64; N]) -> f64, result: &str) -> [String; N] {
+fn finer<const N: usize>(inputs: [(f64, usize, Style, usize); N], calc: impl Fn([f64; N]) -> f64, result: &str) -> Option<[String; N]> {
     const MAX: usize = 4;
     let groups = inputs.iter().map(|x| x.3 + 1).max().unwrap_or(1);
     let write = |extra: &[usize]| inputs.map(|(v, dp, s, g)| style(v, dp + extra[g], s));
@@ -634,56 +638,56 @@ fn finer<const N: usize>(inputs: [(f64, usize, Style, usize); N], calc: impl Fn(
             best = Some((total, extra));
         }
     }
-    write(&best.map_or(vec![MAX; groups], |b| b.1))
+    best.map(|b| write(&b.1))
 }
 
 /// RR from 25Δ IVs in percent: "call 37.47 − put 43.94 = −6.5".
-pub fn rr_line(c: f64, p: f64, dp: usize, result: &str) -> String {
-    let [c, p] = finer([(c, dp, Style::Plain, 0), (p, dp, Style::Plain, 0)], |[c, p]| c - p, result);
-    format!("call {c} − put {p} = {result}")
+pub fn rr_line(c: f64, p: f64, dp: usize, result: &str) -> Option<String> {
+    let [c, p] = finer([(c, dp, Style::Plain, 0), (p, dp, Style::Plain, 0)], |[c, p]| c - p, result)?;
+    Some(format!("call {c} − put {p} = {result}"))
 }
 
 /// FLY from 25Δ IVs and ATM in percent: "(37.5 + 43.9)/2 − 39.4 = +1.3".
-pub fn fly_line(c: f64, p: f64, atm: f64, dp: usize, atm_dp: usize, result: &str) -> String {
-    let [c, p, a] = finer([(c, dp, Style::Plain, 0), (p, dp, Style::Plain, 0), (atm, atm_dp, Style::Plain, 1)], |[c, p, a]| (c + p) / 2.0 - a, result);
-    format!("({c} + {p})/2 − {a} = {result}")
+pub fn fly_line(c: f64, p: f64, atm: f64, dp: usize, atm_dp: usize, result: &str) -> Option<String> {
+    let [c, p, a] = finer([(c, dp, Style::Plain, 0), (p, dp, Style::Plain, 0), (atm, atm_dp, Style::Plain, 1)], |[c, p, a]| (c + p) / 2.0 - a, result)?;
+    Some(format!("({c} + {p})/2 − {a} = {result}"))
 }
 
 /// One strike's forward: "215 + (5.38 − 6.50)·1.0033 = 213.88".
-pub fn fwd_line(k: &str, cm: f64, pm: f64, growth: f64, result: &str) -> String {
+pub fn fwd_line(k: &str, cm: f64, pm: f64, growth: f64, result: &str) -> Option<String> {
     let kv = shown(k).map_or(f64::NAN, |x| x.0);
-    let [cm, pm, g] = finer([(cm, 2, Style::Price, 0), (pm, 2, Style::Price, 0), (growth, 4, Style::Plain, 1)], |[c, p, g]| kv + (c - p) * g, result);
-    format!("{k} + ({cm} − {pm})·{g} = {result}")
+    let [cm, pm, g] = finer([(cm, 2, Style::Price, 0), (pm, 2, Style::Price, 0), (growth, 4, Style::Plain, 1)], |[c, p, g]| kv + (c - p) * g, result)?;
+    Some(format!("{k} + ({cm} − {pm})·{g} = {result}"))
 }
 
 /// "+14.07 sh × 216.98 = +3,052".
-pub fn dollar_delta_line(delta: f64, spot: f64, result: &str) -> String {
-    let [d, s] = finer([(delta, 0, Style::Signed, 0), (spot, 2, Style::Price, 1)], |[d, s]| d * s, result);
-    format!("{d} sh × {s} = {result}")
+pub fn dollar_delta_line(delta: f64, spot: f64, result: &str) -> Option<String> {
+    let [d, s] = finer([(delta, 0, Style::Signed, 0), (spot, 2, Style::Price, 1)], |[d, s]| d * s, result)?;
+    Some(format!("{d} sh × {s} = {result}"))
 }
 
 /// "straddle 20.25 ÷ 217.02 = ±9.3%".
-pub fn straddle_line(straddle: f64, spot: f64, result: &str) -> String {
-    let [st, s] = finer([(straddle, 2, Style::Price, 0), (spot, 2, Style::Price, 0)], |[st, s]| st / s * 100.0, result);
-    format!("straddle {st} ÷ {s} = {result}")
+pub fn straddle_line(straddle: f64, spot: f64, result: &str) -> Option<String> {
+    let [st, s] = finer([(straddle, 2, Style::Price, 0), (spot, 2, Style::Price, 0)], |[st, s]| st / s * 100.0, result)?;
+    Some(format!("straddle {st} ÷ {s} = {result}"))
 }
 
 /// IV30 and RV20 in percent: "IV30 39.4% − RV20 23.6% = +16".
-pub fn iv_rv_line(iv: f64, rv: f64, result: &str) -> String {
-    let [i, r] = finer([(iv, 0, Style::Pct, 0), (rv, 0, Style::Pct, 0)], |[i, r]| i - r, result);
-    format!("IV30 {i} − RV20 {r} = {result}")
+pub fn iv_rv_line(iv: f64, rv: f64, result: &str) -> Option<String> {
+    let [i, r] = finer([(iv, 0, Style::Pct, 0), (rv, 0, Style::Pct, 0)], |[i, r]| i - r, result)?;
+    Some(format!("IV30 {i} − RV20 {r} = {result}"))
 }
 
 /// Price vs a fair value in bp: "SPY 763.25 ÷ NAV 763.37 − 1 = −1.6bp".
-pub fn prem_line(name: &str, px: f64, fair_name: &str, fair: f64, result: &str) -> String {
-    let [p, f] = finer([(px, 2, Style::Price, 0), (fair, 2, Style::Price, 0)], |[p, f]| (p / f - 1.0) * 1e4, result);
-    format!("{name} {p} ÷ {fair_name} {f} − 1 = {result}bp")
+pub fn prem_line(name: &str, px: f64, fair_name: &str, fair: f64, result: &str) -> Option<String> {
+    let [p, f] = finer([(px, 2, Style::Price, 0), (fair, 2, Style::Price, 0)], |[p, f]| (p / f - 1.0) * 1e4, result)?;
+    Some(format!("{name} {p} ÷ {fair_name} {f} − 1 = {result}bp"))
 }
 
 /// Future vs fair: "basis +44.26 − fair +41.71 = +2.55 pt".
-pub fn rich_line(basis: f64, fair: f64, result: &str) -> String {
-    let [b, f] = finer([(basis, 2, Style::Signed, 0), (fair, 2, Style::Signed, 0)], |[b, f]| b - f, result);
-    format!("basis {b} − fair {f} = {result} pt")
+pub fn rich_line(basis: f64, fair: f64, result: &str) -> Option<String> {
+    let [b, f] = finer([(basis, 2, Style::Signed, 0), (fair, 2, Style::Signed, 0)], |[b, f]| b - f, result)?;
+    Some(format!("basis {b} − fair {f} = {result} pt"))
 }
 
 #[cfg(test)]
@@ -956,7 +960,7 @@ mod tests {
     #[test]
     fn worked_lines_add_up_as_shown() {
         // result = the screen's string; the written inputs give it exactly at its precision
-        let cases = [
+        let cases: Vec<String> = [
             rr_line(37.47, 43.94, 0, "−6.5"),
             rr_line(39.449, 40.951, 0, "−1.5"),
             fly_line(37.47, 43.94, 39.40, 0, 1, "+1.3"),
@@ -966,13 +970,14 @@ mod tests {
             dollar_delta_line(295.4, 214.13, "+63.3k"),
             straddle_line(16.89, 214.13, "±7.9%"),
             iv_rv_line(39.43, 23.62, "+16"),
-            iv_rv_line(39.43, 23.62, "-16"),
             prem_line("SPY", 763.25, "NAV", 763.37, "−1.6"),
             prem_line("TSM", 427.444, "parity", 370.991, "+1522"),
             rich_line(44.26, 41.71, "+2.55"),
-        ];
-        let mut wrong = 0;
-        for line in cases {
+        ]
+        .into_iter()
+        .map(|l| l.expect("these inputs give their result"))
+        .collect();
+        for line in &cases {
             assert!(!line.contains('≈'), "{line}");
             let (lhs, rhs) = line.split_once(" = ").unwrap_or_else(|| panic!("{line}"));
             let n: Vec<f64> = lhs.split([' ', '(', ')', '·']).filter(|w| !w.starts_with(char::is_alphabetic)).filter_map(|w| shown(w).map(|x| x.0)).collect();
@@ -989,15 +994,14 @@ mod tests {
             } else {
                 n[0] + (n[1] - n[2]) * n[3]
             };
-            if !adds_up(got, rhs) {
-                wrong += 1; // only the deliberately impossible "-16" may fail
-                assert!(rhs == "-16", "{line}: inputs give {got}");
-            }
+            assert!(adds_up(got, rhs), "{line}: inputs give {got}");
         }
-        assert_eq!(wrong, 1);
-        assert_eq!(rr_line(39.449, 40.951, 0, "−1.5"), "call 39.45 − put 40.95 = −1.5");
-        assert_eq!(dollar_delta_line(13.46, 216.8401, "+2,919"), "+13.46 sh × 216.84 = +2,919", "only the input that needs it gets finer");
-        assert_eq!(iv_rv_line(39.43, 23.62, "+16"), "IV30 39.4% − RV20 23.6% = +16");
+        assert_eq!(rr_line(39.449, 40.951, 0, "−1.5").unwrap(), "call 39.45 − put 40.95 = −1.5");
+        assert_eq!(dollar_delta_line(13.46, 216.8401, "+2,919").unwrap(), "+13.46 sh × 216.84 = +2,919", "only the input that needs it gets finer");
+        assert_eq!(iv_rv_line(39.43, 23.62, "+16").unwrap(), "IV30 39.4% − RV20 23.6% = +16");
+        // a result not worked from these inputs: no decimals make it add up, so no line at all
+        assert_eq!(iv_rv_line(39.43, 23.62, "-16"), None);
+        assert_eq!(prem_line("TSM", 427.44, "parity", 370.99, "+900"), None);
         assert_eq!(shown("+1,542"), Some((1542.0, 1.0)));
         assert_eq!(shown("-15").unwrap().0, -15.0);
         assert_eq!(shown("±7.9%").unwrap().0, 7.9);

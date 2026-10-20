@@ -407,7 +407,7 @@ fn fwd_table(r: &Research, pr: &Parity, w: usize, h: i64) -> Vec<Ln> {
         .s(rj("STRIKE", kw) + " ", fg(T::DIM))
         .s(format!("{} {}  ", rj("C mid", mw), rj("P mid", mw)), fg(T::DIM));
     if let Some(n) = rows.iter().filter(|x| x.near).min_by(|a, b| (a.k - pr.s).abs().total_cmp(&(b.k - pr.s).abs())) {
-        crate::explain::set_worked("F*", || format!("{}\n↳ one strike; F* = the median over near strikes", crate::explain::fwd_line(&crate::ui_opt::strike(n.k), n.cm, n.pm, (pr.r * pr.t).exp(), &px(n.k + (n.cm - n.pm) * (pr.r * pr.t).exp()))));
+        crate::explain::set_worked("F*", || crate::explain::fwd_line(&crate::ui_opt::strike(n.k), n.cm, n.pm, (pr.r * pr.t).exp(), &px(n.k + (n.cm - n.pm) * (pr.r * pr.t).exp())).map(|l| format!("{l}\n↳ one strike; F* = the median over near strikes")));
     }
     let lab = format!("F*  {}", px(f));
     let lpad = (plot_w as i64 - clen(&lab) as i64).div_euclid(2);
@@ -1532,7 +1532,7 @@ fn etf_table(app: &App, r: &Research, snap: &HashMap<String, EtfRow>, w: usize) 
                             let bp = signed(etf_premium(app, Some(d)).0, 1);
                             crate::explain::set_worked("bp", || crate::explain::prem_line(&s.replace(".AX", ""), p, "NAV", n, &bp))
                         }
-                        ((Some(_), true), ..) => crate::explain::set_worked("bp", || "↳ NAV rolled forward by the basket's move today".into()),
+                        ((Some(_), true), ..) => crate::explain::set_worked("bp", || Some("↳ NAV rolled forward by the basket's move today".into())),
                         _ => {}
                     }
                 }
