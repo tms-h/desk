@@ -205,6 +205,243 @@ pub fn wrap(s: &str, w: usize) -> Vec<String> {
     out
 }
 
+// ================================================================ every other screen
+
+/// Label exactly as a screen shows it -> one plain-English line (≤ MAX_LINE). States what the code
+/// computes; a screen adds the selected row's worked numbers with [`set_worked`] while drawing.
+pub static GLOSSARY: &[(&str, &str)] = &[
+    // options, shared
+    ("ATM IV", "IV of the strike nearest the stock price, this expiry"),
+    ("ATM", "IV at the money (50Δ) for this expiry"),
+    ("RR", "25Δ call IV − 25Δ put IV; below 0 = puts dearer"),
+    ("RR25", "25Δ call IV − 25Δ put IV; below 0 = puts dearer"),
+    ("FLY25", "avg of the 25Δ call and put IV, minus ATM IV"),
+    ("IV30", "ATM IV for a constant 30 days, blended across expiries"),
+    ("Δ axis", "columns are deltas: 25Δp = the put with Δ −0.25"),
+    ("m axis", "columns are strikes as % from the stock price"),
+    // HIVG
+    ("RV20", "how much the stock really moved: 20-day, yearly %"),
+    ("RV60", "how much the stock really moved: 60-day, yearly %"),
+    ("IV−RV", "IV30 minus RV20 in vol points; above 0 = options rich"),
+    ("RV20 pctl 1y", "where today's RV20 ranks in the past year, 0–100"),
+    ("IV hist", "days of IV history recorded so far"),
+    // FWD
+    ("FWD", "forward the options imply (F*), see F*"),
+    ("F*", "median over strikes of K + (C − P)·e^(rT)"),
+    ("S impl", "spot the options imply: F*·e^(−(r−q)T)"),
+    ("vs carry", "F* vs S·e^((r−q)T) from rates and dividends, in bp"),
+    ("breaks", "strikes whose bid/ask can't reach F*: parity breaks"),
+    ("American", "early exercise allowed, so parity is approximate"),
+    ("F−F* bp", "this strike's K + (C − P)·e^(rT) minus F*, in bp"),
+    ("edge", "how far the quotes miss F*, $ per share, discounted"),
+    ("q impl", "yield the options imply: r − ln(F*/S)/T"),
+    ("C mid", "call mid price at this strike"),
+    ("P mid", "put mid price at this strike"),
+    // OSA
+    ("Δ", "the position moves like this many shares"),
+    ("$Δ", "stock exposure in $: Δ shares × stock price"),
+    ("Γ", "shares Δ changes by when the stock moves $1"),
+    ("vega", "P&L if IV rises 1 point"),
+    ("θ", "P&L from one day passing"),
+    ("cost", "what the position is worth now at mid"),
+    ("vol =", "IV unchanged"),
+    // EM
+    ("EARNINGS", "next earnings date (Yahoo)"),
+    ("IMPLIED", "(call + put) ÷ stock: the move priced by expiry"),
+    ("event-only", "the move priced for earnings day alone"),
+    ("avg |move|", "average size of the last 8 earnings-day moves"),
+    ("realised/implied", "past moves ÷ priced moves; under 1 = priced rich"),
+    // ETF
+    ("NAV", "value of the fund's holdings per share (published)"),
+    ("DISC PREM", "price vs NAV: left = discount, right = premium"),
+    ("bp", "basis points: 1bp = 0.01%"),
+    ("AUM", "money in the fund"),
+    // ADR
+    ("×", "home shares per ADR"),
+    ("ADR $", "the ADR's price in US$"),
+    ("PARITY $", "home price × ratio × FX: what the ADR should cost"),
+    ("PREM bp", "(ADR ÷ parity − 1) × 10,000"),
+    ("home", "age of the home market's last price"),
+    // FVD
+    ("BASIS", "future − cash index"),
+    ("FAIR", "basis from carry: S·e^((r−q)T) − S"),
+    ("RICH/CHEAP pt", "basis − fair basis, in index points"),
+    ("IMPL r", "rate the future implies: ln(F/S)/T + q"),
+    ("vs bill", "implied rate − T-bill rate"),
+    ("DTE", "days to expiry"),
+    ("bill", "3-month T-bill rate, continuous"),
+    // WIRP, GC
+    ("EFFR", "the overnight rate banks actually paid (NY Fed)"),
+    ("target", "the Fed's target range for overnight rates"),
+    ("NEXT FOMC", "the next Fed rate decision"),
+    ("implied after", "rate the futures price in after the meeting"),
+    ("par curve", "yield a bond priced at par pays, by maturity"),
+    // EQS, MOST, dashboard
+    ("P/E", "price ÷ last 12 months' earnings per share"),
+    ("MKT CAP", "price × shares outstanding"),
+    ("$VOL", "dollars traded today: price × volume"),
+    ("52W RANGE", "where the price sits in its 1-year low–high"),
+    ("CHG", "change since the previous close"),
+    ("ACTIVE", "most dollars traded today"),
+    ("GAINERS", "biggest rises since the previous close"),
+    ("LOSERS", "biggest falls since the previous close"),
+    ("1M", "1 month: a sparkline in lists, a range on the chart"),
+    // DES, FA, EE, ANR
+    ("P/E ttm", "price ÷ last 12 months' earnings per share"),
+    ("P/E fwd", "price ÷ next 12 months' expected earnings per share"),
+    ("PEG", "P/E ÷ expected yearly earnings growth (%)"),
+    ("EV/EBITDA", "firm value ÷ profit before interest, tax, depreciation"),
+    ("P/S", "price ÷ sales per share"),
+    ("Gross margin", "share of revenue left after the cost of goods"),
+    ("Op margin", "share of revenue left after running costs"),
+    ("Net margin", "share of revenue left as profit"),
+    ("ROE", "yearly profit ÷ shareholders' equity"),
+    ("Rev growth", "revenue vs a year earlier"),
+    ("Net cash", "cash − debt"),
+    ("Debt/Equity", "debt ÷ shareholders' equity"),
+    ("Current ratio", "short-term assets ÷ short-term debts"),
+    ("Float", "shares free to trade"),
+    ("Shares out", "all shares issued"),
+    ("Avg volume", "shares traded on an average day"),
+    ("YoY", "vs the same period a year earlier"),
+    ("Net debt", "debt − cash"),
+    ("EPS est", "analysts' expected earnings per share"),
+    ("beats", "quarters EPS beat the estimate, of the last 4"),
+    ("90d revision", "change in the estimate over 90 days"),
+    ("score", "average rating: 1 strong buy … 5 strong sell"),
+    ("PT mean", "average analyst target price"),
+    ("RATINGS", "analysts' buy/hold/sell counts, now and 1–3 months ago"),
+    ("LAST", "latest trade price"),
+];
+
+pub fn glossary(label: &str) -> Option<&'static str> {
+    GLOSSARY.iter().find(|g| g.0 == label).map(|g| g.1)
+}
+
+/// Glossary labels standing alone in `text` (space or edge either side), longest first, no overlaps:
+/// (char offset, char len, label).
+pub fn tokens(text: &str) -> Vec<(usize, usize, &'static str)> {
+    type ByFirst = std::collections::HashMap<char, Vec<(&'static str, Vec<char>)>>;
+    static BY_FIRST: std::sync::OnceLock<ByFirst> = std::sync::OnceLock::new();
+    let by_first = BY_FIRST.get_or_init(|| {
+        let mut m: ByFirst = Default::default();
+        for (lab, _) in GLOSSARY {
+            let cs: Vec<char> = lab.chars().collect();
+            m.entry(cs[0]).or_default().push((lab, cs));
+        }
+        for v in m.values_mut() {
+            v.sort_by_key(|x| std::cmp::Reverse(x.1.len())); // longest first: "RV20 pctl 1y" before "RV20"
+        }
+        m
+    });
+    let sep = |c: Option<char>| c.is_none_or(|c| c.is_whitespace() || "│┃╭╮╰╯─".contains(c));
+    // one pass, no allocation: a label can only start right after a separator
+    let mut out = vec![];
+    let (mut ci, mut prev_sep) = (0usize, true);
+    let mut it = text.char_indices();
+    'chars: while let Some((bi, c)) = it.next() {
+        if prev_sep && let Some(cands) = by_first.get(&c) {
+            for (lab, lc) in cands {
+                if text[bi..].starts_with(lab) && sep(text[bi + lab.len()..].chars().next()) {
+                    out.push((ci, lc.len(), *lab));
+                    for _ in 1..lc.len() {
+                        it.next();
+                    }
+                    ci += lc.len();
+                    prev_sep = false;
+                    continue 'chars;
+                }
+            }
+        }
+        prev_sep = sep(Some(c));
+        ci += 1;
+    }
+    out
+}
+
+thread_local! {
+    /// A box is open this frame: screens fill in worked lines only then.
+    static ACTIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static WORKED: std::cell::RefCell<Vec<(&'static str, String)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+pub fn begin_frame(active: bool) {
+    ACTIVE.with(|a| a.set(active));
+    WORKED.with(|w| w.borrow_mut().clear());
+}
+
+pub fn active() -> bool {
+    ACTIVE.with(|a| a.get())
+}
+
+/// A screen's worked line for `label` (the selected row's numbers), when a box is open.
+pub fn set_worked(label: &'static str, line: impl FnOnce() -> String) {
+    if active() {
+        WORKED.with(|w| w.borrow_mut().push((label, line())));
+    }
+}
+
+pub fn worked_for(label: &str) -> Option<String> {
+    WORKED.with(|w| w.borrow().iter().rev().find(|x| x.0 == label).map(|x| x.1.clone()))
+}
+
+// ---- worked lines: each shows its inputs one decimal finer than its result, so it adds up.
+
+/// RR from 25Δ IVs (fractions): "call 36.94 − put 43.21 = −6.3".
+pub fn rr_line(c25: f64, p25: f64) -> String {
+    let (c, p) = (c25 * 100.0, p25 * 100.0);
+    format!("call {c:.2} − put {p:.2} = {} pts", sgn1(c - p))
+}
+
+/// FLY from 25Δ IVs and ATM (fractions): "(36.94 + 43.21)/2 − 40.00 = +0.1".
+pub fn fly_line(c25: f64, p25: f64, atm: f64) -> String {
+    let (c, p, a) = (c25 * 100.0, p25 * 100.0, atm * 100.0);
+    format!("({c:.2} + {p:.2})/2 − {a:.2} = {} pts", sgn1((c + p) / 2.0 - a))
+}
+
+/// One strike's forward: "215 + (5.38 − 6.50)·e^(rT) = 213.88".
+pub fn fwd_line(k: f64, cm: f64, pm: f64, r: f64, t: f64) -> String {
+    let fk = k + (cm - pm) * (r * t).exp();
+    format!("{} + ({cm:.2} − {pm:.2})·{:.4} = {fk:.2}", crate::ui_opt::strike(k), (r * t).exp())
+}
+
+/// "+2.95 sh × $214.13 = +$631".
+pub fn dollar_delta_line(delta_sh: f64, spot: f64) -> String {
+    format!("{} sh × {} = {}", sgn2(delta_sh), usd(spot, 2), signed_whole(delta_sh * spot))
+}
+
+/// "straddle $16.89 ÷ $214.13 = ±7.9%".
+pub fn straddle_line(straddle: f64, spot: f64) -> String {
+    format!("straddle {} ÷ {} = ±{:.1}%", usd(straddle, 2), usd(spot, 2), straddle / spot * 100.0)
+}
+
+/// "IV30 39.92 − RV20 25.31 = +14.6 pts".
+pub fn iv_rv_line(iv: f64, rv: f64) -> String {
+    format!("IV30 {:.2} − RV20 {:.2} = {} pts", iv * 100.0, rv * 100.0, sgn1((iv - rv) * 100.0))
+}
+
+/// Price vs a fair value in bp: "SPY $763.25 vs NAV $763.37 → −1.6bp".
+pub fn prem_line(name: &str, px: f64, fair_name: &str, fair: f64) -> String {
+    format!("{name} {} vs {fair_name} {} → {}bp", usd(px, 2), usd(fair, 2), sgn1((px / fair - 1.0) * 1e4))
+}
+
+/// Future vs fair: "basis +44.26 − fair +41.71 = +2.55 pt".
+pub fn rich_line(basis: f64, fair: f64) -> String {
+    format!("basis {} − fair {} = {} pt", sgn2(basis), sgn2(fair), sgn2(basis - fair))
+}
+
+fn sgn1(v: f64) -> String {
+    format!("{}{:.1}", if v < 0.0 { "−" } else { "+" }, v.abs())
+}
+
+fn sgn2(v: f64) -> String {
+    format!("{}{:.2}", if v < 0.0 { "−" } else { "+" }, v.abs())
+}
+
+fn signed_whole(v: f64) -> String {
+    format!("{}{}", if v < 0.0 { "−" } else { "+" }, usd(v.abs(), 0))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -462,5 +699,49 @@ mod tests {
         for w in [10, 30, 76] {
             assert!(wrap(s, w).iter().all(|l| l.chars().count() <= w));
         }
+    }
+
+    /// Re-does a worked line's arithmetic from the numbers it shows (rounded as displayed).
+    fn nums(s: &str) -> Vec<f64> {
+        let s = s.replace('−', "-").replace(['$', ',', '±', '(', ')', '/'], " ").replace('·', " ");
+        s.split(|c: char| c.is_whitespace() || c == '%')
+            .filter_map(|w| w.trim_end_matches("bp").trim_end_matches("pts").parse::<f64>().ok())
+            .collect()
+    }
+
+    #[test]
+    fn worked_lines_add_up_as_shown() {
+        for (c, p, a) in [(0.3694, 0.4321, 0.40), (0.4512, 0.3988, 0.4301), (0.05, 1.2, 0.5)] {
+            let n = nums(&rr_line(c, p));
+            assert!((n[0] - n[1] - n[2]).abs() <= 0.051, "rr {:?} {}", n, rr_line(c, p));
+            assert!(n[2] < 0.0 || c >= p, "rr sign: below 0 = puts dearer");
+            let n = nums(&fly_line(c, p, a));
+            // "(c + p)/2 − a = r" -> [c, p, 2, a, r]
+            assert!(((n[0] + n[1]) / n[2] - n[3] - n[4]).abs() <= 0.051, "fly {:?}", n);
+        }
+        let n = nums(&fwd_line(215.0, 5.38, 6.50, 0.0407, 0.08));
+        assert!((n[0] + (n[1] - n[2]) * n[3] - n[4]).abs() <= 0.006, "fwd {:?}", n);
+        let n = nums(&dollar_delta_line(2.948, 214.13));
+        assert!((n[0] * n[1] - n[2]).abs() <= 0.5 + 0.005 * n[1], "$Δ {:?}", n);
+        let n = nums(&straddle_line(16.89, 214.13));
+        assert!((n[0] / n[1] * 100.0 - n[2]).abs() <= 0.051, "straddle {:?}", n);
+        let n = nums(&iv_rv_line(0.3992, 0.2531));
+        assert!((n[0] - n[1] - n[2]).abs() <= 0.051, "iv-rv {:?}", n);
+        let n = nums(&prem_line("SPY", 763.25, "NAV", 763.37));
+        assert!(((n[0] / n[1] - 1.0) * 1e4 - n[2]).abs() <= 0.05 + 1e4 * 0.005 / n[1], "prem {:?}", n);
+        let n = nums(&rich_line(44.26, 41.71));
+        assert!((n[0] - n[1] - n[2]).abs() <= 0.006, "rich {:?}", n);
+    }
+
+    #[test]
+    fn glossary_lines_fit_and_tokens_stand_alone() {
+        for (lab, def) in GLOSSARY {
+            assert!(def.chars().count() <= MAX_LINE, "{lab}: {} chars", def.chars().count());
+        }
+        let t = tokens(" RR25   FLY25  $Δ +631  Δ +3 sh  −0.8σ  10Δp ATM");
+        let labs: Vec<&str> = t.iter().map(|x| x.2).collect();
+        assert!(labs.contains(&"RR25") && labs.contains(&"FLY25") && labs.contains(&"$Δ") && labs.contains(&"Δ") && labs.contains(&"ATM"));
+        assert_eq!(labs.iter().filter(|l| **l == "Δ").count(), 1, "Δ inside $Δ or 10Δp is not a label");
+        assert_eq!(tokens("RV20 pctl 1y 3")[0].2, "RV20 pctl 1y");
     }
 }

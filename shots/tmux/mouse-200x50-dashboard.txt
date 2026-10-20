@@ -44,7 +44,7 @@
  │  16:00  GB  ● CPI YoY                 —   3.9% ││  Day 701.38 ━━━━━━━━━━━━●━━━━━━━━━━ 721.97    52w 531.73 ━━━━━━━━━━━━━━━●━━━━━━━ 787.44  ││   7 Hong Kong IPO pipeline swells to…        BBG 1h  │
  ╰────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────╯
  ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
- │  META  ❯ type a command:  NVDA GP 6M  ·  SPX N  ·  TOP  ·  ? help                                                                                                                                  │
+ │  META  ❯ type a command:  NVDA GP 6M  ·  SPX N  ·  TOP  ·  F1 help                                                                                                                                 │
  ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-  WATCH   ↑↓ j k ticker  ↑ at top indices  1-5 range  tab panel  a-z command  / cmd w/ j k  ? help  ^P search
-  ● NYSE OPEN  closes in 5h 13m   META GP                                      NY 10:46:32   LDN 15:46   HK 22:46   PER 22:46   SYD 01:46                                      SIMULATED · 15m delayed
+  WATCH   ↑↓ j k ticker  ↑ at top indices  1-5 range  tab panel  a-z command  / cmd w/ j k  ? explain  F1 help  ^P search
+  ● NYSE OPEN  closes in 4h 23m   META GP                                      NY 11:36:39   LDN 16:36   HK 23:36   PER 23:36   SYD 02:36                                      SIMULATED · 15m delayed

@@ -38,8 +38,10 @@ pub enum Hit {
     View(crate::app::View),
     /// an LP tile: clicks and wheels inside it go to that tile
     Tile(usize),
-    /// an OMON card label: hovering opens its explanation
+    /// a label on any screen with a glossary entry: hovering opens its explanation
     Explain(&'static str),
+    /// an OMON card label (call and put worked out): hovering opens its explanation
+    Card(&'static str),
 }
 
 thread_local! {
@@ -54,6 +56,17 @@ pub fn add(r: Rect, hit: Hit) {
     if r.width > 0 && r.height > 0 {
         HITS.with(|h| h.borrow_mut().push((r, hit)));
     }
+}
+
+/// This frame's glossary label targets, top to bottom, left to right.
+pub fn explain_hits() -> Vec<(&'static str, Rect)> {
+    HITS.with(|h| {
+        let mut v: Vec<(&'static str, Rect)> =
+            h.borrow().iter().filter_map(|(r, h)| if let Hit::Explain(k) = h { Some((*k, *r)) } else { None }).collect();
+        v.sort_by_key(|(_, r)| (r.y, r.x));
+        v.dedup();
+        v
+    })
 }
 
 pub fn key(c: char) -> Hit {
@@ -80,7 +93,8 @@ pub fn at(x: u16, y: u16) -> (Option<Hit>, Option<usize>) {
     HITS.with(|h| {
         let h = h.borrow();
         let mut under = h.iter().rev().filter(|(r, _)| x >= r.x && x < r.right() && y >= r.y && y < r.bottom());
-        let top = under.clone().map(|(_, h)| *h).find(|h| !matches!(h, Hit::Tile(_)));
+        // explanation targets are for hovering only: a click goes to what is under them
+        let top = under.clone().map(|(_, h)| *h).find(|h| !matches!(h, Hit::Tile(_) | Hit::Explain(_) | Hit::Card(_)));
         let tile = under.find_map(|(_, h)| if let Hit::Tile(k) = h { Some(*k) } else { None });
         (top, tile)
     })
@@ -143,7 +157,7 @@ impl App {
                 }
                 None => self.set_expiry(d),
             },
-            Hit::Tile(_) | Hit::Explain(_) => {}
+            Hit::Tile(_) | Hit::Explain(_) | Hit::Card(_) => {}
         }
         true
     }
@@ -151,10 +165,12 @@ impl App {
     /// The pointer moved: open or close an explanation box. Redraws only when that changes.
     fn hover(&mut self, x: u16, y: u16) -> bool {
         let now = HITS.with(|h| {
-            h.borrow().iter().rev().find(|(r, _)| x >= r.x && x < r.right() && y >= r.y && y < r.bottom()).and_then(|(r, h)| match h {
-                Hit::Explain(k) => Some((*k, *r)),
-                _ => None,
-            })
+            h.borrow()
+                .iter()
+                .rev()
+                .filter(|(r, _)| x >= r.x && x < r.right() && y >= r.y && y < r.bottom())
+                .find(|(_, h)| matches!(h, Hit::Explain(_) | Hit::Card(_)))
+                .map(|(r, h)| (*h, *r))
         });
         if now == self.explain_hover {
             return false;

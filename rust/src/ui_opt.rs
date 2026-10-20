@@ -227,6 +227,9 @@ pub(crate) fn chips(app: &App, r: &Research, room: usize) -> Ln {
         items.push(chip("ATM IV", &atm.map(|a| format!("{:.0}%", a * 100.0)).unwrap_or("–".into()), T::ACCENT));
         let rr = O::rr25(ch).map(|v| format!("{:+.1}", v * 100.0).replace('-', "−")).unwrap_or("–".into());
         items.push(chip("RR", &rr, T::TEXT));
+        if let (Some(c), Some(p)) = (O::iv_at_delta(ch, 0.25, true), O::iv_at_delta(ch, -0.25, false)) {
+            crate::explain::set_worked("RR", || crate::explain::rr_line(c, p));
+        }
         items.push(chip("", &format!("{}d", O::dte(ch.expiry, Utc::now())), T::TEXT));
     }
     let now = Utc::now();
@@ -447,10 +450,13 @@ pub(crate) fn draw_omon(buf: &mut Buffer, a: Rect, app: &App, r: &Research) {
         vec![]
     };
     for (key, rect) in &labels {
-        crate::mouse::add(*rect, crate::mouse::Hit::Explain(key));
+        crate::mouse::add(*rect, crate::mouse::Hit::Card(key));
     }
     // hover wins; else `?` mode shows the chosen label (the first one if it is not on screen)
-    let hovered = app.explain_hover.filter(|h| labels.contains(h));
+    let hovered = match app.explain_hover {
+        Some((crate::mouse::Hit::Card(k), rect)) => labels.iter().find(|l| **l == (k, rect)).copied(),
+        _ => None,
+    };
     *r.card_keys.borrow_mut() = labels.iter().map(|l| l.0).collect();
     let pick = hovered.or_else(|| {
         let k = r.explain?;
@@ -972,6 +978,39 @@ fn explain_box(buf: &mut Buffer, area: Rect, at: Rect, side: bool, key: &str, la
         for (t, s) in l {
             p.s(t, *s);
         }
+    }
+}
+
+/// The glossary box for any screen's label: hovered, else the `?` choice (first label if it is gone).
+/// Drawn last, under the label (above it near the bottom), clipped to the screen.
+pub(crate) fn explain_overlay(buf: &mut Buffer, area: Rect, app: &App) {
+    let hits = crate::mouse::explain_hits();
+    let pick = match app.explain_hover {
+        Some((crate::mouse::Hit::Explain(k), r)) => hits.iter().find(|h| **h == (k, r)).copied(),
+        _ => None,
+    }
+    .or_else(|| {
+        let k = app.explain_key?;
+        hits.iter().find(|h| h.0 == k).or(hits.first()).copied()
+    });
+    let Some((key, at)) = pick else { return };
+    let Some(def) = crate::explain::glossary(key) else { return };
+    let cap = (area.width as usize).saturating_sub(4).clamp(8, crate::explain::MAX_LINE);
+    let mut lines: Vec<(String, Style)> = crate::explain::wrap(def, cap).into_iter().map(|l| (l, fg(T::MUTED))).collect();
+    if let Some(w) = crate::explain::worked_for(key) {
+        for l in crate::explain::wrap(&w, cap) {
+            lines.push((l, fg(T::TEXT)));
+        }
+    }
+    let iw = lines.iter().map(|l| clen(&l.0)).max().unwrap_or(0).max(clen(key) + 4);
+    let (bw, bh) = (((iw + 4) as u16).min(area.width), ((lines.len() + 2) as u16).min(area.height));
+    let below = at.bottom() + bh <= area.bottom();
+    let y = if below { at.bottom() } else { at.y.saturating_sub(bh).max(area.y) };
+    let x = at.x.min(area.right().saturating_sub(bw)).max(area.x);
+    let b = Rect::new(x, y, bw, bh).intersection(area);
+    let inner = ui::panel(buf, b, &Ln::new().s(key, fg(T::ACCENT)), "", true);
+    for (i, (t, s)) in lines.iter().enumerate().take(inner.height as usize) {
+        put(buf, inner.x, inner.y + i as u16, t, inner.width, *s);
     }
 }
 

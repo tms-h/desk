@@ -1,0 +1,24 @@
+
+  ANR   NVDA NVIDIA Corporation               BUY   score 1.90   analysts 62
+ ╭────────────────────────────────────────────────────────────────────────────╮
+ │  RATINGS ─────────────────── strong buy · buy · hold · sell · strong sell  │
+ │  now         10                         49                      2   1.90   │
+ │  1m ago      10                         49                      2   1.90   │
+ │  2m ago     9                          48                     2     1.92   │
+ │  3m ago      10                         48                     2    1.90   │
+ │                                                                            │
+ │  PRICE TARGETS ────────────────────────────── ┃ price   ● mean   ◆ median  │
+ │      ━━━━━━━┃━━━━━━━━━━━━━━━━━◆━━●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━      │
+ │     180    217               329 +52%                              515     │
+ │                                                                            │
+ │  TARGETS VS PRICE 1Y ─────────────────── ━ price  ● raised  ● cut  ● held  │
+ │                                                                  │         │
+ │                                                        ●         │         │
+ │                                                                  │         │
+ │                                       ●                          │         │
+ │ ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ●   ·┤     400 │
+ │                                                       ●●     ●   │         │
+ ╰────────────────────────────────────────────────────────────────────────────╯
+  NVDA  ❯ command:  NVDA ANR  ·  EE  ·  GP  ·  esc back
+  ANR   ↑↓ j k scroll  tab EE  a-z command  esc back  ? explain  F1 help
+

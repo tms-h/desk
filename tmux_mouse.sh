@@ -51,7 +51,7 @@ click "N   ["; has "NEWS · " "120x35 click N tab"; cap 120x35-news-tab
 click "GP " 1; has " GP " "120x35 click GP tab"
 tmux send-keys -t $S Escape; sleep 0.2
 click "WATCH"; sleep 0.1
-tmux send-keys -t $S '?'; sleep 0.4
+tmux send-keys -t $S F1; sleep 0.4
 has "shift+drag selects" "help has the mouse line"; cap help
 sgr 0 2 2; has "type a command" "click outside the modal closes it"
 tmux send-keys -t $S C-p; sleep 0.4

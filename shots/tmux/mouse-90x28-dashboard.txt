@@ -1,6 +1,6 @@
   SPX 6,412   +0.42% │  NDX 23,124  +0.83% │  DJI 45,225  -0.08% │  NKY 41,899  +1.12%
-  HSI 26,341  -0.64% │  AS51 8,912  +0.23% │  DXY 98.208  -0.19% │  AUD 0.6584  +0.27%
- ‹  TSLA -3.12%   AVGO +1.74%   JPM +0.15%   TSM +2.98%   BHP -0.71%   CBA +0.35%
+  HSI 26,341  -0.64% │  AS51 8,913  +0.24% │  DXY 98.208  -0.19% │  AUD 0.6584  +0.27%
+ ‹  TSLA -3.34%   AVGO +1.74%   JPM +0.15%   TSM +2.98%   BHP -0.71%   CBA +0.35%
  ╭─ AVGO GP │ N │ PORT   [ ] ───────────────────────────────────────────────────────────╮
  │ AVGO US Equity   Broadcom Inc  ·  NASDAQ                    1D   5D   1M   6M   1Y   │
  │ 349.33  +5.97  +1.74%  1D                             O 342.20   H 350.62   L 338.39 │
@@ -23,6 +23,6 @@
  │  Open 342.20    Prev 343.36    Vol 22.6M    Avg 19.4M    Mkt cap 1.65T    P/E 88.3   │
  │  Day 338.39 ━━━━━━━━━━━━━━━━━●━━━ 350.62    52w 287.14 ━━━━━●━━━━━━━━━━━━━━━ 496.61  │
  ╰──────────────────────────────────────────────────────────────────────────────────────╯
-   AVGO  ❯ type a command:  NVDA GP 6M  ·  SPX N  ·  TOP  ·  ? help
-  WATCH   ←→ j k ticker  ↑ indices  1-5 range  [ ] view  / command  ? help  ^P search
-  ● NYSE OPEN  closes in 5h 13m          NY 10:46:38   HK 22:46   PER 22:46          SIM
+   AVGO  ❯ type a command:  NVDA GP 6M  ·  SPX N  ·  TOP  ·  F1 help
+  WATCH   ←→ j k ticker  ↑ indices  1-5 range  [ ] view  / command  ? explain  F1 help
+  ● NYSE OPEN  closes in 4h 23m          NY 11:36:45   HK 23:36   PER 23:36          SIM

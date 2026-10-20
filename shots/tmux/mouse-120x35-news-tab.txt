@@ -29,7 +29,7 @@
  │                                    ││                                                                              │
  ╰────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────╯
  ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
- │  AVGO  ❯ type a command:  NVDA GP 6M  ·  SPX N  ·  TOP  ·  ? help                                                  │
+ │  AVGO  ❯ type a command:  NVDA GP 6M  ·  SPX N  ·  TOP  ·  F1 help                                                 │
  ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-  NEWS   ↑↓ j k story  ⏎ read  esc back  [ ] view  tab panel  ? help  ^P search
-  ● NYSE OPEN  closes in 5h 13m   NY 10:46:39   LDN 15:46   HK 22:46   PER 22:46   SYD 01:46   SIMULATED · 15m delayed
+  NEWS   ↑↓ j k story  ⏎ read  esc back  [ ] view  tab panel  ? explain  F1 help  ^P search
+  ● NYSE OPEN  closes in 4h 23m   NY 11:36:46   LDN 16:36   HK 23:36   PER 23:36   SYD 02:36   SIMULATED · 15m delayed
