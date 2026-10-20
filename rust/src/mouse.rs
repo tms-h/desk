@@ -58,17 +58,6 @@ pub fn add(r: Rect, hit: Hit) {
     }
 }
 
-/// This frame's glossary label targets, top to bottom, left to right.
-pub fn explain_hits() -> Vec<(&'static str, Rect)> {
-    HITS.with(|h| {
-        let mut v: Vec<(&'static str, Rect)> =
-            h.borrow().iter().filter_map(|(r, h)| if let Hit::Explain(k) = h { Some((*k, *r)) } else { None }).collect();
-        v.sort_by_key(|(_, r)| (r.y, r.x));
-        v.dedup();
-        v
-    })
-}
-
 pub fn key(c: char) -> Hit {
     Hit::Key(KeyEvent::from(KeyCode::Char(c)))
 }
@@ -162,21 +151,39 @@ impl App {
         true
     }
 
-    /// The pointer moved: open or close an explanation box. Redraws only when that changes.
+    /// The pointer moved: open or close an explanation box. Redraws only when that changes, or once
+    /// to read the labels off the screen when the last read is of an older frame.
     fn hover(&mut self, x: u16, y: u16) -> bool {
-        let now = HITS.with(|h| {
+        self.pointer = Some((x, y));
+        let card = HITS.with(|h| {
             h.borrow()
                 .iter()
                 .rev()
-                .filter(|(r, _)| x >= r.x && x < r.right() && y >= r.y && y < r.bottom())
-                .find(|(_, h)| matches!(h, Hit::Explain(_) | Hit::Card(_)))
+                .filter(|(r, _)| r.contains((x, y).into()))
+                .find(|(_, h)| matches!(h, Hit::Card(_)))
                 .map(|(r, h)| (*h, *r))
         });
+        let now = match card {
+            Some(c) => Some(c),
+            None if crate::explain::fresh() => crate::explain::label_at(x, y).map(|(k, r)| (Hit::Explain(k), r)),
+            None => {
+                self.pointer_dirty = true;
+                return true;
+            }
+        };
         if now == self.explain_hover {
             return false;
         }
         self.explain_hover = now;
         true
+    }
+
+    /// After a frame is drawn and scanned: the label under the pointer (a card hover stays as it is).
+    pub fn resolve_hover(&mut self) {
+        if matches!(self.explain_hover, Some((Hit::Card(_), _))) {
+            return;
+        }
+        self.explain_hover = self.pointer.and_then(|(x, y)| crate::explain::label_at(x, y)).map(|(k, r)| (Hit::Explain(k), r));
     }
 
     fn focus_pane(&mut self, l: List) {

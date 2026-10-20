@@ -17,7 +17,7 @@ pos() { tmux capture-pane -p -t $S | python3 -c '
 import re, sys
 lab = sys.argv[1]
 for n, l in enumerate(sys.stdin, 1):
-    m = re.search(r"(?:^|(?<=[\s│┃]))" + re.escape(lab) + r"(?=$|[\s│┃])", l)
+    m = re.search(r"(?:^|(?<=[\s─-▟●◆•·▸]))" + re.escape(lab) + r"(?=$|[\s─-▟●◆•·▸])", l)
     if m:
         print(m.start() + 1, n); sys.exit()
 ' "$1"; }
@@ -28,6 +28,20 @@ check() { # name label size
     if [ -z "$p" ]; then echo "SKIP $3 $1: '$2' not on screen"; cap e-$1-$3-nolabel; return; fi
     set -- $1 "$2" $3 $p; move $4 $5; cap e-$1-$3
     if grep -qF -- "╭─ $2 " "$OUT/e-$1-$3.txt"; then echo "PASS $3 $1 hover '$2'"; else echo "FAIL $3 $1 hover '$2'"; fails=$((fails+1)); fi
+    # the box covers neither its label's row nor a selected (▸) row
+    local cov; cov=$(python3 - "$OUT/e-$1-$3.txt" "$2" $5 <<'PY'
+import sys
+rows = open(sys.argv[1]).read().split("\n"); lab = sys.argv[2]; lrow = int(sys.argv[3])
+top = next((i for i, l in enumerate(rows) if "╭─ " + lab + " " in l), None)
+if top is None: sys.exit()
+x = rows[top].index("╭─ " + lab + " ")
+bot = next((i for i in range(top + 1, len(rows)) if len(rows[i]) > x and rows[i][x] == "╰"), top)
+sel = [i + 1 for i, l in enumerate(rows) if "▸" in l and not (top <= i <= bot and "▸" in l[x:])]
+bad = [r for r in [lrow] + sel if top + 1 <= r <= bot + 1]
+print(" ".join(map(str, bad)))
+PY
+)
+    if [ -n "$cov" ]; then echo "FAIL $3 $1 box covers row(s) $cov"; fails=$((fails+1)); fi
     [ $3 = 200x50 ] && png e-$1-$3 200x50
     move 1 1
 }
@@ -41,6 +55,8 @@ screen() { # name command label [label80]
 }
 screen dash  ""          "CHG"       "LAST"
 screen skew  "NVDA SKEW" "RR"        "ATM IV"
+screen skewp "NVDA SKEW" "25Δp"      "ATM"
+screen omon  "NVDA OMON" "BID"       "VOL"
 screen ovdv  "NVDA OVDV" "RR25"      "ATM"
 screen osa   "NVDA OSA"  "\$Δ"
 screen fwd   "NVDA FWD"  "F*"

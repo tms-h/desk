@@ -226,10 +226,11 @@ pub(crate) fn chips(app: &App, r: &Research, room: usize) -> Ln {
         let atm = O::fit_atm(ch).filter(|v| *v != 0.0);
         items.push(chip("ATM IV", &atm.map(|a| format!("{:.0}%", a * 100.0)).unwrap_or("–".into()), T::ACCENT));
         let rr = O::rr25(ch).map(|v| format!("{:+.1}", v * 100.0).replace('-', "−")).unwrap_or("–".into());
-        items.push(chip("RR", &rr, T::TEXT));
         if let (Some(c), Some(p)) = (O::iv_at_delta(ch, 0.25, true), O::iv_at_delta(ch, -0.25, false)) {
-            crate::explain::set_worked("RR", || crate::explain::rr_line(c, p));
+            // the 25Δ IVs are not on screen: two decimals, so the chip's RR adds up
+            crate::explain::set_worked("RR", || crate::explain::rr_line(&format!("{:.2}", c * 100.0), &format!("{:.2}", p * 100.0), &rr));
         }
+        items.push(chip("RR", &rr, T::TEXT));
         items.push(chip("", &format!("{}d", O::dte(ch.expiry, Utc::now())), T::TEXT));
     }
     let now = Utc::now();
@@ -966,12 +967,13 @@ fn explain_box(buf: &mut Buffer, area: Rect, at: Rect, side: bool, key: &str, la
     }
     let (bw, bh) = ((iw + 4) as u16, (lines.len() + 2) as u16);
     let (bw, bh) = (bw.min(area.width), bh.min(area.height));
-    let (x, y) = if side {
-        (at.x.saturating_sub(bw + 1).max(area.x), at.y.min(area.bottom().saturating_sub(bh)).max(area.y))
-    } else {
-        (at.x.min(area.right().saturating_sub(bw)).max(area.x), at.y.saturating_sub(bh).max(area.y))
-    };
-    let b = Rect::new(x, y, bw, bh).intersection(area);
+    // never over the selected strike, the label, or (bottom card) the call and put values under it
+    let mut keep = crate::explain::selected_in(buf, area);
+    if !side {
+        keep.extend(at.y..area.bottom()); // a side box sits left of its label, clear of it already
+    }
+    let prefer = if side { crate::explain::Side::Left } else { crate::explain::Side::Above };
+    let b = crate::explain::place(area, at, bw, bh, &keep, prefer);
     let inner = ui::panel(buf, b, &Ln::new().s(lab, fg(T::ACCENT)), "", true);
     for (i, l) in lines.iter().enumerate().take(inner.height as usize) {
         let mut p = Pen::new(buf, inner.x, inner.y + i as u16, inner.width);
@@ -981,20 +983,28 @@ fn explain_box(buf: &mut Buffer, area: Rect, at: Rect, side: bool, key: &str, la
     }
 }
 
-/// The glossary box for any screen's label: hovered, else the `?` choice (first label if it is gone).
-/// Drawn last, under the label (above it near the bottom), clipped to the screen.
-pub(crate) fn explain_overlay(buf: &mut Buffer, area: Rect, app: &App) {
-    let hits = crate::mouse::explain_hits();
-    let pick = match app.explain_hover {
-        Some((crate::mouse::Hit::Explain(k), r)) => hits.iter().find(|h| **h == (k, r)).copied(),
-        _ => None,
+/// The explanation pass, last in every frame. Only when a box is open or the pointer needs its
+/// label: read the labels and selected rows off the drawn frame, settle the hovered or `?` label,
+/// draw its box. Otherwise nothing, so a keypress costs what it did before explanations.
+pub(crate) fn explain_pass(buf: &mut Buffer, area: Rect, app: &mut App) {
+    if !(app.pointer_dirty || app.explain_hover.is_some() || app.explain_key.is_some()) {
+        return;
     }
-    .or_else(|| {
-        let k = app.explain_key?;
-        hits.iter().find(|h| h.0 == k).or(hits.first()).copied()
-    });
+    let scope = app.research.as_ref().filter(|_| app.lp.is_none()).map_or("", |r| r.func.label());
+    crate::explain::scan(buf, area, scope);
+    app.pointer_dirty = false;
+    app.resolve_hover();
+    let labels = crate::explain::labels();
+    if let Some((k, r)) = app.explain_key {
+        let now = labels.iter().find(|l| (l.0, l.2) == (k, r)).or(labels.iter().find(|l| l.0 == k)).or(labels.first());
+        app.explain_key = now.map(|l| (l.0, l.2)).or(app.explain_key);
+    }
+    let pick = match app.explain_hover {
+        Some((crate::mouse::Hit::Explain(k), r)) => Some((k, r)),
+        _ => app.explain_key,
+    };
     let Some((key, at)) = pick else { return };
-    let Some(def) = crate::explain::glossary(key) else { return };
+    let Some(def) = labels.iter().find(|l| (l.0, l.2) == (key, at)).map(|l| l.1) else { return };
     let cap = (area.width as usize).saturating_sub(4).clamp(8, crate::explain::MAX_LINE);
     let mut lines: Vec<(String, Style)> = crate::explain::wrap(def, cap).into_iter().map(|l| (l, fg(T::MUTED))).collect();
     if let Some(w) = crate::explain::worked_for(key) {
@@ -1003,11 +1013,9 @@ pub(crate) fn explain_overlay(buf: &mut Buffer, area: Rect, app: &App) {
         }
     }
     let iw = lines.iter().map(|l| clen(&l.0)).max().unwrap_or(0).max(clen(key) + 4);
-    let (bw, bh) = (((iw + 4) as u16).min(area.width), ((lines.len() + 2) as u16).min(area.height));
-    let below = at.bottom() + bh <= area.bottom();
-    let y = if below { at.bottom() } else { at.y.saturating_sub(bh).max(area.y) };
-    let x = at.x.min(area.right().saturating_sub(bw)).max(area.x);
-    let b = Rect::new(x, y, bw, bh).intersection(area);
+    let mut keep = crate::explain::selected_rows();
+    keep.push(at.y);
+    let b = crate::explain::place(area, at, (iw + 4) as u16, (lines.len() + 2) as u16, &keep, crate::explain::Side::Below);
     let inner = ui::panel(buf, b, &Ln::new().s(key, fg(T::ACCENT)), "", true);
     for (i, (t, s)) in lines.iter().enumerate().take(inner.height as usize) {
         put(buf, inner.x, inner.y + i as u16, t, inner.width, *s);

@@ -166,7 +166,11 @@ pub struct App {
     /// OMON card label under the mouse (key, its rect last frame): its explanation box is open.
     pub explain_hover: Option<(crate::mouse::Hit, ratatui::layout::Rect)>,
     /// `?` on any screen but the OMON card: the glossary label whose box is open (←→ move it).
-    pub explain_key: Option<&'static str>,
+    /// ("", _) = the first label on screen, picked when the frame is read.
+    pub explain_key: Option<(&'static str, ratatui::layout::Rect)>,
+    /// Last pointer cell, and whether the labels under it must be read off the next frame.
+    pub pointer: Option<(u16, u16)>,
+    pub pointer_dirty: bool,
     pub flash: HashMap<String, (Instant, i8)>,
     pub modal: Option<Modal>,
     pub quit: bool,
@@ -249,6 +253,8 @@ impl App {
             status_go: None,
             explain_hover: None,
             explain_key: None,
+            pointer: None,
+            pointer_dirty: false,
             flash: HashMap::new(),
             modal: None,
             quit: false,
@@ -421,15 +427,15 @@ impl App {
             return self.help(); // F1 = help on every screen (Chrome, VS Code); `?` explains
         }
         if self.explain_key.is_some() && self.focus != Focus::Cmd {
-            let hits = crate::mouse::explain_hits();
-            let i = hits.iter().position(|h| Some(h.0) == self.explain_key);
+            let hits = crate::explain::labels();
+            let i = hits.iter().position(|h| Some((h.0, h.2)) == self.explain_key);
             match k.code {
                 KeyCode::Esc | KeyCode::Char('?') => return self.explain_key = None,
                 KeyCode::Left | KeyCode::Right if !hits.is_empty() => {
                     let n = hits.len() as i32;
                     let d = if k.code == KeyCode::Left { -1 } else { 1 };
-                    let j = i.map_or(0, |i| (i as i32 + d).rem_euclid(n));
-                    return self.explain_key = Some(hits[j as usize].0);
+                    let j = i.map_or(0, |i| (i as i32 + d).rem_euclid(n)) as usize;
+                    return self.explain_key = Some((hits[j].0, hits[j].2));
                 }
                 _ => {}
             }
@@ -476,7 +482,7 @@ impl App {
                     return self.set_tf(Tf::ALL[d as usize - 1]);
                 }
                 match c {
-                    '?' => return self.explain_key = crate::mouse::explain_hits().first().map(|h| h.0).or(Some("CHG")),
+                    '?' => return self.explain_key = Some(("", Default::default())),
                     '/' => {
                         self.focus = Focus::Cmd;
                         return;

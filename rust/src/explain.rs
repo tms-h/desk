@@ -219,6 +219,18 @@ pub static GLOSSARY: &[(&str, &str)] = &[
     ("IV30", "ATM IV for a constant 30 days, blended across expiries"),
     ("Δ axis", "columns are deltas: 25Δp = the put with Δ −0.25"),
     ("m axis", "columns are strikes as % from the stock price"),
+    ("10Δp", "IV of the put with delta −0.10"),
+    ("15Δp", "IV of the put with delta −0.15"),
+    ("20Δp", "IV of the put with delta −0.20"),
+    ("25Δp", "IV of the put with delta −0.25"),
+    ("30Δp", "IV of the put with delta −0.30"),
+    ("40Δp", "IV of the put with delta −0.40"),
+    ("40Δc", "IV of the call with delta +0.40"),
+    ("30Δc", "IV of the call with delta +0.30"),
+    ("25Δc", "IV of the call with delta +0.25"),
+    ("20Δc", "IV of the call with delta +0.20"),
+    ("15Δc", "IV of the call with delta +0.15"),
+    ("10Δc", "IV of the call with delta +0.10"),
     // HIVG
     ("RV20", "how much the stock really moved: 20-day, yearly %"),
     ("RV60", "how much the stock really moved: 60-day, yearly %"),
@@ -314,40 +326,82 @@ pub static GLOSSARY: &[(&str, &str)] = &[
     ("LAST", "latest trade price"),
 ];
 
-pub fn glossary(label: &str) -> Option<&'static str> {
-    GLOSSARY.iter().find(|g| g.0 == label).map(|g| g.1)
+/// Labels that mean something else on one screen (scope = the screen's function name). They win over
+/// [`GLOSSARY`] there; plain words that would match news text live here, not in the global table.
+pub static SCOPED: &[(&str, &str, &str)] = &[
+    ("OMON", "Δ", "option delta: price change per $1 in the stock"),
+    ("OMON", "IV", "implied vol: the yearly move the mid price implies"),
+    ("OMON", "BID", "best price a buyer offers, per share"),
+    ("OMON", "ASK", "best price a seller asks, per share"),
+    ("OMON", "OI", "open interest: contracts still open"),
+    ("OMON", "VOL", "contracts traded today"),
+    ("SKEW", "min", "the lowest IV on this smile"),
+    ("SKEW", "TERM", "ATM IV by expiry: the term structure"),
+    ("SKEW", "Δ", "option delta: price change per $1 in the stock"),
+];
+
+fn sep_char(c: char) -> bool {
+    // whitespace, box drawing and block elements (frames, bars, plot pixels), plot markers
+    c.is_whitespace() || ('\u{2500}'..='\u{259F}').contains(&c) || "●◆•·▸‹›".contains(c)
 }
 
-/// Glossary labels standing alone in `text` (space or edge either side), longest first, no overlaps:
-/// (char offset, char len, label).
-pub fn tokens(text: &str) -> Vec<(usize, usize, &'static str)> {
-    type ByFirst = std::collections::HashMap<char, Vec<(&'static str, Vec<char>)>>;
-    static BY_FIRST: std::sync::OnceLock<ByFirst> = std::sync::OnceLock::new();
-    let by_first = BY_FIRST.get_or_init(|| {
-        let mut m: ByFirst = Default::default();
-        for (lab, _) in GLOSSARY {
-            let cs: Vec<char> = lab.chars().collect();
-            m.entry(cs[0]).or_default().push((lab, cs));
+type ByFirst = std::collections::HashMap<char, Vec<(&'static str, &'static str, usize)>>;
+
+/// The labels a screen can explain, indexed by first char, longest first, the screen's own first.
+fn table(scope: &str) -> &'static ByFirst {
+    static BY_SCOPE: std::sync::OnceLock<std::collections::HashMap<&'static str, ByFirst>> = std::sync::OnceLock::new();
+    let all = BY_SCOPE.get_or_init(|| {
+        let mut scopes: Vec<&'static str> = SCOPED.iter().map(|s| s.0).collect();
+        scopes.push("");
+        let mut out = std::collections::HashMap::new();
+        for sc in scopes {
+            let mut m: ByFirst = Default::default();
+            let own = SCOPED.iter().filter(|s| s.0 == sc).map(|s| (s.1, s.2));
+            let global = GLOSSARY.iter().filter(|g| !SCOPED.iter().any(|s| s.0 == sc && s.1 == g.0)).copied();
+            for (lab, def) in own.chain(global) {
+                let n = lab.chars().count();
+                m.entry(lab.chars().next().unwrap()).or_default().push((lab, def, n));
+            }
+            for v in m.values_mut() {
+                v.sort_by_key(|x| std::cmp::Reverse(x.2)); // longest first: "RV20 pctl 1y" before "RV20"
+            }
+            out.insert(sc, m);
         }
-        for v in m.values_mut() {
-            v.sort_by_key(|x| std::cmp::Reverse(x.1.len())); // longest first: "RV20 pctl 1y" before "RV20"
-        }
-        m
+        out
     });
-    let sep = |c: Option<char>| c.is_none_or(|c| c.is_whitespace() || "│┃╭╮╰╯─".contains(c));
-    // one pass, no allocation: a label can only start right after a separator
+    all.get(scope).unwrap_or(&all[""])
+}
+
+/// A label's definition on a screen (`scope` = its function name, "" = dashboard).
+#[cfg(test)]
+pub fn define(scope: &str, label: &str) -> Option<&'static str> {
+    let first = label.chars().next()?;
+    table(scope).get(&first)?.iter().find(|x| x.0 == label).map(|x| x.1)
+}
+
+#[cfg(test)]
+pub fn glossary(label: &str) -> Option<&'static str> {
+    define("", label)
+}
+
+/// Glossary labels standing alone in `text` (a separator or edge either side), longest first, no
+/// overlaps: (char offset, char len, label, definition).
+pub fn tokens_in(text: &str, scope: &str) -> Vec<(usize, usize, &'static str, &'static str)> {
+    let by_first = table(scope);
+    let sep = |c: Option<char>| c.is_none_or(sep_char);
+    // one pass: a label can only start right after a separator
     let mut out = vec![];
     let (mut ci, mut prev_sep) = (0usize, true);
     let mut it = text.char_indices();
     'chars: while let Some((bi, c)) = it.next() {
         if prev_sep && let Some(cands) = by_first.get(&c) {
-            for (lab, lc) in cands {
+            for &(lab, def, n) in cands {
                 if text[bi..].starts_with(lab) && sep(text[bi + lab.len()..].chars().next()) {
-                    out.push((ci, lc.len(), *lab));
-                    for _ in 1..lc.len() {
+                    out.push((ci, n, lab, def));
+                    for _ in 1..n {
                         it.next();
                     }
-                    ci += lc.len();
+                    ci += n;
                     prev_sep = false;
                     continue 'chars;
                 }
@@ -359,6 +413,120 @@ pub fn tokens(text: &str) -> Vec<(usize, usize, &'static str)> {
     out
 }
 
+#[cfg(test)]
+pub fn tokens(text: &str) -> Vec<(usize, usize, &'static str)> {
+    tokens_in(text, "").into_iter().map(|t| (t.0, t.1, t.2)).collect()
+}
+
+// ---- targets: found in the last drawn frame, only when asked (pointer moved, `?`, a box open).
+
+use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
+
+#[derive(Default)]
+struct Scan {
+    frame: u64,
+    labels: Vec<(&'static str, &'static str, Rect)>,
+    /// rows showing a selection (cursor background or ▸): a box never covers them
+    selected: Vec<u16>,
+}
+
+thread_local! {
+    static FRAME: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    static SCAN: std::cell::RefCell<Scan> = std::cell::RefCell::new(Scan::default());
+}
+
+/// Read the labels and selected rows off the drawn buffer.
+pub fn scan(buf: &Buffer, area: Rect, scope: &str) {
+    let mut labels = vec![];
+    let mut selected = vec![];
+    let (mut text, mut xs) = (String::new(), Vec::<u16>::new());
+    for y in area.top()..area.bottom() {
+        text.clear();
+        xs.clear();
+        let mut sel = false;
+        for x in area.left()..area.right() {
+            let c = &buf[(x, y)];
+            let s = c.symbol();
+            sel |= is_selection(c);
+            for ch in s.chars() {
+                text.push(ch);
+                xs.push(x);
+            }
+        }
+        if sel {
+            selected.push(y);
+        }
+        for (ci, n, lab, def) in tokens_in(&text, scope) {
+            let (x0, x1) = (xs[ci], xs[ci + n - 1]);
+            labels.push((lab, def, Rect::new(x0, y, x1 - x0 + 1, 1)));
+        }
+    }
+    let frame = FRAME.with(|f| f.get());
+    SCAN.with(|s| *s.borrow_mut() = Scan { frame, labels, selected });
+}
+
+fn is_selection(c: &ratatui::buffer::Cell) -> bool {
+    c.bg == crate::theme::SELECT_BG || c.symbol() == "▸"
+}
+
+/// Rows of `area` drawn so far that show a selection.
+pub fn selected_in(buf: &Buffer, area: Rect) -> Vec<u16> {
+    (area.top()..area.bottom()).filter(|&y| (area.left()..area.right()).any(|x| is_selection(&buf[(x, y)]))).collect()
+}
+
+/// The scan is of the frame on screen now.
+pub fn fresh() -> bool {
+    SCAN.with(|s| s.borrow().frame) == FRAME.with(|f| f.get())
+}
+
+/// Labels of the last scan, top to bottom, left to right.
+pub fn labels() -> Vec<(&'static str, &'static str, Rect)> {
+    SCAN.with(|s| s.borrow().labels.clone())
+}
+
+pub fn label_at(x: u16, y: u16) -> Option<(&'static str, Rect)> {
+    SCAN.with(|s| s.borrow().labels.iter().find(|l| l.2.contains((x, y).into())).map(|l| (l.0, l.2)))
+}
+
+pub fn selected_rows() -> Vec<u16> {
+    SCAN.with(|s| s.borrow().selected.clone())
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Side {
+    Below,
+    Above,
+    Left,
+}
+
+/// Where a w×h box goes so it covers neither its target nor any `keep` row: on the preferred side,
+/// sliding away from the target past kept rows, else the other side, else the preferred side as is.
+pub fn place(area: Rect, at: Rect, w: u16, h: u16, keep: &[u16], prefer: Side) -> Rect {
+    let (w, h) = (w.min(area.width), h.min(area.height));
+    let clear = |y: u16| !keep.iter().any(|&k| k >= y && k < y + h);
+    let x_under = at.x.min(area.right().saturating_sub(w)).max(area.x);
+    let below = (at.bottom()..=area.bottom().saturating_sub(h)).find(|&y| clear(y));
+    let above = (area.y..=at.y.saturating_sub(h)).rev().find(|&y| y + h <= at.y && clear(y));
+    let left = || {
+        let x = at.x.checked_sub(w + 1).filter(|x| *x >= area.x)?;
+        let top = at.y.min(area.bottom().saturating_sub(h)).max(area.y);
+        let y = (top..=area.bottom().saturating_sub(h)).chain((area.y..top).rev()).find(|&y| clear(y))?;
+        Some(Rect::new(x, y, w, h))
+    };
+    let vert = |y: Option<u16>| y.map(|y| Rect::new(x_under, y, w, h));
+    let r = match prefer {
+        Side::Below => vert(below).or(vert(above)),
+        Side::Above => vert(above).or(vert(below)),
+        Side::Left => left().or(vert(below)).or(vert(above)),
+    };
+    r.unwrap_or_else(|| {
+        let y = if at.bottom() + h <= area.bottom() { at.bottom() } else { at.y.saturating_sub(h).max(area.y) };
+        Rect::new(x_under, y, w, h)
+    })
+    .intersection(area)
+}
+
 thread_local! {
     /// A box is open this frame: screens fill in worked lines only then.
     static ACTIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -366,6 +534,7 @@ thread_local! {
 }
 
 pub fn begin_frame(active: bool) {
+    FRAME.with(|f| f.set(f.get() + 1));
     ACTIVE.with(|a| a.set(active));
     WORKED.with(|w| w.borrow_mut().clear());
 }
@@ -385,61 +554,93 @@ pub fn worked_for(label: &str) -> Option<String> {
     WORKED.with(|w| w.borrow().iter().rev().find(|x| x.0 == label).map(|x| x.1.clone()))
 }
 
-// ---- worked lines: each shows its inputs one decimal finer than its result, so it adds up.
+// ---- worked lines. Every number is the string the screen shows (same decimals, separators, units),
+// passed in by the screen. "=" when those shown inputs give the shown result at its precision,
+// "≈" when the screen's rounding of the inputs moves it.
 
-/// RR from 25Δ IVs (fractions): "call 36.94 − put 43.21 = −6.3".
-pub fn rr_line(c25: f64, p25: f64) -> String {
-    let (c, p) = (c25 * 100.0, p25 * 100.0);
-    format!("call {c:.2} − put {p:.2} = {} pts", sgn1(c - p))
+/// A number as a screen shows it: "+1,542", "−6.5", "40%", "$763.25", "±7.9%", "+1.2k", "-15".
+/// (value, size of one unit in its last place)
+pub fn shown(s: &str) -> Option<(f64, f64)> {
+    let mut neg = false;
+    let mut body = String::new();
+    let mut mult = 1.0;
+    let mut started = false;
+    for c in s.chars() {
+        match c {
+            '0'..='9' | '.' => {
+                started = true;
+                body.push(c)
+            }
+            ',' if started => {}
+            '-' | '−' if !started => neg = true,
+            'k' if started => {
+                mult = 1e3;
+                break;
+            }
+            'M' if started => {
+                mult = 1e6;
+                break;
+            }
+            _ if started => break,
+            _ => {}
+        }
+    }
+    let v: f64 = body.parse().ok()?;
+    let dp = body.split_once('.').map_or(0, |x| x.1.len());
+    Some((if neg { -v } else { v } * mult, 10f64.powi(-(dp as i32)) * mult))
 }
 
-/// FLY from 25Δ IVs and ATM (fractions): "(36.94 + 43.21)/2 − 40.00 = +0.1".
-pub fn fly_line(c25: f64, p25: f64, atm: f64) -> String {
-    let (c, p, a) = (c25 * 100.0, p25 * 100.0, atm * 100.0);
-    format!("({c:.2} + {p:.2})/2 − {a:.2} = {} pts", sgn1((c + p) / 2.0 - a))
+fn val(s: &str) -> f64 {
+    shown(s).map_or(f64::NAN, |x| x.0)
 }
 
-/// One strike's forward: "215 + (5.38 − 6.50)·e^(rT) = 213.88".
-pub fn fwd_line(k: f64, cm: f64, pm: f64, r: f64, t: f64) -> String {
-    let fk = k + (cm - pm) * (r * t).exp();
-    format!("{} + ({cm:.2} − {pm:.2})·{:.4} = {fk:.2}", crate::ui_opt::strike(k), (r * t).exp())
+/// "=" when `from_shown` (worked from the shown inputs) rounds to the shown result, else "≈".
+pub fn eq(from_shown: f64, result: &str) -> &'static str {
+    match shown(result) {
+        Some((v, unit)) if (from_shown - v).abs() <= unit / 2.0 + 1e-9 * v.abs().max(1.0) => "=",
+        _ => "≈",
+    }
 }
 
-/// "+2.95 sh × $214.13 = +$631".
-pub fn dollar_delta_line(delta_sh: f64, spot: f64) -> String {
-    format!("{} sh × {} = {}", sgn2(delta_sh), usd(spot, 2), signed_whole(delta_sh * spot))
+/// RR: "call 37.47 − put 43.94 = −6.5".
+pub fn rr_line(c: &str, p: &str, result: &str) -> String {
+    format!("call {c} − put {p} {} {result}", eq(val(c) - val(p), result))
 }
 
-/// "straddle $16.89 ÷ $214.13 = ±7.9%".
-pub fn straddle_line(straddle: f64, spot: f64) -> String {
-    format!("straddle {} ÷ {} = ±{:.1}%", usd(straddle, 2), usd(spot, 2), straddle / spot * 100.0)
+/// FLY: "(37 + 44)/2 − 39.4 ≈ +1.5".
+pub fn fly_line(c: &str, p: &str, atm: &str, result: &str) -> String {
+    format!("({c} + {p})/2 − {atm} {} {result}", eq((val(c) + val(p)) / 2.0 - val(atm), result))
 }
 
-/// "IV30 39.92 − RV20 25.31 = +14.6 pts".
-pub fn iv_rv_line(iv: f64, rv: f64) -> String {
-    format!("IV30 {:.2} − RV20 {:.2} = {} pts", iv * 100.0, rv * 100.0, sgn1((iv - rv) * 100.0))
+/// One strike's forward: "215 + (5.38 − 6.50)·1.0033 = 213.88".
+pub fn fwd_line(k: &str, cm: &str, pm: &str, growth: f64, result: &str) -> String {
+    let g = format!("{growth:.4}");
+    format!("{k} + ({cm} − {pm})·{g} {} {result}", eq(val(k) + (val(cm) - val(pm)) * val(&g), result))
 }
 
-/// Price vs a fair value in bp: "SPY $763.25 vs NAV $763.37 → −1.6bp".
-pub fn prem_line(name: &str, px: f64, fair_name: &str, fair: f64) -> String {
-    format!("{name} {} vs {fair_name} {} → {}bp", usd(px, 2), usd(fair, 2), sgn1((px / fair - 1.0) * 1e4))
+/// "+3 sh × 214.13 = +631".
+pub fn dollar_delta_line(delta: &str, spot: &str, result: &str) -> String {
+    format!("{delta} sh × {spot} {} {result}", eq(val(delta) * val(spot), result))
+}
+
+/// "straddle 16.89 ÷ 214.13 = ±7.9%".
+pub fn straddle_line(straddle: &str, spot: &str, result: &str) -> String {
+    format!("straddle {straddle} ÷ {spot} {} {result}", eq(val(straddle) / val(spot) * 100.0, result))
+}
+
+/// "IV30 40% − RV20 25% = +15".
+pub fn iv_rv_line(iv: &str, rv: &str, result: &str) -> String {
+    format!("IV30 {iv} − RV20 {rv} {} {result}", eq(val(iv) - val(rv), result))
+}
+
+/// Price vs a fair value in bp: "SPY 763.25 ÷ NAV 763.37 − 1 = −1.6bp".
+pub fn prem_line(name: &str, px: &str, fair_name: &str, fair: &str, result: &str) -> String {
+    format!("{name} {px} ÷ {fair_name} {fair} − 1 {} {result}bp", eq((val(px) / val(fair) - 1.0) * 1e4, result))
 }
 
 /// Future vs fair: "basis +44.26 − fair +41.71 = +2.55 pt".
-pub fn rich_line(basis: f64, fair: f64) -> String {
-    format!("basis {} − fair {} = {} pt", sgn2(basis), sgn2(fair), sgn2(basis - fair))
-}
-
-fn sgn1(v: f64) -> String {
-    format!("{}{:.1}", if v < 0.0 { "−" } else { "+" }, v.abs())
-}
-
-fn sgn2(v: f64) -> String {
-    format!("{}{:.2}", if v < 0.0 { "−" } else { "+" }, v.abs())
-}
-
-fn signed_whole(v: f64) -> String {
-    format!("{}{}", if v < 0.0 { "−" } else { "+" }, usd(v.abs(), 0))
+pub fn rich_line(basis: &str, fair: &str, result: &str) -> String {
+    format!("basis {basis} − fair {fair} {} {result} pt", eq(val(basis) - val(fair), result))
 }
 
 #[cfg(test)]
@@ -711,26 +912,49 @@ mod tests {
 
     #[test]
     fn worked_lines_add_up_as_shown() {
-        for (c, p, a) in [(0.3694, 0.4321, 0.40), (0.4512, 0.3988, 0.4301), (0.05, 1.2, 0.5)] {
-            let n = nums(&rr_line(c, p));
-            assert!((n[0] - n[1] - n[2]).abs() <= 0.051, "rr {:?} {}", n, rr_line(c, p));
-            assert!(n[2] < 0.0 || c >= p, "rr sign: below 0 = puts dearer");
-            let n = nums(&fly_line(c, p, a));
-            // "(c + p)/2 − a = r" -> [c, p, 2, a, r]
-            assert!(((n[0] + n[1]) / n[2] - n[3] - n[4]).abs() <= 0.051, "fly {:?}", n);
+        // each line: "<inputs> = <result>" adds up exactly; "≈" only when the shown inputs' rounding
+        // moves the result, and then by no more than that rounding allows
+        let cases = [
+            (rr_line("37.47", "43.94", "−6.5"), 0.0),
+            (rr_line("37", "44", "−6.5"), 1.0),
+            (fly_line("37", "44", "39.4", "+1.5"), 1.0),
+            (fly_line("37.47", "43.94", "39.40", "+1.3"), 0.0),
+            (fwd_line("215", "5.38", "6.50", 1.0033, "213.88"), 0.0),
+            (dollar_delta_line("+3", "214.13", "+631"), 214.13),
+            (dollar_delta_line("+295", "214.13", "+63.2k"), 0.0),
+            (straddle_line("16.89", "214.13", "±7.9%"), 0.0),
+            (iv_rv_line("40%", "25%", "+15"), 1.0),
+            (iv_rv_line("40%", "25%", "+14"), 1.0),
+            (prem_line("SPY", "763.25", "NAV", "763.37", "−1.6"), 0.0),
+            (prem_line("TM", "180.00", "parity", "157.00", "+1465"), 1.0),
+            (rich_line("+44.26", "+41.71", "+2.55"), 0.0),
+        ];
+        for (line, slack) in cases {
+            let slack: f64 = slack;
+            let approx = line.contains(" ≈ ");
+            let (lhs, rhs) = line.split_once(if approx { " ≈ " } else { " = " }).unwrap_or_else(|| panic!("{line}"));
+            let res = shown(rhs).unwrap().0;
+            let n: Vec<f64> = lhs.split([' ', '(', ')', '·']).filter(|w| !w.starts_with(char::is_alphabetic)).filter_map(|w| shown(w).map(|x| x.0)).collect();
+            let got = if line.starts_with("call") || line.starts_with("IV30") || line.starts_with("basis") {
+                n[0] - n[1]
+            } else if line.starts_with('(') {
+                (n[0] + n[1]) / n[2] - n[3]
+            } else if line.contains("sh ×") {
+                n[0] * n[1]
+            } else if line.starts_with("straddle") {
+                n[0] / n[1] * 100.0
+            } else if line.contains(" − 1 ") {
+                (n[0] / n[1] - 1.0) * 1e4
+            } else {
+                n[0] + (n[1] - n[2]) * n[3]
+            };
+            assert_eq!(eq(got, rhs), if approx { "≈" } else { "=" }, "{line}: {got}");
+            assert!(!approx || (got - res).abs() <= slack + shown(rhs).unwrap().1, "{line}: {got} vs {res}");
+            assert!(approx || slack == 0.0 || (got - res).abs() <= shown(rhs).unwrap().1, "{line}");
         }
-        let n = nums(&fwd_line(215.0, 5.38, 6.50, 0.0407, 0.08));
-        assert!((n[0] + (n[1] - n[2]) * n[3] - n[4]).abs() <= 0.006, "fwd {:?}", n);
-        let n = nums(&dollar_delta_line(2.948, 214.13));
-        assert!((n[0] * n[1] - n[2]).abs() <= 0.5 + 0.005 * n[1], "$Δ {:?}", n);
-        let n = nums(&straddle_line(16.89, 214.13));
-        assert!((n[0] / n[1] * 100.0 - n[2]).abs() <= 0.051, "straddle {:?}", n);
-        let n = nums(&iv_rv_line(0.3992, 0.2531));
-        assert!((n[0] - n[1] - n[2]).abs() <= 0.051, "iv-rv {:?}", n);
-        let n = nums(&prem_line("SPY", 763.25, "NAV", 763.37));
-        assert!(((n[0] / n[1] - 1.0) * 1e4 - n[2]).abs() <= 0.05 + 1e4 * 0.005 / n[1], "prem {:?}", n);
-        let n = nums(&rich_line(44.26, 41.71));
-        assert!((n[0] - n[1] - n[2]).abs() <= 0.006, "rich {:?}", n);
+        assert_eq!(shown("+1,542"), Some((1542.0, 1.0)));
+        assert_eq!(shown("-15").unwrap().0, -15.0);
+        assert_eq!(shown("±7.9%").unwrap().0, 7.9);
     }
 
     #[test]
@@ -743,5 +967,34 @@ mod tests {
         assert!(labs.contains(&"RR25") && labs.contains(&"FLY25") && labs.contains(&"$Δ") && labs.contains(&"Δ") && labs.contains(&"ATM"));
         assert_eq!(labs.iter().filter(|l| **l == "Δ").count(), 1, "Δ inside $Δ or 10Δp is not a label");
         assert_eq!(tokens("RV20 pctl 1y 3")[0].2, "RV20 pctl 1y");
+    }
+
+    #[test]
+    fn a_box_never_covers_its_label_or_a_selected_row() {
+        let area = Rect::new(0, 0, 200, 50);
+        let at = Rect::new(150, 3, 4, 1); // OVDV's RR25 header, selected expiry on row 5
+        let b = place(area, at, 50, 4, &[3, 5], Side::Below);
+        assert!(b.y > 5 && b.height == 4, "{b:?}");
+        // bottom of the screen: goes above, past a selected row there too
+        let at = Rect::new(10, 47, 4, 1);
+        let b = place(area, at, 30, 5, &[47, 44], Side::Below);
+        assert!(b.bottom() <= 44 && b.height == 5, "{b:?}");
+        // side card: to the left, never on the selected row
+        let at = Rect::new(120, 10, 4, 1);
+        let b = place(area, at, 40, 6, &[12], Side::Left);
+        assert!(b.right() < 120 && !(b.y..b.bottom()).contains(&12), "{b:?}");
+        // no room anywhere: still clear of the label itself
+        let b = place(Rect::new(0, 0, 80, 6), Rect::new(5, 2, 4, 1), 30, 3, &[0, 1, 2, 3, 4, 5], Side::Below);
+        assert!(!(b.y..b.bottom()).contains(&2), "{b:?}");
+    }
+
+    #[test]
+    fn screen_labels_drawn_by_hand_are_found() {
+        let labs: Vec<&str> = tokens_in("  OI ━VOL   Δ   IV   BID   ASK  ", "OMON").iter().map(|t| t.2).collect();
+        assert_eq!(labs, ["OI", "VOL", "Δ", "IV", "BID", "ASK"]);
+        assert_eq!(define("OMON", "Δ"), Some("option delta: price change per $1 in the stock"));
+        let labs: Vec<&str> = tokens_in("▀▀  ▀▄25Δp 38%───  ▀ATM 36%  ▄▄25Δc 34%   min 34%", "SKEW").iter().map(|t| t.2).collect();
+        assert_eq!(labs, ["25Δp", "ATM", "25Δc", "min"]);
+        assert!(tokens_in("min", "").is_empty(), "screen words stay on their screen");
     }
 }

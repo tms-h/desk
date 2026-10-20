@@ -47,4 +47,4 @@
  │  META  ❯ type a command:  NVDA GP 6M  ·  SPX N  ·  TOP  ·  F1 help                                                                                                                                 │
  ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
   WATCH   ↑↓ j k ticker  ↑ at top indices  1-5 range  tab panel  a-z command  / cmd w/ j k  ? explain  F1 help  ^P search
-  ● NYSE OPEN  closes in 4h 23m   META GP                                      NY 11:36:39   LDN 16:36   HK 23:36   PER 23:36   SYD 02:36                                      SIMULATED · 15m delayed
+  ● NYSE OPEN  closes in 3h 40m   META GP                                      NY 12:19:15   LDN 17:19   HK 00:19   PER 00:19   SYD 03:19                                      SIMULATED · 15m delayed

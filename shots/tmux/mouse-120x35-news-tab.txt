@@ -32,4 +32,4 @@
  │  AVGO  ❯ type a command:  NVDA GP 6M  ·  SPX N  ·  TOP  ·  F1 help                                                 │
  ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
   NEWS   ↑↓ j k story  ⏎ read  esc back  [ ] view  tab panel  ? explain  F1 help  ^P search
-  ● NYSE OPEN  closes in 4h 23m   NY 11:36:46   LDN 16:36   HK 23:36   PER 23:36   SYD 02:36   SIMULATED · 15m delayed
+  ● NYSE OPEN  closes in 3h 40m   NY 12:19:22   LDN 17:19   HK 00:19   PER 00:19   SYD 03:19   SIMULATED · 15m delayed

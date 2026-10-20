@@ -1,5 +1,5 @@
 
-  EE   NVDA NVIDIA Corporation          EARNINGS 17 Nov · 28d   EPS est 2.47
+  EE   NVDA NVIDIA Corporation          EARNINGS 17 Nov · 27d   EPS est 2.47
  ╭─────────────────────────────────────╭─ EPS est ─────────────────────────────╮
  │  EPS ESTIMATES ───────────────── low│ analysts' expected earnings per share │
  │  this quarter       2.47 ▲  +90%    ╰───────────────────────────────────────╯

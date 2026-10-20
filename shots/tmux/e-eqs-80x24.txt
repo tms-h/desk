@@ -1,23 +1,23 @@
 
-  EQS   S&P 500 + ASX 200               Yahoo ~15m delayed · 7s ago   caps US$
+  EQS   S&P 500 + ASX 200               Yahoo ~15m delayed · 6s ago   caps US$
  ╭────────────────────────────────────────────────────────────────────────────╮
- │  Disc +1.4   Util +1.2   Health +1.2   RE +1.2   Fin +0.9   Comm +0.8      │
+ │  Disc +1.3   Util +1.3   RE +1.2   Health +1.1   Fin +0.9   Comm +0.8      │
  │  1 ALL  2 all  3 P/E any  4 cap any  5 move any                 699 match  │
- │  TICKER          ╭─ P/E ──────────────────────────────────────╮      P/E   │
- │  NVDA    Nvidia  │ price ÷ last 12 months' earnings per share │2T   27.4   │
- │  AAPL    Apple In╰────────────────────────────────────────────╯0T   39.0   │
- │  GOOGL   Alphabet…         341.77 -0.70%     ▐│      █████▍  4.2T   17.1   │
- │  GOOG    Alphabet…         337.89 -0.67%     ▐│      █████▍  4.1T   17.0   │
- │  MSFT    Microsoft         530.83 -0.50%     ▐│      █████▎  3.9T   29.6   │
- │  AMZN    Amazon            263.39 +0.36%      │▍     ████▍   2.8T   21.2   │
- │  META    Meta Platfor…     693.48 -1.70%    ▐█│      ███▌    1.8T   26.1   │
- │  AVGO    Broadcom          335.60 +0.30%      │▎     ███▍    1.6T   42.9   │
- │  TSLA    Tesla, Inc.       373.56 +1.49%      │█▌    ███▏    1.5T  345.9   │
- │  LLY     Lilly (Eli)     1,296.89 +4.56%      │████▌ ██▉     1.2T   43.5   │
- │  BRK.B   Berkshire…        536.87 +0.87%      │▉     ██▊     1.1T   13.5   │
- │  MU      Micron Techn…     911.70 +0.75%      │▊     ██▋     1.0T   12.3   │
- │  WMT     Walmart           118.59 -0.09%      │      ██▌     944B   43.0   │
- │  JPM     JPMorgan…         336.38 +0.85%      │▉     ██▌     893B   14.1   │
+ │  TICKER                     PRICE    CHG             MKT CAP ▼       P/E   │
+ │  NVDA    Nvidia            217.09 +0.00%      │      ██████  5.2T   27.4   │
+ │  AAPL    Apple In╭─ P/E ──────────────────────────────────────╮0T   39.1   │
+ │  GOOGL   Alphabet│ price ÷ last 12 months' earnings per share │2T   17.1   │
+ │  GOOG    Alphabet╰────────────────────────────────────────────╯1T   16.9   │
+ │  MSFT    Microsoft         531.89 -0.30%     ▐│      █████▎  3.9T   29.6   │
+ │  AMZN    Amazon            263.20 +0.29%      │▎     ████▍   2.8T   21.2   │
+ │  META    Meta Platfor…     690.19 -2.16%    ██│      ███▌    1.8T   26.0   │
+ │  AVGO    Broadcom          334.89 +0.09%      │▏     ███▍    1.6T   42.8   │
+ │  TSLA    Tesla, Inc.       373.91 +1.59%      │█▋    ███▏    1.5T  346.2   │
+ │  LLY     Lilly (Eli)     1,295.68 +4.46%      │████▌ ██▉     1.2T   43.5   │
+ │  BRK.B   Berkshire…        538.52 +1.18%      │█▏    ██▉     1.2T   13.5   │
+ │  MU      Micron Techn…     910.55 +0.62%      │▋     ██▋     1.0T   12.3   │
+ │  WMT     Walmart           118.29 -0.35%     ▐│      ██▌     941B   42.9   │
+ │  JPM     JPMorgan…         336.33 +0.84%      │▉     ██▌     893B   14.1   │
  ╰────────────────────────────────────────────────────────────────────────────╯
   NVDA  ❯ command:  EQS · MOST · GC · WIRP · NVDA GP · esc back
   EQS   ↑↓ j k row  ⏎ load  ← → sort  - flip  1-5 filters  0 reset

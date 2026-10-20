@@ -25,4 +25,4 @@
  ╰──────────────────────────────────────────────────────────────────────────────────────╯
    AVGO  ❯ type a command:  NVDA GP 6M  ·  SPX N  ·  TOP  ·  F1 help
   WATCH   ←→ j k ticker  ↑ indices  1-5 range  [ ] view  / command  ? explain  F1 help
-  ● NYSE OPEN  closes in 4h 23m          NY 11:36:45   HK 23:36   PER 23:36          SIM
+  ● NYSE OPEN  closes in 3h 40m          NY 12:19:21   HK 00:19   PER 00:19          SIM
