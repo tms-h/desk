@@ -2,7 +2,7 @@
   SPX     +0.42%  │ NDX     +0.83%  │ DJI     -0.12%  │ NKY     +1.07%  │ HSI     -0.64%  │ AS51    +0.23%  │ DXY     -0.18%  │ AUDUSD  +0.27%  │ WTI     -1.47%  │ XAU     +0.57%  │ BTC     +2.14%
   6,412.37        │ 23,123.74       │ 45,206.14       │ 41,877.25       │ 26,340.61       │ 8,912.40        │ 98.214          │ 0.6584          │ 61.81           │ 3,921.55        │ 112,480
  ╭─ WATCHLIST ────────────────────────────────────╮╭─ META GP ────────────────────────────────────────────────────────────────────────────────╮╭─ NEWS · META ────────────────────────────────────────╮
- │  TICKER     LAST     CHG    VOL   1M           ││ META US Equity   Meta Platforms  ·  Internet                    1D   5D   1M   6M   1Y   ││   9m  WSJ                                     ▼ NEG  │
+ │  TICKER     LAST     CHG    VOL   1M           ││ META US Equity   Meta Platforms  ·  NASDAQ  ·  Internet         1D   5D   1M   6M   1Y   ││   9m  WSJ                                     ▼ NEG  │
  │  NVDA     183.42  +2.31%   212M   ▆▆▄▃▄▄▁▁▄▆▄▅ ││ 712.88  +1.35  +0.19%  1D                                 O 718.14   H 721.97   L 701.38 ││    Regulators open inquiry into Meta pricing         │
  │  AAPL     247.10  -0.44%  48.2M   ▅▅▅▅▆▅▁▁▂▄▄▆ ││                                                                                          ││    practices                                         │
  │  MSFT     513.90  +0.65%  19.8M   ▅▅▆▆▅▃▂▁▁▁▁▁ ││                                                                               │          ││                                                      │
@@ -47,4 +47,4 @@
  │  META  ❯ type a command:  NVDA GP 6M  ·  SPX N  ·  TOP  ·  ? help                                                                                                                                  │
  ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
   WATCH   ↑↓ j k ticker  ↑ at top indices  1-5 range  tab panel  a-z command  / cmd w/ j k  ? help  ^P search
-  ● NYSE CLOSED  opens Mon 21:30 AWST   META GP                                   NY 23:15:04   LDN 04:15   HK 11:15   PER 11:15   SYD 14:15                                   SIMULATED · 15m delayed
+  ● NYSE OPEN  closes in 5h 13m   META GP                                      NY 10:46:32   LDN 15:46   HK 22:46   PER 22:46   SYD 01:46                                      SIMULATED · 15m delayed

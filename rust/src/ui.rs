@@ -1086,7 +1086,18 @@ fn hints_for(app: &App) -> (&'static str, Vec<(&'static str, &'static str)>) {
             return ("EDIT", vec![("⏎", "apply"), ("esc", "stop editing"), ("^U", "clear")]);
         }
         let mut h = crate::ui_opt::hints(r.func);
-        h.extend(tail);
+        if r.func == crate::research::Func::Omon {
+            // `?` explains the card here; the other hints still say what they do
+            if r.explain.is_some() {
+                h = vec![("←→", "field"), ("↑↓ j k", "strike"), ("? esc", "close")];
+            } else {
+                h.push(("?", "explain"));
+            }
+            h.push(("F1", "help"));
+            h.push(("^P", "search"));
+        } else {
+            h.extend(tail);
+        }
         return (r.func.label(), h);
     }
     let mode = match app.focus {
@@ -1409,7 +1420,7 @@ pub fn help_body() -> Vec<Ln> {
     row(&mut t, "tab ⇧tab", "next / previous panel");
     row(&mut t, "[  ]", "previous / next view (narrow layouts)");
     row(&mut t, "ctrl+p", "fuzzy search every ticker and function");
-    row(&mut t, "?", "this help");
+    row(&mut t, "F1  ?", "this help (in OMON ? explains the card: F1 for help)");
     row(&mut t, "esc", "clear command, back to the watchlist");
     row(&mut t, "ctrl+q", "quit");
     row(&mut t, "mouse", "click picks, again ⏎ · wheel scrolls · shift+drag selects");
@@ -1420,6 +1431,9 @@ pub fn help_body() -> Vec<Ln> {
     head(&mut t, "Market strip");
     row(&mut t, "← →  h l", "select an index, FX, commodity or crypto");
     row(&mut t, "↓  ⏎", "back down to the watchlist");
+    head(&mut t, "OMON card");
+    row(&mut t, "hover label", "what it means, worked out for the selected strike");
+    row(&mut t, "?  then ← →", "the same from the keyboard, field by field; esc closes");
     head(&mut t, "Command bar");
     row(&mut t, "⏎", "run;  tab completes;  ↑ ↓ pick a suggestion");
     head(&mut t, "Commands  [TICKER [Market key]] FUNC [RANGE]");

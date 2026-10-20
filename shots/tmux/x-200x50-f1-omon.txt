@@ -1,0 +1,50 @@
+
+  OMON   NVDA NVIDIA Corporation                                                                           SPOT 218.21 ▲0.5%   15m delayed · 10:55 ET   ATM IV 35%   RR −6.4    8d   updated 24s ago
+ ╭───────────────────────────────────────────────────────────╭─ HELP · keys and commands ─────────────────────────────────────────────────╮───────────────────────────────────────────────────────────╮
+ │      █       ▇       ▁       ▃       ▅       ▄       ▃    │  Every panel follows one loaded security, shown left of the command bar.   │                                                           │
+ │    21 Oct  23 Oct  26 Oct  28 Oct  30 Oct  6 Nov   13 Nov │                                                                            │p  17 Dec  21 Jan  16 Jun  15 Sep  15 Dec  19 Jan          │
+ │                                                           │  Anywhere                                                                  │                                                           │
+ │                                      OI ━VOL         Δ   I│    a–z           start typing a command (j/k move instead when on a list)  │                         202.5   28 Oct · 8d               │
+ │                                                           │    /             focus the command bar, even for J… or K… tickers          │                                                           │
+ │                                                           │    1 2 3 4 5     chart range 1D 5D 1M 6M 1Y                                │                                           CALL        PUT │
+ │                                                           │    tab ⇧tab      next / previous panel                                     │                        mid               16.15       0.80 │
+ │                                                           │    [  ]          previous / next view (narrow layouts)                     │                        spread             0.30       0.03 │
+ │                                                           │    ctrl+p        fuzzy search every ticker and function                    │                                           1.9%       3.8% │
+ │                                                           │    F1  ?         this help (in OMON ? explains the card: F1 for help)      │                        spread σ            4.8        0.5 │
+ │                                              .99 ╺━━━━   7│    esc           clear command, back to the watchlist                      │                        IV                42.9%      42.9% │
+ │                                                           │    ctrl+q        quit                                                      │                        IV b/a        27.2/35.8  42.6/43.1 │
+ │                                              .99 ╺━━━━   6│    mouse         click picks, again ⏎ · wheel scrolls · shift+drag selects │                        Δ                 +0.89      -0.11 │
+ │                                                           │                                                                            │                        Γ                0.0137     0.0137 │
+ │                                              .97 ╺━━━━   5│  Lists (watchlist, portfolio, news)                                        │                        Θ /day            -0.18      -0.16 │
+ │                                              .95 ╺━━━━   4│    ↑ ↓  j k      move; the selection loads everywhere                      │                        vega               0.06       0.06 │
+ │                                              .93 ╺━━━━   4│    ↑ at top      jump up to the market indices strip                       │                        ρ                 +0.04      -0.01 │
+ │                                              .91 ╺━━━━   4│    ⏎             chart it (news: read the story)                           │                        OI                  275         86 │
+ │                                          ━━━ .89  ━━━━   4│                                                                            │                        VOL                 480        131 │
+ │                                              .85  ━━━━   4│  Market strip                                                              │                        breakeven        218.65     201.71 │
+ │                                              .81  ━━━━   4│    ← →  h l      select an index, FX, commodity or crypto                  │                                          +0.2%      -7.6% │
+ │                                            ━ .75  ╺━━━   4│    ↓  ⏎          back down to the watchlist                                │                        1 contract       $1,615        $80 │
+ │                                           ━━ .69   ━━━   3│                                                                            │                                                           │
+ │                                            ━ .62   ━━━   3│  OMON card                                                                 │                                                           │
+ │                                          ━━━ .54   ╺━━   3│    hover a label what it means, worked out for the selected strike         │                                                           │
+ │ ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌│    ?  then ← →   the same from the keyboard, field by field; esc closes    │╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌                                     │
+ │                                           ━━ .45    ━━   3│                                                                            │                                                           │
+ │                                          ━━━ .37    ╺━   3│  Command bar                                                               │                                                           │
+ │                                           ━━ .28     ━   3│    ⏎             run;  tab completes;  ↑ ↓ pick a suggestion               │                                                           │
+ │                                           ━━ .21     ━   3│                                                                            │                                                           │
+ │                                          ━━━ .16     ╺   3│  Commands  [TICKER [Market key]] FUNC [RANGE]                              │                                                           │
+ │                                            ━ .11     ╺   3│    GP            price graph; GP NVDA/AMD, GP SPY-IVV, GP 2*XLK-QQQ chart  │                                                           │
+ │                                            ━ .07         3│    N             news for the loaded security                              │                                                           │
+ │                                              .05         3│    DES           description: valuation, margins, balance, peers           │                                                           │
+ │                                            ━ .03         3│    TOP           top market news                                           │                                                           │
+ │                                              .02         3│    WEI           world equity indices                                      │                                                           │
+ │                                            ━ .02         3│    ECO           economic calendar                                         │                                                           │
+ │                                            ━ .01         3│    ALRT          alerts: ALRT NVDA > 220, ALRT NVDA/AMD < 0.4, ALRT NVDA I │                                                           │
+ │                                              .01         3│    PORT          portfolio                                                 │                                                           │
+ │                                              .01         3│    OMON          options monitor: chain with IV and greeks                 │                                                           │
+ │                                              .01         4│    SKEW          IV smile and term structure                               │                                                           │
+ │                                              .00         4│    HIVG          realised vs implied vol                                   │                                                           │
+ │                                                           │    FA            financial statements                                      │                                                           │
+ ╰───────────────────────────────────────────────────────────│    EE            earnings estimates and surprises                          │───────────────────────────────────────────────────────────╯
+  NVDA  ❯ command:  NVDA OMON  ·  SKEW  ·  GP  ·  esc back   ╰──────────────────────────────────────────────────────────────── esc close ─╯
+  VIEW   esc close  ↑↓ scroll
+                                                                                                                                                                                         quotes 0m ago

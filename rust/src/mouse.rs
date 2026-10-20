@@ -38,6 +38,8 @@ pub enum Hit {
     View(crate::app::View),
     /// an LP tile: clicks and wheels inside it go to that tile
     Tile(usize),
+    /// an OMON card label: hovering opens its explanation
+    Explain(&'static str),
 }
 
 thread_local! {
@@ -65,6 +67,7 @@ pub fn hint_key(k: &str) -> Option<KeyEvent> {
         "tab" => KeyCode::Tab,
         "⏎" => KeyCode::Enter,
         "del" => KeyCode::Delete,
+        "F1" => KeyCode::F(1),
         "^P" => return Some(KeyEvent::new(KeyCode::Char('p'), KeyModifiers::CONTROL)),
         _ if k.chars().count() == 1 => KeyCode::Char(k.chars().next()?),
         _ => return None,
@@ -90,6 +93,9 @@ fn press(code: KeyCode) -> KeyEvent {
 impl App {
     /// True when something changed (redraw).
     pub fn on_mouse(&mut self, m: MouseEvent) -> bool {
+        if m.kind == MouseEventKind::Moved {
+            return self.hover(m.column, m.row);
+        }
         let wheel = match m.kind {
             MouseEventKind::ScrollUp => -1,
             MouseEventKind::ScrollDown => 1,
@@ -137,8 +143,23 @@ impl App {
                 }
                 None => self.set_expiry(d),
             },
-            Hit::Tile(_) => {}
+            Hit::Tile(_) | Hit::Explain(_) => {}
         }
+        true
+    }
+
+    /// The pointer moved: open or close an explanation box. Redraws only when that changes.
+    fn hover(&mut self, x: u16, y: u16) -> bool {
+        let now = HITS.with(|h| {
+            h.borrow().iter().rev().find(|(r, _)| x >= r.x && x < r.right() && y >= r.y && y < r.bottom()).and_then(|(r, h)| match h {
+                Hit::Explain(k) => Some((*k, *r)),
+                _ => None,
+            })
+        });
+        if now == self.explain_hover {
+            return false;
+        }
+        self.explain_hover = now;
         true
     }
 

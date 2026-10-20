@@ -163,6 +163,8 @@ pub struct App {
     pub status_msg: Option<(String, Instant)>,
     /// The command ⏎ (or a click on the flash) runs while the flash is up: "EWJ OMON".
     pub status_go: Option<String>,
+    /// OMON card label under the mouse (key, its rect last frame): its explanation box is open.
+    pub explain_hover: Option<(&'static str, ratatui::layout::Rect)>,
     pub flash: HashMap<String, (Instant, i8)>,
     pub modal: Option<Modal>,
     pub quit: bool,
@@ -243,6 +245,7 @@ impl App {
             shape: Shape::of(w, h),
             status_msg: None,
             status_go: None,
+            explain_hover: None,
             flash: HashMap::new(),
             modal: None,
             quit: false,
@@ -410,6 +413,9 @@ impl App {
         if self.modal.is_some() {
             self.modal_key(k);
             return;
+        }
+        if k.code == KeyCode::F(1) {
+            return self.help(); // F1 = help on every screen (Chrome, VS Code); `?` explains in OMON
         }
         if ctrl && k.code == KeyCode::Char('p') {
             self.open_palette();
@@ -972,7 +978,7 @@ impl App {
         let ctrl = k.modifiers.contains(KeyModifiers::CONTROL);
         match self.modal.as_mut().unwrap() {
             Modal::Func { scroll, body, .. } => match k.code {
-                KeyCode::Esc | KeyCode::Enter | KeyCode::Char('q') | KeyCode::Char('?') => self.modal = None,
+                KeyCode::Esc | KeyCode::Enter | KeyCode::Char('q') | KeyCode::Char('?') | KeyCode::F(1) => self.modal = None,
                 KeyCode::Down | KeyCode::Char('j') => *scroll = (*scroll + 1).min(body.len().saturating_sub(1)),
                 KeyCode::Up | KeyCode::Char('k') => *scroll = scroll.saturating_sub(1),
                 _ => {}
