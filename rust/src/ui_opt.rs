@@ -16,8 +16,10 @@ use std::time::Instant;
 
 const TICKS: [&str; 9] = [" ", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
 const GUIDE: Color = Color::Rgb(0x1a, 0x1f, 0x28);
-/// bid/ask text when the spread is very wide (>12% of mid)
+/// bid/ask cell tint at a spread of MAX_SPREAD_VOL vol points
 const WIDE: Color = Color::Rgb(0x9a, 0x6a, 0x34);
+/// how far the widest spread pulls the cell toward WIDE
+const WIDE_MIX: f64 = 0.4;
 const HEAT_LO: Color = Color::Rgb(0x12, 0x26, 0x3a);
 const HEAT_HI: Color = Color::Rgb(0x3d, 0x24, 0x12);
 const COMPARE: Color = Color::Rgb(0x4b, 0x53, 0x63);
@@ -674,20 +676,12 @@ fn row_draw(buf: &mut Buffer, x: u16, y: u16, w: usize, r: &Row, c: &Ctx, is_atm
                     seg.push(txt);
                 }
                 ColK::Bid | ColK::Ask => {
-                    // coloured by spread: tight bright, wide dim, very wide warm
+                    // tinted warm by the spread in vol points
                     let is_bid = *name == ColK::Bid;
                     let v = leg.and_then(|l| if is_bid { l.bid } else { l.ask }).filter(|v| *v != 0.0);
-                    let sp = leg.and_then(|l| l.spread_pct());
-                    let f = if !ok {
-                        T::DIM
-                    } else {
-                        match sp {
-                            Some(s) if s <= 0.04 => T::TEXT,
-                            Some(s) if s <= 0.12 => T::MUTED,
-                            _ => WIDE,
-                        }
-                    };
-                    let mut fbg = bg;
+                    let heat = O::spread_heat(leg.and_then(|l| l.spread_vol));
+                    let f = if ok { T::TEXT } else { T::DIM };
+                    let mut fbg = if heat > 0.0 { Some(T::lerp(bg.unwrap_or(T::PANEL), WIDE, WIDE_MIX * heat)) } else { bg };
                     if let Some((at, dir)) = c.flash.get(&(r.strike.to_bits(), call, is_bid))
                         && now.duration_since(*at).as_secs_f64() < 0.8
                     {
@@ -730,7 +724,10 @@ struct Card {
     mid: Option<f64>,
     spread: Option<f64>,
     spread_pct: Option<f64>,
+    spread_vol: Option<f64>,
     iv: Option<f64>,
+    /// bid IV, ask IV
+    iv_ba: (Option<f64>, Option<f64>),
     g: Option<O::Greeks>,
     oi: Option<f64>,
     vol: Option<f64>,
@@ -749,7 +746,9 @@ fn card_of(ch: &Chain, r: &Row, call: bool) -> Card {
         mid,
         spread: leg.spread(),
         spread_pct: leg.spread_pct().map(|v| v * 100.0),
+        spread_vol: leg.spread_vol,
         iv: leg.iv,
+        iv_ba: O::quote_ivs(ch, r, call),
         g,
         oi: ch.has_oi().then_some(leg.oi as f64),
         vol: Some(leg.vol as f64),
@@ -766,6 +765,14 @@ fn card_fmt(key: &str, c: &Card) -> String {
         "mid" => px_opt(c.mid),
         "spread" => px_opt(c.spread),
         "spread_pct" => c.spread_pct.map(|v| format!("{v:.1}%")).unwrap_or_else(dash),
+        "spread_vol" => c.spread_vol.map(|v| format!("{v:.1}")).unwrap_or_else(dash),
+        "iv_ba" => match c.iv_ba {
+            (None, None) => dash(),
+            (b, a) => {
+                let p = |x: Option<f64>| x.map(|v| format!("{:.1}", v * 100.0)).unwrap_or_else(dash);
+                format!("{}/{}", p(b), p(a))
+            }
+        },
         "iv" => c.iv.map(|v| format!("{:.1}%", v * 100.0)).unwrap_or_else(dash),
         "delta" => g.map(|g| format!("{:+.2}", g.delta)).unwrap_or_else(dash),
         "gamma" => g.map(|g| format!("{:.4}", g.gamma)).unwrap_or_else(dash),
@@ -781,11 +788,13 @@ fn card_fmt(key: &str, c: &Card) -> String {
     }
 }
 
-const CARD_ROWS: [(&str, &str); 14] = [
+const CARD_ROWS: [(&str, &str); 16] = [
     ("mid", "mid"),
     ("spread", "spread"),
     ("spread_pct", ""),
+    ("spread_vol", "spread σ"),
     ("iv", "IV"),
+    ("iv_ba", "IV b/a"),
     ("delta", "Δ"),
     ("gamma", "Γ"),
     ("theta", "Θ /day"),
@@ -819,40 +828,45 @@ fn card_v(buf: &mut Buffer, x: u16, y: u16, w: usize, ch: &Chain, r: &Row) {
     }
 }
 
+/// (key, label, width, keep): a narrow card drops the lowest `keep` first.
+const CARD_H: [(&str, &str, usize, u8); 15] = [
+    ("mid", "mid", 8, 14),
+    ("spread", "sprd", 7, 13),
+    ("spread_vol", "σ sprd", 7, 10),
+    ("iv", "IV", 7, 12),
+    ("iv_ba", "IV b/a", 11, 0),
+    ("delta", "Δ", 7, 11),
+    ("gamma", "Γ", 8, 9),
+    ("theta", "Θ/d", 7, 2),
+    ("vega", "vega", 6, 3),
+    ("rho", "ρ", 7, 4),
+    ("oi", "OI", 7, 5),
+    ("vol", "VOL", 7, 6),
+    ("be", "b/e", 8, 7),
+    ("be_pct", "", 7, 1),
+    ("lot", "1 lot", 9, 8),
+];
+
 fn card_h_draw(buf: &mut Buffer, x: u16, y: u16, w: usize, ch: &Chain, r: &Row) {
     let (gc, gp) = (card_of(ch, r, true), card_of(ch, r, false));
-    let mut keys: Vec<(&str, &str, usize)> = vec![
-        ("mid", "mid", 8),
-        ("spread", "sprd", 7),
-        ("iv", "IV", 7),
-        ("delta", "Δ", 7),
-        ("gamma", "Γ", 8),
-        ("theta", "Θ/d", 7),
-        ("vega", "vega", 6),
-        ("rho", "ρ", 7),
-        ("oi", "OI", 7),
-        ("vol", "VOL", 7),
-        ("be", "b/e", 8),
-        ("be_pct", "", 7),
-        ("lot", "1 lot", 9),
-    ];
+    let mut keys = CARD_H.to_vec();
     let lead = 12;
     while keys.iter().map(|k| k.2).sum::<usize>() + lead > w && keys.len() > 4 {
-        let i = if keys.len() > 5 { 5 } else { keys.len() - 1 };
+        let i = (0..keys.len()).min_by_key(|&i| keys[i].3).unwrap();
         keys.remove(i);
     }
     put(buf, x, y, &"─".repeat(w), w as u16, fg(GUIDE));
     let mut p = Pen::new(buf, x, y + 1, w as u16);
     p.s(&lj(&format!(" {} ", strike(r.strike)), lead), st(Some(T::ACCENT), None, true));
     let last = matches!(ch.quotes, O::Quotes::Last(_));
-    for (key, lab, kw) in &keys {
+    for (key, lab, kw, _) in &keys {
         let lab = if last && *key == "mid" { "last" } else { lab };
         p.s(&rj(lab, *kw), fg(T::DIM));
     }
     for (row, (name, g, col)) in [("CALL", &gc, T::CALL), ("PUT", &gp, T::PUT)].into_iter().enumerate() {
         let mut p = Pen::new(buf, x, y + 2 + row as u16, w as u16);
         p.s(&lj(&format!(" {name}"), lead), st(Some(col), None, true));
-        for (key, _, kw) in &keys {
+        for (key, _, kw, _) in &keys {
             p.s(&rj(&card_fmt(key, g), *kw), fg(if *key == "be_pct" { T::MUTED } else { T::TEXT }));
         }
     }

@@ -120,6 +120,8 @@ pub struct Leg {
     pub parity: bool,
     /// Spread wider than MAX_SPREAD_VOL vol points.
     pub wide: bool,
+    /// Bid/ask spread in vol points (spread ÷ vega).
+    pub spread_vol: Option<f64>,
     /// When `last` traded (unix seconds).
     pub last_t: Option<i64>,
     /// `iv` was solved from the last trade (markets shut, no quotes), not a mid.
@@ -323,7 +325,8 @@ pub fn enrich(ch: &mut Chain) {
                 leg.delta = Some(d);
                 leg.gamma = Some(g);
                 let vega = g * s * s * vol * t / 100.0;
-                leg.wide = matches!(leg.spread(), Some(sp) if vega > 0.0 && sp / vega > MAX_SPREAD_VOL);
+                leg.spread_vol = leg.spread().filter(|_| vega > 0.0).map(|sp| sp / vega);
+                leg.wide = leg.spread_vol.is_some_and(|sv| sv > MAX_SPREAD_VOL);
             }
         }
         let otm_wide = if otm_call { row.call.as_ref() } else { row.put.as_ref() }.is_some_and(|l| l.wide);
@@ -332,6 +335,21 @@ pub fn enrich(ch: &mut Chain) {
             i.wide = true;
         }
     }
+}
+
+/// 0..1 tint for a spread of `sv` vol points: 0 at 1 point or tighter, 1 at MAX_SPREAD_VOL (log scale).
+pub fn spread_heat(sv: Option<f64>) -> f64 {
+    match sv {
+        Some(v) if v > 1.0 => (v.ln() / MAX_SPREAD_VOL.ln()).min(1.0),
+        _ => 0.0,
+    }
+}
+
+/// (bid IV, ask IV): each side of the quote solved on its own; None where it has no price or no IV.
+pub fn quote_ivs(ch: &Chain, row: &Row, call: bool) -> (Option<f64>, Option<f64>) {
+    let Some(leg) = row.leg(call) else { return (None, None) };
+    let iv = |p: Option<f64>| truthy(p).and_then(|p| implied_vol(call, p, ch.spot, row.strike, ch.t, ch.r, ch.q));
+    (iv(leg.bid), iv(leg.ask))
 }
 
 pub fn atm_index(ch: &Chain) -> usize {
@@ -795,6 +813,11 @@ mod tests {
                 close(leg.gamma, f(&w["gamma"]), &format!("{tag} gamma"));
                 assert_eq!(leg.parity, w["parity"].as_bool().unwrap(), "{tag} parity");
                 assert_eq!(leg.wide, w["wide"].as_bool().unwrap(), "{tag} wide");
+                close(leg.spread_vol, f(&w["spread_vol"]), &format!("{tag} spread_vol"));
+                let (biv, aiv) = quote_ivs(ch, row, call);
+                close(biv, f(&w["bid_iv"]), &format!("{tag} bid_iv"));
+                close(aiv, f(&w["ask_iv"]), &format!("{tag} ask_iv"));
+                close(Some(spread_heat(leg.spread_vol)), f(&w["heat"]), &format!("{tag} heat"));
                 assert_eq!(leg.usable(), w["usable"].as_bool().unwrap(), "{tag} usable");
             }
         }
