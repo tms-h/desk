@@ -414,6 +414,9 @@ impl App {
             self.modal_key(k);
             return;
         }
+        if k.code == KeyCode::F(1) {
+            return self.help(); // F1 = help on every screen (Chrome, VS Code); `?` explains in OMON
+        }
         if ctrl && k.code == KeyCode::Char('p') {
             self.open_palette();
             return;
@@ -975,7 +978,7 @@ impl App {
         let ctrl = k.modifiers.contains(KeyModifiers::CONTROL);
         match self.modal.as_mut().unwrap() {
             Modal::Func { scroll, body, .. } => match k.code {
-                KeyCode::Esc | KeyCode::Enter | KeyCode::Char('q') | KeyCode::Char('?') => self.modal = None,
+                KeyCode::Esc | KeyCode::Enter | KeyCode::Char('q') | KeyCode::Char('?') | KeyCode::F(1) => self.modal = None,
                 KeyCode::Down | KeyCode::Char('j') => *scroll = (*scroll + 1).min(body.len().saturating_sub(1)),
                 KeyCode::Up | KeyCode::Char('k') => *scroll = scroll.saturating_sub(1),
                 _ => {}

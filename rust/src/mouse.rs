@@ -67,6 +67,7 @@ pub fn hint_key(k: &str) -> Option<KeyEvent> {
         "tab" => KeyCode::Tab,
         "⏎" => KeyCode::Enter,
         "del" => KeyCode::Delete,
+        "F1" => KeyCode::F(1),
         "^P" => return Some(KeyEvent::new(KeyCode::Char('p'), KeyModifiers::CONTROL)),
         _ if k.chars().count() == 1 => KeyCode::Char(k.chars().next()?),
         _ => return None,

@@ -736,7 +736,7 @@ fn row_draw(buf: &mut Buffer, x: u16, y: u16, w: usize, r: &Row, c: &Ctx, is_atm
 
 // -------- detail card for the selected strike
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Card {
     pub(crate) mid: Option<f64>,
     pub(crate) spread: Option<f64>,
@@ -753,13 +753,24 @@ pub(crate) struct Card {
     pub(crate) lot: Option<f64>,
     /// IV borrowed from the other leg at this strike (put-call parity).
     pub(crate) parity: bool,
+    /// a contract is listed at this strike on this side
+    pub(crate) listed: bool,
+    pub(crate) bid: Option<f64>,
+    pub(crate) ask: Option<f64>,
+    /// `mid` is the last trade: there is no two-sided quote
+    pub(crate) mid_last: bool,
+    /// `iv` was solved from the last trade (markets shut)
+    pub(crate) from_last: bool,
+    /// Yahoo's IV, which the greeks fall back on when `iv` is None
+    pub(crate) yahoo_iv: Option<f64>,
 }
 
 fn card_of(ch: &Chain, r: &Row, call: bool) -> Card {
     let Some(leg) = r.leg(call) else { return Card::default() };
     let vol = leg.iv.filter(|v| *v != 0.0).or(leg.yahoo_iv()).filter(|v| *v != 0.0);
     let g = vol.and_then(|v| O::bs_full(call, ch.spot, r.strike, ch.t, ch.r, ch.q, v));
-    let mid = leg.mid().filter(|v| *v != 0.0).or(leg.last).filter(|v| *v != 0.0);
+    let quoted_mid = leg.mid().filter(|v| *v != 0.0);
+    let mid = quoted_mid.or(leg.last).filter(|v| *v != 0.0);
     let be = mid.map(|m| if call { r.strike + m } else { r.strike - m }).filter(|v| *v != 0.0);
     Card {
         mid,
@@ -775,6 +786,12 @@ fn card_of(ch: &Chain, r: &Row, call: bool) -> Card {
         be_pct: be.map(|b| (b / ch.spot - 1.0) * 100.0),
         lot: mid.map(|m| m * 100.0),
         parity: leg.parity,
+        listed: true,
+        bid: leg.bid.filter(|v| *v > 0.0),
+        ask: leg.ask.filter(|v| *v > 0.0),
+        mid_last: quoted_mid.is_none() && mid.is_some(),
+        from_last: leg.from_last,
+        yahoo_iv: leg.yahoo_iv().filter(|v| *v != 0.0),
     }
 }
 
@@ -919,8 +936,8 @@ fn explain_box(buf: &mut Buffer, area: Rect, at: Rect, side: bool, key: &str, la
             crate::explain::worked(key, &e).map(|s| (*call, s))
         })
         .collect();
+    let lead = crate::explain::LEAD;
     // inner width: the longest line, capped by the area (border + one space each side)
-    let lead = 6; // "CALL  "
     let cap = (area.width as usize).saturating_sub(4).max(8);
     let longest = worked
         .iter()
@@ -937,7 +954,8 @@ fn explain_box(buf: &mut Buffer, area: Rect, at: Rect, side: bool, key: &str, la
         let (name, col) = if *call { ("CALL", T::CALL) } else { ("PUT", T::PUT) };
         for (i, l) in crate::explain::wrap(s, iw.saturating_sub(lead)).into_iter().enumerate() {
             let head = if i == 0 { lj(name, lead) } else { " ".repeat(lead) };
-            lines.push(vec![(head, st(Some(col), None, true)), (l, fg(T::TEXT))]);
+            let c = if l.starts_with('—') || l.starts_with('↳') { T::MUTED } else { T::TEXT };
+            lines.push(vec![(head, st(Some(col), None, true)), (l, fg(c))]);
         }
     }
     let (bw, bh) = ((iw + 4) as u16, (lines.len() + 2) as u16);

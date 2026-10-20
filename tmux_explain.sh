@@ -8,7 +8,7 @@ BIN=${1:-rust/target/release/desk-rs}
 OUT=shots/tmux; mkdir -p $OUT
 S=deskexplain
 tmux kill-session -t $S 2>/dev/null
-tmux new -d -s $S -c "$HOME" -x 120 -y 35 -e COLORTERM=truecolor "exec $PWD/$BIN"
+tmux new -d -s $S -c "$HOME" -x 120 -y 35 -e COLORTERM=truecolor "exec nice -n 19 $PWD/$BIN"
 sleep "${WAIT:-3}"
 fails=0
 cap() { tmux capture-pane -p -t $S > "$OUT/$1.txt"; tmux capture-pane -p -e -N -t $S > "$OUT/$1.ans"
@@ -47,5 +47,11 @@ for k in k k k k k k; do tmux send-keys -t $S $k; sleep 0.05; done; sleep 0.4
 hover '^.*│.*\s(IV)\s+\d'; cap x-200x50-hover-iv-itm
 has "the more reliable quote" "200x50 borrowed IV is explained"
 move 2 2
+# F1 = help on every screen; ? stays explain in OMON and help elsewhere
+tmux send-keys -t $S F1; sleep 0.4; cap x-200x50-f1-omon; has "HELP · keys and commands" "F1 opens help in OMON"
+tmux send-keys -t $S F1; sleep 0.3; hasnt "HELP · keys and commands" "F1 again closes it"
+tmux send-keys -t $S Escape; sleep 0.4; tmux send-keys -t $S '?'; sleep 0.4; has "HELP · keys and commands" "? is help on the dashboard"
+tmux send-keys -t $S Escape; sleep 0.3; tmux send-keys -t $S F1; sleep 0.4; has "HELP · keys and commands" "F1 is help on the dashboard"
+tmux send-keys -t $S Escape; sleep 0.3
 tmux kill-session -t $S
 echo "fails=$fails"
