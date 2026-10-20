@@ -55,6 +55,8 @@ pub struct Greeks {
     pub theta: f64,
     /// Per vol point.
     pub vega: f64,
+    /// Per rate point, signed (calls up, puts down).
+    pub rho: f64,
 }
 
 pub fn bs_full(call: bool, s: f64, k: f64, t: f64, r: f64, q: f64, vol: f64) -> Option<Greeks> {
@@ -74,7 +76,8 @@ pub fn bs_full(call: bool, s: f64, k: f64, t: f64, r: f64, q: f64, vol: f64) -> 
     } else {
         common + r * k * dr * ncdf(-d2) - q * s * dq * ncdf(-d1)
     };
-    Some(Greeks { delta, gamma, theta: theta / 365.0, vega })
+    let rho = k * t * dr * (if call { ncdf(d2) } else { -ncdf(-d2) }) / 100.0;
+    Some(Greeks { delta, gamma, theta: theta / 365.0, vega, rho })
 }
 
 /// Bisection; None if the price is outside no-arbitrage bounds.
@@ -745,6 +748,7 @@ mod tests {
             let full = bs_full(call, s, k, t, r, q, vol);
             close(full.map(|g| g.theta), f(&c["full"]["theta"]), &format!("theta {tag}"));
             close(full.map(|g| g.vega), f(&c["full"]["vega"]), &format!("vega {tag}"));
+            close(full.map(|g| g.rho), f(&c["full"]["rho"]), &format!("rho {tag}"));
             close(full.map(|g| g.delta), f(&c["full"]["delta"]), &format!("full delta {tag}"));
             close(full.map(|g| g.gamma), f(&c["full"]["gamma"]), &format!("full gamma {tag}"));
             if let Some(px) = f(&c["iv_price"]) {

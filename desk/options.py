@@ -341,9 +341,9 @@ def demo_chain(symbol: str, spot: float, expiry: date) -> Chain:
 
 
 def bs_full(call: bool, s: float, k: float, t: float, r: float, q: float, vol: float) -> dict:
-    """delta, gamma, theta (per calendar day), vega (per 1 vol point)."""
+    """delta, gamma, theta (per calendar day), vega (per 1 vol point), rho (per 1 rate point)."""
     if t <= 0 or vol <= 0:
-        return {"delta": None, "gamma": None, "theta": None, "vega": None}
+        return {"delta": None, "gamma": None, "theta": None, "vega": None, "rho": None}
     sq = vol * math.sqrt(t)
     d1 = (math.log(s / k) + (r - q + 0.5 * vol * vol) * t) / sq
     d2 = d1 - sq
@@ -357,7 +357,8 @@ def bs_full(call: bool, s: float, k: float, t: float, r: float, q: float, vol: f
         theta = common - r * k * dr * _ncdf(d2) + q * s * dq * _ncdf(d1)
     else:
         theta = common + r * k * dr * _ncdf(-d2) - q * s * dq * _ncdf(-d1)
-    return {"delta": delta, "gamma": gamma, "theta": theta / 365.0, "vega": vega}
+    rho = (k * t * dr * (_ncdf(d2) if call else -_ncdf(-d2))) / 100.0
+    return {"delta": delta, "gamma": gamma, "theta": theta / 365.0, "vega": vega, "rho": rho}
 
 
 def smile_curve(ch: Chain) -> list[tuple[float, float, bool]]:

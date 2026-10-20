@@ -571,7 +571,7 @@ class OmonBody(Widget, can_focus=True):
         if ch is None:
             out.append(f"  {note or 'loading…'}", _st(P.DIM))
             return crop(out, w)
-        card_right = w >= 150
+        card_right = w >= 150 and h >= 6 + len(self.ROWS)
         card_w = 34 if card_right else 0
         card_h = 0 if card_right else 4
         tw = w - card_w - (2 if card_right else 0)
@@ -781,13 +781,13 @@ class OmonBody(Widget, can_focus=True):
             return "–"
         return {
             "mid": lambda: _px(v), "iv": lambda: f"{v * 100:.1f}%", "delta": lambda: f"{v:+.2f}",
-            "gamma": lambda: f"{v:.4f}", "theta": lambda: f"{v:+.2f}", "vega": lambda: f"{v:.2f}",
+            "gamma": lambda: f"{v:.4f}", "theta": lambda: f"{v:+.2f}", "vega": lambda: f"{v:.2f}", "rho": lambda: f"{v:+.2f}",
             "oi": lambda: _compact(v), "vol": lambda: _compact(v), "be": lambda: _px(v),
             "be_pct": lambda: f"{v:+.1f}%", "lot": lambda: f"${v:,.0f}",
             "spread": lambda: _px(v), "spread_pct": lambda: f"{v:.1f}%",
         }[key]()
 
-    ROWS = [("mid", "mid"), ("spread", "spread"), ("spread_pct", ""), ("iv", "IV"), ("delta", "Δ"), ("gamma", "Γ"), ("theta", "Θ /day"), ("vega", "vega"),
+    ROWS = [("mid", "mid"), ("spread", "spread"), ("spread_pct", ""), ("iv", "IV"), ("delta", "Δ"), ("gamma", "Γ"), ("theta", "Θ /day"), ("vega", "vega"), ("rho", "ρ"),
             ("oi", "OI"), ("vol", "VOL"), ("be", "breakeven"), ("be_pct", ""), ("lot", "1 contract")]
 
     def _card_v(self, ch: O.Chain, r: O.Row, w: int) -> Text:
@@ -810,7 +810,7 @@ class OmonBody(Widget, can_focus=True):
     def _card_h(self, ch: O.Chain, r: O.Row, w: int) -> Text:
         gc, gp = self._greeks(ch, r, True), self._greeks(ch, r, False)
         keys = [("mid", "mid", 8), ("spread", "sprd", 7), ("iv", "IV", 7), ("delta", "Δ", 7), ("gamma", "Γ", 8), ("theta", "Θ/d", 7),
-                ("vega", "vega", 6), ("oi", "OI", 7), ("vol", "VOL", 7), ("be", "b/e", 8), ("be_pct", "", 7),
+                ("vega", "vega", 6), ("rho", "ρ", 7), ("oi", "OI", 7), ("vol", "VOL", 7), ("be", "b/e", 8), ("be_pct", "", 7),
                 ("lot", "1 lot", 9)]
         lead = 12
         while sum(k[2] for k in keys) + lead > w and len(keys) > 4:

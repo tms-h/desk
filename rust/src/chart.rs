@@ -78,9 +78,11 @@ fn cell(buf: &mut Buffer, x: u16, y: u16, sym: &str, st: Style) {
     }
 }
 
-/// Write a string at (x, y), at most `max` cells. Returns the x after it.
+/// Write a string at (x, y), at most `max` cells. Returns the x after it. A cell outside the
+/// buffer writes nothing (like `cell_mut`), so a layout that overflows a short window clips
+/// instead of panicking.
 pub fn put(buf: &mut Buffer, x: u16, y: u16, s: &str, max: u16, st: Style) -> u16 {
-    if max == 0 {
+    if max == 0 || !buf.area.contains((x, y).into()) {
         return x;
     }
     buf.set_stringn(x, y, s, max as usize, st).0

@@ -427,7 +427,8 @@ pub(crate) fn draw_omon(buf: &mut Buffer, a: Rect, app: &App, r: &Research) {
         put(buf, a.x, y0, &format!("  {n}"), a.width, fg(T::DIM));
         return;
     };
-    let card_right = w >= 150;
+    // the side card needs its full height (3 header rows + CARD_ROWS); a short wide window gets the bottom card
+    let card_right = w >= 150 && h >= 6 + CARD_ROWS.len();
     let card_w = if card_right { 34 } else { 0 };
     // a short view (a Launchpad tile) gives its rows to strikes: the card would leave one row of chain
     let card_h = if card_right || h < 16 { 0 } else { 4 };
@@ -770,6 +771,7 @@ fn card_fmt(key: &str, c: &Card) -> String {
         "gamma" => g.map(|g| format!("{:.4}", g.gamma)).unwrap_or_else(dash),
         "theta" => g.map(|g| format!("{:+.2}", g.theta)).unwrap_or_else(dash),
         "vega" => g.map(|g| format!("{:.2}", g.vega)).unwrap_or_else(dash),
+        "rho" => g.map(|g| format!("{:+.2}", g.rho)).unwrap_or_else(dash),
         "oi" => c.oi.map(compact).unwrap_or_else(dash),
         "vol" => c.vol.map(compact).unwrap_or_else(dash),
         "be" => px_opt(c.be),
@@ -779,7 +781,7 @@ fn card_fmt(key: &str, c: &Card) -> String {
     }
 }
 
-const CARD_ROWS: [(&str, &str); 13] = [
+const CARD_ROWS: [(&str, &str); 14] = [
     ("mid", "mid"),
     ("spread", "spread"),
     ("spread_pct", ""),
@@ -788,6 +790,7 @@ const CARD_ROWS: [(&str, &str); 13] = [
     ("gamma", "Γ"),
     ("theta", "Θ /day"),
     ("vega", "vega"),
+    ("rho", "ρ"),
     ("oi", "OI"),
     ("vol", "VOL"),
     ("be", "breakeven"),
@@ -826,6 +829,7 @@ fn card_h_draw(buf: &mut Buffer, x: u16, y: u16, w: usize, ch: &Chain, r: &Row) 
         ("gamma", "Γ", 8),
         ("theta", "Θ/d", 7),
         ("vega", "vega", 6),
+        ("rho", "ρ", 7),
         ("oi", "OI", 7),
         ("vol", "VOL", 7),
         ("be", "b/e", 8),
