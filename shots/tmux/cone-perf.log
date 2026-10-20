@@ -1,65 +1,65 @@
-first_frame_us 3210
-event Char('N') us 3018
-event Char('V') us 1958
-event Char('D') us 1085
-event Char('A') us 1241
-event Char(' ') us 1292
-event Char('C') us 1088
-event Char('O') us 1075
-event Char('N') us 905
-event Char('E') us 1037
-event Enter us 1749
-event Char('l') us 1266
-event Left us 1356
-event Right us 1298
-event Right us 1198
-event mouse Down(Left) us 1336
-event mouse ScrollUp us 2163
-event Char('?') us 2115
-event Esc us 1493
-event resize 120x35 us 1172
-event resize 80x24 us 1450
-event Char('l') us 564
-event resize 200x50 us 3124
-event Char('l') us 1227
-event Char('l') us 1292
-event Char('h') us 2061
-event Char('h') us 1290
-event Char('l') us 1370
-event Char('l') us 1588
-event Char('h') us 3045
-event Char('h') us 2012
-event Char('l') us 1587
-event Char('l') us 1587
-event Char('h') us 1561
-event Char('h') us 1815
-event Char('l') us 1207
-event Char('l') us 1265
-event Char('h') us 2493
-event Char('h') us 1207
-event Char('l') us 1371
-event Char('l') us 1272
-event Char('h') us 1660
-event Char('h') us 1568
-event Tab us 1854
-event Char('j') us 1271
-event Char('j') us 1442
-event Char('k') us 1081
-event Char('k') us 1213
-event Char('j') us 1552
-event Char('j') us 1821
-event Char('k') us 1304
-event Char('k') us 1429
-event Char('j') us 2270
-event Char('j') us 1382
-event Char('k') us 1496
-event Char('k') us 1342
-event Char('j') us 1517
-event Char('j') us 1294
-event Char('k') us 1360
-event Char('k') us 1235
-event Char('j') us 2500
-event Char('j') us 1115
-event Char('k') us 1632
-event Char('k') us 1116
-event Esc us 4828
+first_frame_us 3755
+event Char('N') us 1099
+event Char('V') us 1256
+event Char('D') us 1210
+event Char('A') us 1128
+event Char(' ') us 1311
+event Char('C') us 2055
+event Char('O') us 1701
+event Char('N') us 1277
+event Char('E') us 1107
+event Enter us 2411
+event Char('l') us 1525
+event Left us 1671
+event Right us 1403
+event Right us 1746
+event mouse Down(Left) us 1482
+event mouse ScrollUp us 1392
+event Char('?') us 2589
+event Esc us 3498
+event resize 120x35 us 1286
+event resize 80x24 us 1457
+event Char('l') us 499
+event resize 200x50 us 2561
+event Char('l') us 1490
+event Char('l') us 1509
+event Char('h') us 1748
+event Char('h') us 1334
+event Char('l') us 1925
+event Char('l') us 1762
+event Char('h') us 1551
+event Char('h') us 2499
+event Char('l') us 2316
+event Char('l') us 1334
+event Char('h') us 2112
+event Char('h') us 2308
+event Char('l') us 2323
+event Char('l') us 1454
+event Char('h') us 1447
+event Char('h') us 1637
+event Char('l') us 1473
+event Char('l') us 1393
+event Char('h') us 1361
+event Char('h') us 1842
+event Tab us 1970
+event Char('j') us 1183
+event Char('j') us 1378
+event Char('k') us 1365
+event Char('k') us 1221
+event Char('j') us 1439
+event Char('j') us 1216
+event Char('k') us 1560
+event Char('k') us 1205
+event Char('j') us 1414
+event Char('j') us 1536
+event Char('k') us 1523
+event Char('k') us 2032
+event Char('j') us 1234
+event Char('j') us 2053
+event Char('k') us 1597
+event Char('k') us 1617
+event Char('j') us 1230
+event Char('j') us 1462
+event Char('k') us 1509
+event Char('k') us 1234
+event Esc us 3344

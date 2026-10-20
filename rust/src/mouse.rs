@@ -390,6 +390,14 @@ mod tests {
                 find(&s, "IV pct"); // the narrow card keeps the ranked numbers
             }
         }
+        // the legend lists only marks on screen: demo has no clipped marker, so no "clipped"
+        let s = frame(&mut app, 200, 50);
+        let legend = s.iter().find(|l| l.contains("min–max")).expect("legend");
+        let chart = s.iter().filter(|l| !l.contains("min–max")).cloned().collect::<Vec<_>>().join("\n");
+        for (glyphs, word) in [(&["▲", "▼"][..], "clipped"), (&["◆"], "IVᴱ"), (&["●"], "IV "), (&["×"], "RV now")] {
+            let drawn = glyphs.iter().any(|g| chart.contains(g));
+            assert_eq!(drawn, legend.contains(word), "{glyphs:?} drawn vs legend '{word}':\n{legend}");
+        }
         app.run_command("LP ADD NVDA CONE", false);
         frame(&mut app, 160, 45);
         frame(&mut app, 80, 24);

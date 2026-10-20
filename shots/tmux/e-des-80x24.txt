@@ -2,7 +2,7 @@
   DES   NVDA NVIDIA Corporation                 Technology    Semiconductors
  ╭────────────────────────────────────────────────────────────────────────────╮
  │  VALUATION ──────────────────────────────────────────────────────────────  │
- │  P/E ttm            27.4                                                   │
+ │  P/E ttm            27.5                                                   │
  │  P/E fwd            13.6 ▼                                                 │
  │  PEG                0.26                                                   │
  │  EV/EBITDA          25.9                                                   │

@@ -528,8 +528,9 @@ impl App {
     fn cone_load(&mut self) {
         let Some(r) = self.research.as_ref().filter(|r| r.func == Func::Cone) else { return };
         let key = r.fund_key();
-        if self.opt.fund.get(&key).is_some_and(|s| s.blob.is_some() && s.at.elapsed() < FUND_TTL) {
-            return;
+        let fresh = |k: &str| self.opt.fund.get(k).is_some_and(|s| s.blob.is_some() && s.at.elapsed() < FUND_TTL);
+        if fresh(&key) || fresh(&format!("HIVG:{}", r.ysym)) {
+            return; // HIVG's blob carries the same closes (ui_rv::cone_daily reads either)
         }
         if !self.demo {
             let sym = r.ysym.clone();

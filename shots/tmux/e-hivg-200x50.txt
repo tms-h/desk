@@ -1,5 +1,5 @@
 
-  HIVG   NVDA NVIDIA Corporation                                                                   RV20 24%   RV60 35%   IV30 40%   IV−RV +16   RV20 pctl 1y 1   IV hist 2d   15m delayed · 13:12 ET
+  HIVG   NVDA NVIDIA Corporation                                                                   RV20 24%   RV60 35%   IV30 40%   IV−RV +16   RV20 pctl 1y 1   IV hist 2d   15m delayed · 13:21 ET
  ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╭─ IV−RV ───────────────────────────────────────────────╮─────────╮
  │  ━ RV20   ━ RV60   ● IV30 ATM                                                                                                    │ IV30 minus RV20 in vol points; above 0 = options rich │         │
  │ ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·│ IV30 40% − RV20 24% = +16                             │     50% │

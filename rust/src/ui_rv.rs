@@ -781,10 +781,14 @@ pub struct ConeRow {
     pub ev: bool,
 }
 
+/// The 2-year closes: CONE's own, else HIVG's (the same data, one fetch on the data thread).
 fn cone_daily<'a>(app: &'a App, r: &Research) -> (Option<&'a crate::fund::Daily>, String) {
     match r.fund(&app.opt) {
         (Some(crate::fund::Blob::Closes(d)), note) => (Some(d), note),
-        (_, note) => (None, note),
+        (_, note) => match app.opt.fund.get(&format!("HIVG:{}", r.ysym)).and_then(|s| s.blob.as_ref()) {
+            Some(crate::fund::Blob::Hivg(h)) if h.daily.closes.len() >= 2 => (Some(&h.daily), String::new()),
+            _ => (None, note),
+        },
     }
 }
 
@@ -958,7 +962,7 @@ fn cone_body(app: &App, r: &Research, w: usize, h: usize) -> Vec<Ln> {
     }
     let banded: Vec<usize> = (0..rows.len()).filter(|&i| rows[i].cone.is_some()).collect();
     let (daily, note) = cone_daily(app, r);
-    let chart = cone_chart(&rows, &banded, sel, cw, ch, axis);
+    let (chart, drawn) = cone_chart(&rows, &banded, sel, cw, ch, axis);
     let mut lines = chart;
     // y axis lives in the chart lines; the card goes beside or below
     let card = cone_card_lines(app, r, &rows, sel, daily, if side > 0 { side } else { w.saturating_sub(axis) }, side == 0, card_h);
@@ -978,21 +982,21 @@ fn cone_body(app: &App, r: &Research, w: usize, h: usize) -> Vec<Ln> {
     out.extend(lines);
     if legend {
         out.push(Ln::new());
+        // only the marks drawn right now
         let mut lg = Ln::new().s(" ".repeat(axis), Style::new());
-        lg.push("  ", st(None, Some(CONE_OUTER), false));
-        lg.push(" min–max   ", fg(T::DIM));
-        lg.push("  ", st(None, Some(CONE_INNER), false));
-        lg.push(" 25–75%   ", fg(T::DIM));
-        lg.push("⠒⠒", fg(CONE_MED));
-        lg.push(" median   ", fg(T::DIM));
-        lg.push("●", st(Some(T::ACCENT), None, true));
-        lg.push(" IV   ", fg(T::DIM));
-        lg.push("◆", st(Some(T::ACCENT), None, true));
-        lg.push(" IVᴱ   ", fg(T::DIM));
-        lg.push("×", st(Some(T::TEXT), None, true));
-        lg.push(" RV now   ", fg(T::DIM));
-        lg.push("▲▼", fg(CONE_MED));
-        lg.push(" clipped", fg(T::DIM));
+        let keys: [(bool, &str, Style, &str); 7] = [
+            (drawn.outer, "  ", st(None, Some(CONE_OUTER), false), "min–max"),
+            (drawn.inner, "  ", st(None, Some(CONE_INNER), false), "25–75%"),
+            (drawn.median, "⠒⠒", fg(CONE_MED), "median"),
+            (drawn.iv, "●", st(Some(T::ACCENT), None, true), "IV"),
+            (drawn.iv_ev, "◆", st(Some(T::ACCENT), None, true), "IVᴱ"),
+            (drawn.now, "×", st(Some(T::TEXT), None, true), "RV now"),
+            (drawn.clipped, "▲▼", st(Some(T::TEXT), None, true), "clipped"),
+        ];
+        for (_, glyph, style, text) in keys.into_iter().filter(|k| k.0) {
+            lg.push(glyph, style);
+            lg.push(format!(" {text}   "), fg(T::DIM));
+        }
         if daily.is_none() {
             lg.push(format!("   closes {}", if note.is_empty() { "loading…" } else { note.as_str() }), fg(T::DIM));
         }
@@ -1003,8 +1007,35 @@ fn cone_body(app: &App, r: &Research, w: usize, h: usize) -> Vec<Ln> {
     out
 }
 
-/// The chart: y axis + canvas rows (ch tall), then two rows of expiry labels.
-fn cone_chart(rows: &[ConeRow], banded: &[usize], sel: usize, cw: usize, ch: usize, axis: usize) -> Vec<Ln> {
+/// Which marks the chart drew (the legend lists only these).
+#[derive(Default, Debug, PartialEq)]
+pub struct ConeDrawn {
+    pub outer: bool,
+    pub inner: bool,
+    pub median: bool,
+    pub iv: bool,
+    pub iv_ev: bool,
+    pub now: bool,
+    pub clipped: bool,
+}
+
+fn cone_drawn(cv: &[Vec<Px>]) -> ConeDrawn {
+    let mut d = ConeDrawn::default();
+    for p in cv.iter().flatten() {
+        let has = |c: Color| p.bg == Some(c) || (matches!(p.ch, '▀' | '▄') && p.fg == c);
+        d.outer |= has(CONE_OUTER);
+        d.inner |= has(CONE_INNER);
+        d.median |= ('\u{2801}'..='\u{28FF}').contains(&p.ch) && p.fg == CONE_MED;
+        d.iv |= p.ch == '●';
+        d.iv_ev |= p.ch == '◆';
+        d.now |= p.ch == '×';
+        d.clipped |= matches!(p.ch, '▲' | '▼');
+    }
+    d
+}
+
+/// The chart: y axis + canvas rows (ch tall), then two rows of expiry labels; and what it drew.
+fn cone_chart(rows: &[ConeRow], banded: &[usize], sel: usize, cw: usize, ch: usize, axis: usize) -> (Vec<Ln>, ConeDrawn) {
     // y range: the middle halves and the IVs, plus a margin; the wings clip
     let mut lo_v = f64::MAX;
     let mut hi_v = f64::MIN;
@@ -1153,31 +1184,28 @@ fn cone_chart(rows: &[ConeRow], banded: &[usize], sel: usize, cw: usize, ch: usi
             }
         }
     }
-    // markers: clipped wings, RV now, IV
+    // markers: IV, then RV now beside it when they share a cell. Bands running into an edge show
+    // their own clipping; a marker past the axis becomes ▲/▼ at the edge, in its own colour.
+    let is_mark = |p: &Px| matches!(p.ch, '●' | '◆' | '×' | '▲' | '▼');
+    let place = |v: f64| if v > hi { ('▲', 0) } else if v < lo { ('▼', ch - 1) } else { (' ', cell_row(v)) };
     for (i, r) in rows.iter().enumerate() {
+        let Some(v) = r.iv else { continue };
         let x = col_of(i);
-        if let Some(c) = &r.cone {
-            if c.max() > hi {
-                cv[0][x] = Px { ch: '▲', fg: CONE_MED, bg: band_bg(x, 0), bold: false };
-            }
-            if c.min() < lo {
-                cv[ch - 1][x] = Px { ch: '▼', fg: CONE_MED, bg: band_bg(x, ch - 1), bold: false };
-            }
-            let (glyph, y) = if c.now > hi {
-                ('▲', 0)
-            } else if c.now < lo {
-                ('▼', ch - 1)
-            } else {
-                ('×', cell_row(c.now))
-            };
-            cv[y][x] = Px { ch: glyph, fg: T::TEXT, bg: band_bg(x, y), bold: true };
-        }
-        if let Some(v) = r.iv {
-            let col = r.cone.as_ref().map_or(T::ACCENT, |c| cone_colour(c.rank(v)));
-            let y = cell_row(v);
-            cv[y][x] = Px { ch: if r.ev { '◆' } else { '●' }, fg: col, bg: band_bg(x, y), bold: true };
+        let col = r.cone.as_ref().map_or(T::ACCENT, |c| cone_colour(c.rank(v)));
+        let (edge, y) = place(v);
+        let g = if edge != ' ' { edge } else if r.ev { '◆' } else { '●' };
+        cv[y][x] = Px { ch: g, fg: col, bg: band_bg(x, y), bold: true };
+    }
+    for (i, r) in rows.iter().enumerate() {
+        let Some(c) = &r.cone else { continue };
+        let x = col_of(i);
+        let (edge, y) = place(c.now);
+        let side = [x, x + 1, x.wrapping_sub(1)].into_iter().find(|&xx| xx < cw && !is_mark(&cv[y][xx]));
+        if let Some(xx) = side {
+            cv[y][xx] = Px { ch: if edge != ' ' { edge } else { '×' }, fg: T::TEXT, bg: band_bg(xx, y), bold: true };
         }
     }
+    let drawn = cone_drawn(&cv);
     let mut lines = canvas_lines(&cv, &hit);
     for (y, ln) in lines.iter_mut().enumerate() {
         let lab = ticks.iter().find(|t| t.0 == y).map(|t| format!("{:>3.0}% ", t.1 * 100.0)).unwrap_or_default();
@@ -1211,7 +1239,7 @@ fn cone_chart(rows: &[ConeRow], banded: &[usize], sel: usize, cw: usize, ch: usi
         }
     }
     lines.extend(canvas_lines(&[date_row, dte_row], &lab_hit));
-    lines
+    (lines, drawn)
 }
 
 /// The selected expiry's numbers: a column beside the chart (wide) or flowing rows (narrow).

@@ -1,23 +1,23 @@
 
-  EQS   S&P 500 + ASX 200               Yahoo ~15m delayed · 8s ago   caps US$
+  EQS   S&P 500 + ASX 200               Yahoo ~15m delayed · 6s ago   caps US$
  ╭────────────────────────────────────────────────────────────────────────────╮
- │  Disc +1.2   Health +1.2   Util +1.2   RE +1.1   Fin +0.8   Comm +0.8      │
+ │  Disc +1.2   Health +1.2   Util +1.1   RE +1.1   Fin +0.8   Comm +0.8      │
  │  1 ALL  2 all  3 P/E any  4 cap any  5 move any                 699 match  │
  │  TICKER                     PRICE    CHG             MKT CAP ▼       P/E   │
- │  NVDA    Nvidia            216.90 -0.09%      │      ██████  5.2T   27.4   │
- │  AAPL    Apple In╭─ P/E ──────────────────────────────────────╮0T   39.0   │
+ │  NVDA    Nvidia            217.17 +0.04%      │      ██████  5.2T   27.5   │
+ │  AAPL    Apple In╭─ P/E ──────────────────────────────────────╮0T   39.1   │
  │  GOOGL   Alphabet│ price ÷ last 12 months' earnings per share │2T   17.1   │
  │  GOOG    Alphabet╰────────────────────────────────────────────╯1T   16.9   │
- │  MSFT    Microsoft         532.77 -0.14%      │      █████▎  4.0T   29.7   │
- │  AMZN    Amazon            263.02 +0.22%      │▎     ████▍   2.8T   21.2   │
- │  META    Meta Platfor…     690.98 -2.05%    ██│      ███▌    1.8T   26.0   │
- │  AVGO    Broadcom          334.45 -0.04%      │      ███▍    1.6T   42.7   │
- │  TSLA    Tesla, Inc.       374.16 +1.66%      │█▋    ███▏    1.5T  346.4   │
- │  LLY     Lilly (Eli)     1,292.77 +4.23%      │████▎ ██▉     1.2T   43.4   │
- │  BRK.B   Berkshire…        538.38 +1.16%      │█▏    ██▉     1.2T   13.5   │
- │  MU      Micron Techn…     910.70 +0.64%      │▋     ██▋     1.0T   12.3   │
- │  WMT     Walmart           118.09 -0.51%     ▐│      ██▌     940B   42.8   │
- │  JPM     JPMorgan…         335.00 +0.44%      │▌     ██▌     890B   14.1   │
+ │  MSFT    Microsoft         533.59 +0.01%      │      █████▎  4.0T   29.7   │
+ │  AMZN    Amazon            263.35 +0.34%      │▍     ████▍   2.8T   21.2   │
+ │  META    Meta Platfor…     692.12 -1.89%    ██│      ███▌    1.8T   26.1   │
+ │  AVGO    Broadcom          334.79 +0.06%      │      ███▎    1.6T   42.8   │
+ │  TSLA    Tesla, Inc.       374.71 +1.81%      │█▊    ███▏    1.5T  347.0   │
+ │  LLY     Lilly (Eli)     1,296.14 +4.50%      │████▌ ██▉     1.2T   43.5   │
+ │  BRK.B   Berkshire…        538.23 +1.13%      │█▏    ██▊     1.2T   13.5   │
+ │  MU      Micron Techn…     911.27 +0.70%      │▊     ██▋     1.0T   12.3   │
+ │  WMT     Walmart           118.38 -0.27%     ▐│      ██▌     942B   42.9   │
+ │  JPM     JPMorgan…         335.24 +0.51%      │▌     ██▌     890B   14.1   │
  ╰────────────────────────────────────────────────────────────────────────────╯
   NVDA  ❯ command:  EQS · MOST · GC · WIRP · NVDA GP · esc back
   EQS   ↑↓ j k row  ⏎ load  ← → sort  - flip  1-5 filters  0 reset

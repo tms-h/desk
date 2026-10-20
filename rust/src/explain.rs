@@ -356,7 +356,7 @@ pub static SCOPED: &[(&str, &str, &str)] = &[
     ("CONE", "median", "median realised vol at each horizon"),
     ("CONE", "×", "realised vol of the latest window (RV now)"),
     ("CONE", "hist", "daily closes behind the cone (Yahoo, up to 2 years)"),
-    ("CONE", "clipped", "beyond the chart's range; the card has the number"),
+    ("CONE", "clipped", "a marker past the chart's range; the card has its number"),
 ];
 
 fn sep_char(c: char) -> bool {

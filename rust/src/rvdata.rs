@@ -129,7 +129,7 @@ pub async fn em(y: &Yahoo, sym: &str, spot: Option<f64>) -> Result<Em, String> {
         }
     }
     let mut out = Em { next: eds.iter().rev().find(|e| e.date >= today && e.eps.is_none()).cloned(), ..Default::default() };
-    let (dates, closes) = match y.chart(sym, "3y", "1d").await {
+    let (dates, closes) = match y.daily_bars(sym).await {
         Ok(v) => unadjusted_closes(&v),
         Err(_) => (vec![], vec![]),
     };

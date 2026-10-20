@@ -1,12 +1,12 @@
 
-  EM   NVDA NVIDIA Corporation                                                                                       EARNINGS Tue 17 Nov after close   in 27d   IMPLIED ±9.4%   15m delayed · 13:12 ET
+  EM   NVDA NVIDIA Corporation                                                                                       EARNINGS Tue 17 Nov after close   in 27d   IMPLIED ±9.4%   15m delayed · 13:21 ET
  ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
  │                                                                                                                                                  WATCHLIST EARNINGS                                │
- │   ±9.4%  implied by the 215.00 straddle 20.30  ·  11-20 expiry 31d                                                                                      date      in  ━ event move  ┃ avg past     │
- │   range 196.47 ─── 216.77 ─── 237.07     event-only ±4.4%  (IV 40 vs 35 pre)                                                                    ▸ NVDA  Tue 17   27dᴬ ━━━━━━━━━━━━━━━━━┃━    4.4   │
+ │   ±9.4%  implied by the 215.00 straddle 20.45  ·  11-20 expiry 31d                                                                                      date      in  ━ event move  ┃ avg past     │
+ │   range 196.52 ─── 216.97 ─── 237.42     event-only ±4.5%  (IV 40 vs 35 pre)                                                                    ▸ NVDA  Tue 17   27dᴬ ━━━━━━━━━━━━━━━━━┃━    4.5   │
  │                                                                                                                                                   ╭─ IMPLIED ───────────────────────────────────────╮
- │   LAST 8 PRINTS   avg |move| 4.0%   beat event-only 3/8   realised/implied 0.91×                                                                  │ (call + put) ÷ stock: the move priced by expiry │
- │                                                                                                                                                   │ straddle 20.30 ÷ 216.77 = ±9.4%                 │
+ │   LAST 8 PRINTS   avg |move| 4.0%   beat event-only 3/8   realised/implied 0.89×                                                                  │ (call + put) ÷ stock: the move priced by expiry │
+ │                                                                                                                                                   │ straddle 20.45 ÷ 216.97 = ±9.4%                 │
  │                                                                                                                                                   ╰─────────────────────────────────────────────────╯
  │                                                                                                                             ██████                                                                 │
  │                                                                                                                             ██████                                                                 │
@@ -15,7 +15,7 @@
  │                                                                                                                             ██████                                                                 │
  │                                                                                                                             ██████                                                                 │
  │                                                                                                                             ██████                                                                 │
- │   +4.4      ╌╌╌╌╌╌          ╌╌╌╌╌╌          ╌╌╌╌╌╌          ╌╌╌╌╌╌          ╌╌╌╌╌╌          ╌╌╌╌╌╌          ╌╌╌╌╌╌          ██████                                                                 │
+ │   +4.5      ╌╌╌╌╌╌          ╌╌╌╌╌╌          ╌╌╌╌╌╌          ╌╌╌╌╌╌          ╌╌╌╌╌╌          ╌╌╌╌╌╌          ╌╌╌╌╌╌          ██████                                                                 │
  │                                                                                                                             ██████                                                                 │
  │                                             ██████                                                                          ██████                                                                 │
  │                                             ██████                                                                          ██████                                                                 │
@@ -29,7 +29,7 @@
  │                             ██████                                          ██████          ██████                                                                                                 │
  │                             ██████                                          ██████          ██████                                                                                                 │
  │                             ██████                                                          ██████                                                                                                 │
- │   −4.4      ╌╌╌╌╌╌          ██████          ╌╌╌╌╌╌          ╌╌╌╌╌╌          ╌╌╌╌╌╌          ██████          ╌╌╌╌╌╌          ╌╌╌╌╌╌                                                                 │
+ │   −4.5      ╌╌╌╌╌╌          ██████          ╌╌╌╌╌╌          ╌╌╌╌╌╌          ╌╌╌╌╌╌          ██████          ╌╌╌╌╌╌          ╌╌╌╌╌╌                                                                 │
  │                             ██████                                                          ██████                                                                                                 │
  │                             ██████                                                          ██████                                                                                                 │
  │                             ██████                                                                                                                                                                 │
