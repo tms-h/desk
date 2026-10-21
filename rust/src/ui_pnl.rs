@@ -31,10 +31,52 @@ pub fn data(app: &App) -> Option<&P::Data> {
     }
 }
 
+thread_local! {
+    /// Sessions built from the loaded blob (keyed by when it landed) and the card's numbers for one
+    /// (blob, day, leg): rebuilt only when the book, the snapshots or the live marks change, so a key
+    /// costs a redraw, not the attribution.
+    static SESSIONS: std::cell::RefCell<Option<(std::time::Instant, std::rc::Rc<Vec<Day>>)>> = const { std::cell::RefCell::new(None) };
+    static NUMS: std::cell::RefCell<Option<((std::time::Instant, usize, usize), P::CardNums)>> = const { std::cell::RefCell::new(None) };
+}
+
+fn blob_at(app: &App) -> Option<std::time::Instant> {
+    app.opt.fund.get("PNL").map(|s| s.at)
+}
+
+/// The sessions of the loaded book, cached per blob.
+pub fn sessions(app: &App) -> std::rc::Rc<Vec<Day>> {
+    let (Some(d), Some(at)) = (data(app), blob_at(app)) else { return Default::default() };
+    SESSIONS.with(|c| {
+        let mut c = c.borrow_mut();
+        match c.as_ref() {
+            Some((k, v)) if *k == at => v.clone(),
+            _ => {
+                let v = std::rc::Rc::new(P::sessions(d));
+                *c = Some((at, v.clone()));
+                v
+            }
+        }
+    })
+}
+
+fn card_nums_cached(app: &App, sel: usize, leg_i: usize, f: impl FnOnce() -> P::CardNums) -> P::CardNums {
+    let key = (blob_at(app).unwrap_or_else(std::time::Instant::now), sel, leg_i);
+    NUMS.with(|c| {
+        let mut c = c.borrow_mut();
+        match c.as_ref() {
+            Some((k, v)) if *k == key => v.clone(),
+            _ => {
+                let v = f();
+                *c = Some((key, v.clone()));
+                v
+            }
+        }
+    })
+}
+
 /// (sessions, legs on the selected day) for key and mouse moves.
 pub fn counts(app: &App) -> (usize, usize) {
-    let Some(d) = data(app) else { return (0, 0) };
-    let days = P::sessions(d);
+    let days = sessions(app);
     let Some(r) = app.research.as_ref() else { return (days.len(), 0) };
     let sel = sel_day(r, days.len());
     (days.len(), days.get(sel).map_or(0, |d| d.legs.len()))
@@ -93,7 +135,7 @@ pub fn draw(buf: &mut Buffer, a: Rect, app: &App, r: &Research) {
         crate::ui_rv::draw_lines(buf, a, &[Ln::new(), crate::ui_rv::dim("loading the book…")]);
         return;
     };
-    let days = P::sessions(d);
+    let days = sessions(app);
     if days.is_empty() {
         let why = if d.rows.is_empty() { "no snapshots yet: the first is taken now, then daily after the US close" } else { "one snapshot so far: the first day shows after the next" };
         crate::ui_rv::draw_lines(buf, a, &[Ln::new(), crate::ui_rv::dim(why)]);
@@ -311,6 +353,26 @@ fn labels(vis: &[Day], axis: usize, slot: usize, sel: usize) -> Ln {
     ln
 }
 
+/// One end of a period, named by the session its prices belong to: "20 Oct close" for a snapshot
+/// taken after that session's close (even past midnight), "21 Oct 11:02" for one taken during it.
+fn end(session: chrono::NaiveDate, ts: f64, long: bool) -> String {
+    use chrono::Timelike;
+    let e = Utc.timestamp_opt(ts as i64, 0).single().map(|t| t.with_timezone(&chrono_tz::America::New_York));
+    match e {
+        Some(e) if e.date_naive() == session && e.hour() < 16 => e.format(if long { "%-d %b %H:%M" } else { "%-d %b" }).to_string(),
+        _ => format!("{} close", session.format("%-d %b")),
+    }
+}
+
+/// The day ends on a snapshot from before the close (taken intraday; the evening run replaces it).
+pub fn intraday(day: &Day) -> bool {
+    use chrono::Timelike;
+    Utc.timestamp_opt(day.to_ts as i64, 0).single().is_some_and(|t| {
+        let e = t.with_timezone(&chrono_tz::America::New_York);
+        e.date_naive() == day.day && e.hour() < 16
+    })
+}
+
 /// Fixed-width cell, right-aligned.
 fn cell(s: &str, w: usize) -> String {
     rj(s, w)
@@ -325,12 +387,13 @@ fn col_style(v: f64) -> Style {
 fn card_lines(app: &App, d: &P::Data, days: &[Day], sel: usize, leg_i: usize, order: &[(Option<usize>, usize)], w: usize, side: bool, legs_shown: usize) -> (Vec<Ln>, (usize, usize)) {
     let day = &days[sel];
     let mut out = vec![];
-    let from = et(day.from_ts, "%-d %b %H:%M");
-    let to = if day.live { format!("live {}", et(day.to_ts, "%H:%M")) } else { et(day.to_ts, "%-d %b %H:%M") };
+    let from = end(day.from_day, day.from_ts, true);
+    let to = if day.live { format!("live {}", et(day.to_ts, "%H:%M")) } else { end(day.day, day.to_ts, true) };
+    let intraday = !day.live && intraday(day);
     let leg = &day.legs[leg_i];
     let (key, qty, s0, s1, at) = (&leg.0, leg.1, leg.2, leg.3, leg.4);
     let mult = if key.contains(' ') { P::O_MULT } else { 1.0 };
-    let nums = P::card_nums(&at, qty, mult, s1.mark - s0.mark);
+    let nums = card_nums_cached(app, sel, leg_i, || P::card_nums(&at, qty, mult, s1.mark - s0.mark));
     worked(day, order, &at, &nums, qty, mult, s0, s1);
     let tot = day.tot;
     let qty_s = |q: f64| P::qty_text(q);
@@ -346,13 +409,21 @@ fn card_lines(app: &App, d: &P::Data, days: &[Day], sel: usize, leg_i: usize, or
         ln.push(format!("{:>4} ", qty_s(l.1)), s(if l.1 > 0.0 { T::UP } else { T::DOWN }));
         ln.push(format!("{:<18}", l.0), s(T::TEXT));
         ln.push(cell(&money(a.pnl), 7), s(if a.pnl.round() == 0.0 { T::DIM } else if a.pnl > 0.0 { T::UP } else { T::DOWN }));
-        for v in a.parts() {
-            ln.push(cell(&money(v), 7), st(col_style(v).fg, b, false));
+        let share = !l.0.contains(' ');
+        for (k, v) in a.parts().into_iter().enumerate() {
+            // a share has only delta: its other parts don't apply (·), an option's zero is a 0
+            let txt = if share && k > 0 { "·".to_string() } else { money(v) };
+            ln.push(cell(&txt, 7), st(col_style(v).fg, b, false));
         }
         ln
     };
     if side {
-        out.push(Ln::new().s(format!("▸{from} → {to}"), fg(T::ACCENT)).s(format!("   {:.2}d", day.legs[leg_i].4.days), fg(T::DIM)));
+        let mut hd = Ln::new().s(format!("▸{from} → {to}"), fg(T::ACCENT));
+        if intraday {
+            hd.push(" intraday", fg(T::MUTED));
+        }
+        hd.push(format!("   {:.2}d", day.legs[leg_i].4.days), fg(T::DIM));
+        out.push(hd);
         out.push(Ln::new());
         out.push(Ln::new().s(format!("{:<10}", "P&L"), fg(T::MUTED)).s(cell(&money(tot[0]), 7), crate::theme::mvb(tot[0])));
         let peak = tot[1..].iter().fold(1.0f64, |m, v| m.max(v.abs()));
@@ -414,7 +485,10 @@ fn card_lines(app: &App, d: &P::Data, days: &[Day], sel: usize, leg_i: usize, or
         return (out, (first_row, 0));
     }
     // below the chart: one totals line, then the legs around the selected one
-    let mut t = Ln::new().s(format!(" ▸{} → {}  ", et(day.from_ts, "%-d %b"), if day.live { "live".to_string() } else { et(day.to_ts, "%-d %b") }), fg(T::ACCENT));
+    let mut t = Ln::new().s(format!(" ▸{} → {}  ", end(day.from_day, day.from_ts, false), if day.live { "live".to_string() } else { end(day.day, day.to_ts, false) }), fg(T::ACCENT));
+    if intraday {
+        t.push("intraday ", fg(T::MUTED));
+    }
     t.push("P&L ", fg(T::MUTED));
     t.push(format!("{}  ", money(tot[0])), crate::theme::mvb(tot[0]));
     for k in 0..5 {
@@ -467,6 +541,14 @@ fn worked(day: &Day, order: &[(Option<usize>, usize)], at: &P::Attr, nums: &P::C
         Some(format!("{} = {}", w.join(" "), money(tot[0])))
     });
     set_worked("Δ", || nums.delta.as_ref().map(|dl| format!("{dl} × ΔS {} = {}", nums.ds, money(at.delta))));
+    set_worked("S", || {
+        let w = fit(&[(s1.spot, 2, S::Plain, 0), (s0.spot, 2, S::Plain, 0)], &[(&|x: &[f64]| x[0] - x[1], nums.ds.as_str())])?;
+        Some(format!("{} − {} = {}", w[0], w[1], nums.ds))
+    });
+    set_worked("mark", || nums.dmark.as_ref().map(|m| format!("{} × {} × {m} = {}", P::qty_text(qty), mult, money(at.pnl))));
+    if mult == 1.0 {
+        return; // a share: gamma, theta, vega, IV and the residual don't apply
+    }
     set_worked("Γ", || nums.gamma.as_ref().map(|g| format!("½ × {g} × ({})² = {}", nums.ds, money(at.gamma))));
     set_worked("Θ", || nums.theta.as_ref().map(|t| format!("{t} × {} days = {}", nums.days, money(at.theta))));
     set_worked("ν", || nums.vega.as_ref().map(|v| format!("{v} × ΔIV {} = {}", nums.div, money(at.vega))));
@@ -475,11 +557,6 @@ fn worked(day: &Day, order: &[(Option<usize>, usize)], at: &P::Attr, nums: &P::C
         let inputs = [(at.pnl, 0, S::Signed, 0), (at.delta, 0, S::Signed, 1), (at.gamma, 0, S::Signed, 2), (at.theta, 0, S::Signed, 3), (at.vega, 0, S::Signed, 4)];
         let w = fit(&inputs, &[(&|x: &[f64]| x[0] - x[1] - x[2] - x[3] - x[4], r.as_str())])?;
         Some(format!("{} − ({} {} {} {}) = {r}", w[0], w[1], w[2], w[3], w[4]))
-    });
-    set_worked("mark", || nums.dmark.as_ref().map(|m| format!("{} × {} × {m} = {}", P::qty_text(qty), mult, money(at.pnl))));
-    set_worked("S", || {
-        let w = fit(&[(s1.spot, 2, S::Plain, 0), (s0.spot, 2, S::Plain, 0)], &[(&|x: &[f64]| x[0] - x[1], nums.ds.as_str())])?;
-        Some(format!("{} − {} = {}", w[0], w[1], nums.ds))
     });
     set_worked("IV", || {
         let w = fit(&[(s1.iv * 100.0, 1, S::Plain, 0), (s0.iv * 100.0, 1, S::Plain, 0)], &[(&|x: &[f64]| x[0] - x[1], nums.div.as_str())])?;
@@ -491,4 +568,76 @@ fn worked(day: &Day, order: &[(Option<usize>, usize)], at: &P::Attr, nums: &P::C
         Some(format!("{} hours ÷ 24 = {}", w[0], nums.days))
     });
     let _ = styled;
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::app::App;
+    use crate::research::Func;
+    use crossterm::event::{KeyCode, KeyEvent};
+    use ratatui::{Terminal, backend::TestBackend};
+
+    fn frame(app: &mut App, w: u16, h: u16) -> Vec<String> {
+        app.resize(w, h);
+        let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
+        t.draw(|f| crate::ui::draw(f, app)).unwrap();
+        let b = t.backend().buffer();
+        (0..h).map(|y| (0..w).map(|x| b[(x, y)].symbol().to_string()).collect()).collect()
+    }
+
+    /// Signed numbers that are zero as shown: "+0", "−0.00", "-$0". A sign claims a direction the
+    /// number doesn't have.
+    fn signed_zeros(line: &str) -> Vec<String> {
+        let re = regex::Regex::new(r"(?:^|[^\w.,$:/])([+\-−]\$?0(?:\.0+)?)(?:$|[^\d.,])").unwrap();
+        re.captures_iter(line).map(|c| c[1].to_string()).collect()
+    }
+
+    /// A snapshot is named by the session whose prices it holds: after the close (even past
+    /// midnight ET) it is that session's close; during the session it is a time on that day.
+    #[test]
+    fn period_ends_name_the_session() {
+        use chrono::{NaiveDate, TimeZone, Utc};
+        let ts = |h, m| Utc.with_ymd_and_hms(2026, 10, 21, h, m, 0).unwrap().timestamp() as f64;
+        let d = |day| NaiveDate::from_ymd_opt(2026, 10, day).unwrap();
+        assert_eq!(super::end(d(20), ts(4, 19), true), "20 Oct close"); // 00:19 ET on the 21st
+        assert_eq!(super::end(d(21), ts(15, 2), true), "21 Oct 11:02"); // intraday
+        assert_eq!(super::end(d(21), ts(15, 2), false), "21 Oct");
+        assert_eq!(super::end(d(21), ts(20, 15), true), "21 Oct close"); // 16:15 ET
+    }
+
+    #[test]
+    fn the_scan_finds_signed_zeros_only() {
+        assert_eq!(signed_zeros(" +0.00% "), vec!["+0.00"]);
+        assert_eq!(signed_zeros("x −0 y −$0"), vec!["−0", "−$0"]);
+        assert!(signed_zeros("+0.5 −0.04 2026-05-01 +10 1−0.5 Q−0 0 ·").is_empty());
+    }
+
+    /// Every screen on demo data at three sizes, and every day and leg of PNL's sample: no "+0"/"−0".
+    #[test]
+    fn no_screen_shows_a_signed_zero() {
+        let mut app = App::new_demo(200, 50);
+        let mut seen = vec![];
+        let mut check = |app: &mut App, name: &str| {
+            for (w, h) in [(200, 50), (120, 35), (80, 24)] {
+                for (y, l) in frame(app, w, h).iter().enumerate() {
+                    for z in signed_zeros(l) {
+                        seen.push(format!("{name} {w}x{h} row {y}: {z} in '{}'", l.trim()));
+                    }
+                }
+            }
+        };
+        check(&mut app, "dashboard");
+        for f in Func::ALL {
+            app.open_research(f, 0);
+            check(&mut app, f.label());
+            if f == Func::Pnl {
+                for _ in 0..25 {
+                    app.on_key(KeyEvent::from(KeyCode::Char('h')));
+                    app.on_key(KeyEvent::from(KeyCode::Char('j')));
+                    check(&mut app, "PNL h j");
+                }
+            }
+        }
+        assert!(seen.is_empty(), "{}", seen.join("\n"));
+    }
 }

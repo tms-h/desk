@@ -75,11 +75,12 @@ def history(symbol: str, path: Path = DB_PATH) -> list[tuple[str, float | None, 
 
 
 def trading_day(now: datetime | None = None) -> date:
-    """The US session the latest quotes belong to: today after 16:15 ET on a weekday, else the
-    previous weekday (holidays not handled: a holiday run just repeats the prior close)."""
+    """The US session whose prices a snapshot taken now holds: today from the 09:30 ET open on a
+    weekday (intraday until the evening run replaces it), else the previous weekday (holidays not
+    handled: a holiday run just repeats the prior close). Before the open the quotes are the last close."""
     now = now or datetime.now(O.ET)
     d = now.date()
-    if d.weekday() < 5 and (now.hour, now.minute) >= (16, 15):
+    if d.weekday() < 5 and (now.hour, now.minute) >= (9, 30):
         return d
     d -= timedelta(days=1)
     while d.weekday() >= 5:

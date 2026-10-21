@@ -85,7 +85,7 @@ pub static TABLE: [(&str, &str, Worked); 14] = [
         greek(e, |g| format!("{} +$1 → this option {} ({} per contract)", e.sym, signed2(g.delta), signed(g.delta * MULT)))
     }),
     ("gamma", "how much Δ changes when the stock moves $1", |e| {
-        greek(e, |g| format!("{} +$1 → Δ {:+.4} ({:+.2} shares per contract)", e.sym, g.gamma, g.gamma * MULT))
+        greek(e, |g| format!("{} +$1 → Δ {} ({} shares per contract)", e.sym, crate::model::sgn(g.gamma, 4), crate::model::sgn(g.gamma * MULT, 2)))
     }),
     ("theta", "what one day of waiting costs, all else equal", |e| {
         greek(e, |g| format!("one day passes → {} per contract", signed(g.theta * MULT)))
@@ -390,6 +390,7 @@ pub static SCOPED: &[(&str, &str, &str)] = &[
     ("PNL", "BOOK", "legs saved in config.toml ([[book]])"),
     ("PNL", "Σ", "P&L over the closed days shown"),
     ("PNL", "leg", "one contract or share line in the book"),
+    ("PNL", "intraday", "ends on a snapshot taken before today's close"),
 ];
 
 fn sep_char(c: char) -> bool {

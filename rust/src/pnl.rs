@@ -448,6 +448,8 @@ pub struct Data {
 pub struct Day {
     /// The session's date (live: today).
     pub day: NaiveDate,
+    /// The session the start snapshot is filed under.
+    pub from_day: NaiveDate,
     pub live: bool,
     pub from_ts: f64,
     pub to_ts: f64,
@@ -476,7 +478,7 @@ pub fn sessions(d: &Data) -> Vec<Day> {
         }
         if !legs.is_empty() {
             let tot = total(legs.iter().map(|l| &l.4));
-            out.push(Day { day: w[1], live: false, from_ts: t0, to_ts: t1, legs, tot });
+            out.push(Day { day: w[1], from_day: w[0], live: false, from_ts: t0, to_ts: t1, legs, tot });
         }
     }
     if let (Some(live), Some(&last)) = (&d.live, days.last()) {
@@ -492,7 +494,7 @@ pub fn sessions(d: &Data) -> Vec<Day> {
         if !legs.is_empty() {
             let tot = total(legs.iter().map(|l| &l.4));
             let day = Utc.timestamp_opt(live.ts as i64, 0).single().map_or(last, crate::research::today_et);
-            out.push(Day { day, live: true, from_ts: t0, to_ts: live.ts, legs, tot });
+            out.push(Day { day, from_day: last, live: true, from_ts: t0, to_ts: live.ts, legs, tot });
         }
     }
     out
@@ -585,11 +587,9 @@ pub fn sample(now: DateTime<Utc>) -> Data {
 
 // ================================================================ the card's numbers
 
-/// A $ amount rounded to whole dollars: "+322", "−31", "0" (never ±0), "·" for exactly nothing.
+/// A $ amount rounded to whole dollars: "+322", "−31", "0" (a zero, or a value that rounds to zero; never
+/// ±0). "·" is not a number: it marks a part that doesn't apply (a share has no gamma, theta or vega).
 pub fn money(v: f64) -> String {
-    if v == 0.0 {
-        return "·".into();
-    }
     crate::model::signed(v, 0).replace('-', "−")
 }
 
@@ -752,7 +752,7 @@ mod tests {
     fn money_never_shows_signed_zero() {
         assert_eq!(money(0.4), "0");
         assert_eq!(money(-0.4), "0");
-        assert_eq!(money(0.0), "·");
+        assert_eq!(money(0.0), "0");
         assert_eq!(money(-31.2), "−31");
         assert_eq!(money(1234.6), "+1,235");
     }

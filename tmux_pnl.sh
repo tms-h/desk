@@ -40,20 +40,44 @@ cmd "PNL"; sleep "${NET:-6}"
 cap 200x50 200x50
 has "Δ delta" "card shows the delta row"
 has "ε resid" "card shows the residual row"
-has "Σ " "card shows the period sum"
+# closed days on the chart's label row, and legs in the book (a real book may have one of each)
+closed=$(tmux capture-pane -p -t $S | grep -E "^\s*│?\s+[0-9]+ [A-Z][a-z]{2}" | head -1 | grep -oE "[0-9]+ [A-Z][a-z]{2}" | wc -l)
+legs=$(tmux capture-pane -p -t $S | grep -oE "(BOOK|SAMPLE) [0-9]+ leg" | head -1 | grep -oE "[0-9]+")
+echo "INFO $closed closed days on screen, ${legs:-?} legs"
+if [ "$closed" -gt 0 ]; then has "Σ " "card shows the period sum"; fi
 a=$(sel_day)
 [ "$a" = "live" ] && echo "PASS the live column is selected first" || echo "INFO first selection '$a'"
 tmux send-keys -t $S h; sleep 0.3; b=$(sel_day)
-[ "$a" != "$b" ] && echo "PASS h moves the day ($a -> $b)" || { echo "FAIL h moves ($a)"; fails=$((fails+1)); }
-tmux send-keys -t $S Right; sleep 0.3; c=$(sel_day)
-[ "$a" = "$c" ] && echo "PASS → moves back" || { echo "FAIL → back ($a vs $c)"; fails=$((fails+1)); }
+if [ "$closed" -gt 0 ]; then
+    [ "$a" != "$b" ] && echo "PASS h moves the day ($a -> $b)" || { echo "FAIL h moves ($a)"; fails=$((fails+1)); }
+    tmux send-keys -t $S Right; sleep 0.3; c=$(sel_day)
+    [ "$a" = "$c" ] && echo "PASS → moves back" || { echo "FAIL → back ($a vs $c)"; fails=$((fails+1)); }
+else
+    tmux send-keys -t $S l; sleep 0.3; c=$(sel_day)
+    [ "$a" = "$b" ] && [ "$a" = "$c" ] && echo "PASS one day: h and l keep '$a'" || { echo "FAIL one day: h/l changed '$a' -> '$b' / '$c'"; fails=$((fails+1)); }
+fi
 l0=$(sel_leg); tmux send-keys -t $S j; sleep 0.3; l1=$(sel_leg)
-[ "$l0" != "$l1" ] && echo "PASS j moves the leg ($l0 -> $l1)" || { echo "FAIL j leg ($l0)"; fails=$((fails+1)); }
+if [ "${legs:-2}" -gt 1 ]; then
+    [ "$l0" != "$l1" ] && echo "PASS j moves the leg ($l0 -> $l1)" || { echo "FAIL j leg ($l0)"; fails=$((fails+1)); }
+else
+    [ "$l0" = "$l1" ] && echo "PASS one leg: j keeps '$l0'" || { echo "FAIL one leg: j changed '$l0' -> '$l1'"; fails=$((fails+1)); }
+fi
 cap 200x50-leg2 200x50
-# mouse: click a day label to the left, then a leg row
-lab=$(tmux capture-pane -p -t $S | grep -E "^\s*│?\s+[0-9]+ [A-Z][a-z]{2}" | head -1 | grep -oE "[0-9]+ [A-Z][a-z]{2}" | head -1)
-p=$(pos "$lab")
-if [ -n "$p" ]; then set -- $p; sgr 0 $1 $2; d=$(sel_day); [ "$d" = "$lab" ] && echo "PASS click selects $lab" || { echo "FAIL click $lab (selected '$d')"; fails=$((fails+1)); }; fi
+# mouse: click a day label to the left (or, with one day, the only one), then a leg row
+if [ "$closed" -gt 0 ]; then
+    lab=$(tmux capture-pane -p -t $S | grep -E "^\s*│?\s+[0-9]+ [A-Z][a-z]{2}" | head -1 | grep -oE "[0-9]+ [A-Z][a-z]{2}" | head -1)
+    p=$(pos "$lab")
+    if [ -n "$p" ]; then set -- $p; sgr 0 $1 $2; d=$(sel_day); [ "$d" = "$lab" ] && echo "PASS click selects $lab" || { echo "FAIL click $lab (selected '$d')"; fails=$((fails+1)); }; fi
+else
+    p=$(tmux capture-pane -p -t $S | sed -n '3,46p' | python3 -c '
+import sys
+for n, l in enumerate(sys.stdin, 3):
+    i = l.find("live")
+    if i >= 0 and "→" not in l:
+        print(len(l[:i]) + 1, n); sys.exit()
+')
+    if [ -n "$p" ]; then set -- $p; sgr 0 $1 $2; d=$(sel_day); [ "$d" = "$a" ] && echo "PASS one day: a click keeps '$a'" || { echo "FAIL one day: click changed '$a' -> '$d'"; fails=$((fails+1)); }; fi
+fi
 p=$(pos "SPY "); if [ -n "$p" ]; then set -- $p; sgr 0 $1 $2; l=$(sel_leg); [ "${l%% *}" = "SPY" ] && echo "PASS click picks the SPY leg" || { echo "FAIL click leg ($l)"; fails=$((fails+1)); }; fi
 p=$(pos "Δ delta"); set -- $p; sgr 65 $1 $2; echo "INFO wheel down -> $(sel_leg)"
 tmux send-keys -t $S '?'; sleep 0.4; cap 200x50-explain 200x50; has "╭─ " "? opens a box"

@@ -239,6 +239,30 @@ pub fn signed(v: f64, dec: usize) -> String {
     }
 }
 
+/// `{:+.dp}` (no commas, ASCII minus), except that a value which rounds to zero has no sign: "0.0",
+/// never "+0.0" / "-0.0". Every signed number on screen goes through this or [`signed`].
+pub fn sgn(v: f64, dp: usize) -> String {
+    let s = format!("{:.dp$}", v.abs());
+    if !s.bytes().any(|b| b.is_ascii_digit() && b != b'0') {
+        s
+    } else if v < 0.0 {
+        format!("-{s}")
+    } else {
+        format!("+{s}")
+    }
+}
+
+/// `body` (|v| as shown) with v's sign in front, unless the shown body is all zeros.
+pub fn sign_on(v: f64, body: String) -> String {
+    if !body.bytes().any(|b| b.is_ascii_digit() && b != b'0') {
+        body
+    } else if v < 0.0 {
+        format!("-{body}")
+    } else {
+        format!("+{body}")
+    }
+}
+
 pub fn pct(x: f64) -> String {
     format!("{}%", signed(x, 2))
 }

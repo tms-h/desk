@@ -1,40 +1,40 @@
 
-  ETF   premium / discount to NAV                                                                                     widest disc IOZ −40bp   prem SPY +58bp   NAV rolled by basket ~   no NAV history
+  ETF   premium / discount to NAV                                                            widest disc SMH −36bp   prem IWM +172bp   NAV last published   quotes close Tue 16:00 ET   no NAV history
  ╭────────────────────────────╭─ NAV ──────────────────────────────────────────────╮──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
  │   ETF                      │ value of the fund's holdings per share (published) │ DISC PREM                                  bp      1D      AUM     SPY   top holdings vs the fund                │
  │                            ╰────────────────────────────────────────────────────╯                                                                                                                  │
- │  US EQUITY  ±58bp                                                                                                                                    NVDA      8.4% ━━━━━━━━━━━━   +0.0%           │
- │ ▸ SPY     S&P 500 ETF T              769.41   766.49                                  ┃━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ +57.9~   +0.38%     809B     AAPL      7.4% ━━━━━━━━━━━    −0.6%           │
- │   QQQ     QQQ Trust, Series 1        719.29   718.27                                                                     no NAV  +0.13%     499B     MSFT      5.8% ━━━━━━━━       +0.0%           │
- │   IWM     Russell 2000 Index Fund    275.64   271.12                                                                     no NAV  +1.61%      78B     AMZN      3.7% ━━━━━          +0.3%           │
- │   DIA     Dow Jones Ind              523.96   518.88                                                                     no NAV  +0.97%      44B     GOOGL     3.1% ━━━━           −0.8%           │
- │                                                                                                                                                      AVGO      2.5% ━━━━           +0.1%           │
- │  SECTOR  ±5bp                                                                                                                                        GOOG      2.5% ━━━━           −0.7%           │
- │   XLF     Financial Select S          55.63    55.07                                                                     no NAV  +1.04%      51B     META      2.4% ━━━            −1.9%           │
- │   XLK     Technology Select          186.11   185.89                                                                     no NAV  +0.08%     127B     MU        1.8% ━━━            +0.7%           │
- │   XLE     Energy Select Sect          67.69    67.80                                                                     no NAV  −0.16%      39B     TSLA      1.5% ━━             +1.7%           │
- │   SMH     Semiconductor ETF          548.81   548.31                                                                     no NAV  +0.06%      75B                                                   │
- │   XLU     Utilities Select S          41.86    41.39                                                                     no NAV  +1.20%      21B     basket 1D −0.20%  fund +0.38%  gap +58bp      │
+ │  US EQUITY  ±172bp                                                                                                                                   NVDA      8.4% ━━━━━━━━━━━━   −0.3%           │
+ │ ▸ SPY     S&P 500 ETF T              769.05   766.49                                  ┃━━━━━━                            +33.4   +0.34%     809B     AAPL      7.4% ━━━━━━━━━━━    −1.0%           │
+ │   QQQ     QQQ Trust, Series 1        717.63   718.27                                ━━┃                                   −8.9   −0.10%     499B     MSFT      5.8% ━━━━━━━━       −0.3%           │
+ │   IWM     Russell 2000 Index Fund    275.78   271.12                                  ┃━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ +171.9   +1.66%      78B     AMZN      3.7% ━━━━━          +0.1%           │
+ │   DIA     Dow Jones Ind              524.36   518.88                                  ┃━━━━━━━━━━━━━━━━━━━━             +105.7   +1.05%      44B     GOOGL     3.1% ━━━━           −1.1%           │
+ │                                                                                                                                                      AVGO      2.5% ━━━━           −0.1%           │
+ │  SECTOR  ±119bp                                                                                                                                      GOOG      2.5% ━━━━           −1.1%           │
+ │   XLF     Financial Select S          55.72    55.07                                  ┃━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ +118.0   +1.20%      51B     META      2.4% ━━━            −1.6%           │
+ │   XLK     Technology Select          185.44   185.89                           ━━━━━━━┃                                  −24.3   −0.28%     127B     MU        1.8% ━━━            −1.0%           │
+ │   XLE     Energy Select Sect          67.97    67.80                                  ┃━━━━━━━                           +25.1   +0.25%      39B     TSLA      1.5% ━━             +1.5%           │
+ │   SMH     Semiconductor ETF          546.36   548.31                        ━━━━━━━━━━┃                                  −35.6   −0.38%      75B                                                   │
+ │   XLU     Utilities Select S          41.88    41.39                                  ┃━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ +118.6   +1.26%      21B     basket 1D −0.54%  fund +0.34%  gap +87bp      │
  │                                                                                                                                                      covers 39% of the fund                        │
- │  CREDIT & RATES  ±5bp                                                                                                                                iNAV~ 764.98                                  │
- │   HYG     iBoxx $ High Yield Corp     76.79    76.80                                                                     no NAV  −0.05%      17B                                                   │
- │   JNK     Bloomberg Hig               92.18    92.24                                                                     no NAV  −0.09%       7B                                                   │
- │   LQD     iBoxx $ Investment Grad    103.03   102.77                                                                     no NAV  +0.15%      28B                                                   │
- │   TLT     20+ Year Treasury Bond      79.94    79.44                                                                     no NAV  +0.61%      46B                                                   │
- │   EMB     J.P. Morgan USD Emergin     91.16    91.17                                                                     no NAV  +0.08%      13B                                                   │
- │   BKLN    Senior Loan ETF             20.27    20.35                                                                     no NAV  −0.27%       6B                                                   │
+ │  CREDIT & RATES  ±87bp                                                                                                                                                                             │
+ │   HYG     iBoxx $ High Yield Corp     76.83    76.80                                  ┃━━                                 +4.2    0.00%      17B                                                   │
+ │   JNK     Bloomberg Hig               92.24    92.24                                  ┃                                   −0.2   −0.02%       7B                                                   │
+ │   LQD     iBoxx $ Investment Grad    103.22   102.77                                  ┃━━━━━━━━━━━━━━━━                  +43.5   +0.33%      28B                                                   │
+ │   TLT     20+ Year Treasury Bond      80.13    79.44                                  ┃━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  +87.2   +0.84%      46B                                                   │
+ │   EMB     J.P. Morgan USD Emergin     91.22    91.17                                  ┃━━                                 +5.4   +0.14%      13B                                                   │
+ │   BKLN    Senior Loan ETF             20.30    20.35                         ━━━━━━━━━┃                                  −24.6   −0.10%       6B                                                   │
  │                                                                                                                                                                                                    │
- │  INTL & COMMOD  ±5bp                                                                                                                                                                               │
- │   EEM     MSCI Emerging Index Fun     63.42    63.40                                                                     no NAV  +0.17%      31B                                                   │
- │   EWJ     MSCI Japan Index Fund       95.55    95.08                                                                     no NAV  +0.58%      24B                                                   │
- │   FXI     China Large-Cap ETF         33.55    33.66                                                                     no NAV  +0.07%       4B                                                   │
- │   GLD     Gold Shares                377.83   380.18                                                                     no NAV  −0.49%     142B                                                   │
+ │  INTL & COMMOD  ±67bp                                                                                                                                                                              │
+ │   EEM     MSCI Emerging Index Fun     63.32    63.40                            ━━━━━━┃                                  −13.0⧗  +0.02%      31B                                                   │
+ │   EWJ     MSCI Japan Index Fund       95.43    95.08                                  ┃━━━━━━━━━━━━━━━━━━                +36.7⧗  +0.46%      24B                                                   │
+ │   FXI     China Large-Cap ETF         33.51    33.66            ━━━━━━━━━━━━━━━━━━━━━━┃                                  −45.1⧗  −0.06%       4B                                                   │
+ │   GLD     Gold Shares                377.65   380.18  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┃                                  −66.6⧗  −0.54%     142B                                                   │
  │                                                                                                                                                                                                    │
- │  ASX  ±40bp                                                                                                                                                                                        │
- │   STW     200 ETF UNITS [STW]         78.66    78.77                       ━━━━━━━━━━━┃                                  −13.5   −0.42%       7B                                                   │
- │   IOZ     ISHAUS200 ETF UNITS [IO     35.24    35.38  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┃                                  −40.5   −0.28%      10B                                                   │
- │   VAS     V300AEQ ETF UNITS [VAS]    108.87   109.31  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┃                                  −40.4   −0.37%      27B                                                   │
- │   VGS     VINTL ETF UNITS [VGS]      162.23   162.22                                  ┃                                   +0.6⧗  −0.68%      52B                                                   │
+ │  ASX  ±5bp                                                                                                                                                                                         │
+ │   STW     200 ETF UNITS [STW]         78.67    78.77                                                                     no NAV  +0.01%       7B                                                   │
+ │   IOZ     ISHAUS200 ETF UNITS [IO     35.24    35.38                                                                     no NAV   0.00%      10B                                                   │
+ │   VAS     V300AEQ ETF UNITS [VAS]    108.85   109.31                                                                     no NAV  −0.02%      27B                                                   │
+ │   VGS     VINTL ETF UNITS [VGS]      162.51   162.22                                                                     no NAV  +0.17%      52B                                                   │
  │                                                                                                                                                                                                    │
  │                                                                                                                                                                                                    │
  │                                                                                                                                                                                                    │

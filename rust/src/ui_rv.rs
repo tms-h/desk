@@ -61,8 +61,7 @@ pub fn px_opt(v: Option<f64>) -> String {
 /// Signed with `dp` decimals, no sign on zero, true minus.
 pub fn signed(v: Option<f64>, dp: usize) -> String {
     let Some(v) = v else { return "–".into() };
-    let s = format!("{v:+.dp$}");
-    let s = if s[1..].parse::<f64>().is_ok_and(|x| x == 0.0) { format!("{:.dp$}", 0.0) } else { s };
+    let s = crate::model::sgn(v, dp);
     s.replace('-', "−")
 }
 
@@ -489,7 +488,7 @@ fn fwd_table(r: &Research, pr: &Parity, w: usize, h: i64) -> Vec<Ln> {
         let dev = (row.mid / f - 1.0) * 1e4;
         t.push(format!(" {}", rj(&signed(Some(dev), 1), 9)), fg(if dev.abs() < 5.0 { T::MUTED } else { T::TEXT }));
         match edge {
-            Some(e) => t.push(rj(&format!("{:+.0}¢", e * 100.0).replace('-', "−"), ew), st(hue, None, true)),
+            Some(e) => t.push(rj(&format!("{}¢", crate::model::sgn(e * 100.0, 0)).replace('-', "−"), ew), st(hue, None, true)),
             None => t.push(" ".repeat(ew), Style::new()),
         }
         out.push(t);
@@ -512,7 +511,7 @@ fn resid_map(app: &App, r: &Research, w: usize, h: usize) -> Vec<Ln> {
         let lab = if m.abs() < 1e-9 {
             "ATM".to_string()
         } else if r5.abs() < 1e-6 || (r5 - 5.0).abs() < 1e-6 {
-            format!("{:+.0}%", m * 100.0)
+            format!("{}%", crate::model::sgn(m * 100.0, 0))
         } else {
             String::new()
         };
@@ -543,7 +542,7 @@ fn resid_map(app: &App, r: &Research, w: usize, h: usize) -> Vec<Ln> {
             };
             let dev = (best.mid / f - 1.0) * 1e4;
             let bg = tint(-dev, 25.0);
-            let txt = if dev.abs() >= 0.5 { format!("{dev:+.0}").replace('-', "−") } else { "0".into() };
+            let txt = crate::model::sgn(dev, 0).replace('-', "−");
             if brk.contains(&best.k) {
                 t.push(rj(&format!("◆{txt}"), cw - 1) + " ", st(Some(T::TEXT), bg, true));
             } else {
@@ -679,7 +678,7 @@ fn ovdv_body(app: &App, r: &Research, w: usize, h: usize) -> Vec<Ln> {
     let labels: Vec<String> = if r.ovdv_delta {
         cols.iter().map(|c| DELTA_LABELS[DELTAS.iter().position(|d| d == c).unwrap()].to_string()).collect()
     } else {
-        cols.iter().map(|m| if *m == 0.0 { "ATM".into() } else { format!("{:+.0}%", m * 100.0) }).collect()
+        cols.iter().map(|m| if *m == 0.0 { "ATM".into() } else { format!("{}%", crate::model::sgn(m * 100.0, 0)) }).collect()
     };
     let cw = ((w as i64 - lab_w as i64 - side_w as i64 - 2).div_euclid(cols.len() as i64)).clamp(4, 9) as usize;
     let picks = ovdv_picks(r, today);
@@ -1399,7 +1398,7 @@ pub fn money(v: f64) -> String {
     } else {
         crate::model::num(a, 0, true)
     };
-    format!("{}{s}", if v < 0.0 { "−" } else if v > 0.0 { "+" } else { "" })
+    crate::model::sign_on(v, s).replace('-', "−")
 }
 
 /// Python's f"{v:+,.{dp}f}".
@@ -1597,13 +1596,13 @@ fn osa_body(app: &App, r: &Research, w: usize, h: usize) -> Vec<Ln> {
     let mx = grid.iter().flatten().map(|v| v.abs()).fold(1.0, f64::max);
     let mut hdr = Ln::new().s(" ".repeat(lab_w), Style::new());
     for &dv in &vols {
-        let lab = if dv != 0.0 { format!("{:+.0} vol", dv * 100.0) } else { "vol =".into() };
+        let lab = if dv != 0.0 { format!("{} vol", crate::model::sgn(dv * 100.0, 0)) } else { "vol =".into() };
         hdr.push(rj(&lab, cw), fg(if dv == 0.0 { T::ACCENT } else { T::DIM }));
     }
     hdr.push(format!("   at {}", HORIZONS[r.osa_h]), fg(T::ACCENT));
     out.push(hdr);
     for (i, m) in moves.iter().enumerate() {
-        let lab = if *m != 0.0 { format!("{:+.0}%", m * 100.0) } else { "spot".into() };
+        let lab = if *m != 0.0 { format!("{}%", crate::model::sgn(m * 100.0, 0)) } else { "spot".into() };
         let mut t = Ln::new().s(rj(&lab, lab_w - 1) + " ", fg(if *m == 0.0 { T::ACCENT } else { T::DIM }));
         for (j, v) in grid[i].iter().enumerate() {
             let centre = *m == 0.0 && vols[j] == 0.0;
@@ -1742,7 +1741,7 @@ fn em_pending(app: &App) -> usize {
 }
 
 fn pct1(v: Option<f64>) -> String {
-    v.map(|v| format!("{:+.1}%", v * 100.0).replace('-', "−")).unwrap_or("–".into())
+    v.map(|v| format!("{}%", crate::model::sgn(v * 100.0, 1)).replace('-', "−")).unwrap_or("–".into())
 }
 
 fn em_chips(app: &App, r: &Research) -> Vec<Ln> {
@@ -2195,7 +2194,7 @@ fn etf_table(app: &App, r: &Research, snap: &HashMap<String, EtfRow>, w: usize) 
                 Some(x) if x >= 0.0 => T::UP,
                 _ => T::DOWN,
             };
-            t.push(rj(&chg.map(|x| format!("{:+.2}%", x * 100.0).replace('-', "−")).unwrap_or("–".into()), 8), st(Some(c), bg, false));
+            t.push(rj(&chg.map(|x| format!("{}%", crate::model::sgn(x * 100.0, 2)).replace('-', "−")).unwrap_or("–".into()), 8), st(Some(c), bg, false));
             t.push(rj(&aum_txt(d.aum), num), st(Some(T::DIM), bg, false));
             out.push(t);
         }
@@ -2233,7 +2232,7 @@ fn etf_detail(app: &App, r: &Research, snap: &HashMap<String, EtfRow>, w: usize,
                 .s(format!(" {:<8}", sym.chars().take(8).collect::<String>()), fg(T::TEXT))
                 .s(format!("{:5.1}% ", wt * 100.0), fg(T::MUTED))
                 .s("━".repeat(n) + &" ".repeat((span + 1).saturating_sub(n)), fg(lerp(T::ACCENT, T::PANEL, 0.4)))
-                .s(rj(&m.map(|m| format!("{:+.1}%", m * 100.0).replace('-', "−")).unwrap_or("·".into()), 7), fg(match m {
+                .s(rj(&m.map(|m| format!("{}%", crate::model::sgn(m * 100.0, 1)).replace('-', "−")).unwrap_or("·".into()), 7), fg(match m {
                     None => T::DIM,
                     Some(x) if *x >= 0.0 => T::UP,
                     _ => T::DOWN,
@@ -2254,13 +2253,13 @@ fn etf_detail(app: &App, r: &Research, snap: &HashMap<String, EtfRow>, w: usize,
         return out;
     }
     let bret = priced.iter().map(|(w, r)| w * r).sum::<f64>() / cover;
-    let pct2 = |v: f64| format!("{:+.2}%", v * 100.0).replace('-', "−");
+    let pct2 = |v: f64| format!("{}%", crate::model::sgn(v * 100.0, 2)).replace('-', "−");
     let mut t = Ln::new().s(" basket 1D ", fg(T::DIM)).s(pct2(bret), st(Some(T::TEXT), None, true));
     if let Some(fret) = mv.get(&s) {
         t.push("  fund ", fg(T::DIM));
         t.push(pct2(*fret), st(Some(T::TEXT), None, true));
         t.push("  gap ", fg(T::DIM));
-        t.push(format!("{:+.0}bp", (fret - bret) * 1e4).replace('-', "−"), fg(T::ACCENT));
+        t.push(format!("{}bp", crate::model::sgn((fret - bret) * 1e4, 0)).replace('-', "−"), fg(T::ACCENT));
     }
     out.push(t);
     out.push(Ln::new().s(format!(" covers {:.0}% of the fund", cover * 100.0), fg(T::DIM)));
@@ -2286,7 +2285,7 @@ fn adr_rows<'a>(app: &'a App, r: &Research) -> (Option<&'a Vec<AdrRow>>, String)
 }
 
 fn sigma(z: f64) -> String {
-    format!("{z:+.1}σ").replace('-', "−")
+    format!("{}σ", crate::model::sgn(z, 1)).replace('-', "−")
 }
 
 fn adr_chips(app: &App, r: &Research) -> Vec<Ln> {
@@ -2454,11 +2453,11 @@ fn adr_chart(r: &AdrRow, w: usize, h: usize) -> Vec<Ln> {
     let cheap = lerp(CHEAP, T::PANEL, 0.35);
     for row in 0..ph {
         let lab = if row == 0 {
-            format!("{:+.0}", mean + span)
+            crate::model::sgn(mean + span, 0)
         } else if row == mid {
-            format!("{mean:+.0}")
+            crate::model::sgn(mean, 0)
         } else if row == ph - 1 {
-            format!("{:+.0}", mean - span)
+            crate::model::sgn(mean - span, 0)
         } else {
             String::new()
         };

@@ -33,13 +33,14 @@ pub fn db_path() -> std::path::PathBuf {
     std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".local/share/desk/iv.sqlite")
 }
 
-/// The US session the latest quotes belong to: today after 16:15 ET on a weekday, else the previous
-/// weekday (holidays not handled: a holiday run just repeats the prior close).
+/// The US session whose prices a snapshot taken now holds: today from the 09:30 ET open on a weekday
+/// (intraday until the evening run replaces it), else the previous weekday (holidays not handled: a
+/// holiday run just repeats the prior close). Before the open the quotes are still the last close.
 pub fn trading_day(now: DateTime<Utc>) -> NaiveDate {
     let et = now.with_timezone(&ET);
     let weekday = |d: NaiveDate| !matches!(d.weekday(), Weekday::Sat | Weekday::Sun);
     let mut d = et.date_naive();
-    if weekday(d) && (et.hour(), et.minute()) >= (16, 15) {
+    if weekday(d) && (et.hour(), et.minute()) >= (9, 30) {
         return d;
     }
     d -= Duration::days(1);
@@ -216,7 +217,9 @@ mod tests {
     fn trading_day_matches_python() {
         let d = |s: &str| NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap();
         assert_eq!(trading_day(et(2026, 10, 16, 16, 15)), d("2026-10-16")); // Fri after the close
-        assert_eq!(trading_day(et(2026, 10, 16, 16, 14)), d("2026-10-15"));
+        assert_eq!(trading_day(et(2026, 10, 16, 16, 14)), d("2026-10-16")); // intraday: today's prices
+        assert_eq!(trading_day(et(2026, 10, 16, 9, 30)), d("2026-10-16")); // the open
+        assert_eq!(trading_day(et(2026, 10, 16, 9, 29)), d("2026-10-15")); // before the open: last close
         assert_eq!(trading_day(et(2026, 10, 18, 23, 0)), d("2026-10-16")); // Sunday
         assert_eq!(trading_day(et(2026, 10, 19, 9, 0)), d("2026-10-16")); // Monday morning
     }

@@ -810,7 +810,7 @@ fn draw_chart_panel(buf: &mut Buffer, r: Rect, app: &App) {
     let move_txt = if spread { String::new() } else { format!("  {}", pct(chp)) };
     let mut l2 = if !s.has_quote { Ln::new() } else { Ln::new()
         .s(s.px(), fgb(T::TEXT))
-        .s(format!("  {}{}{move_txt}", if ch >= 0.0 { "+" } else { "-" }, s.px_of(ch.abs())), mvb(ch))
+        .s(format!("  {}{move_txt}", crate::model::sign_on(ch, s.px_of(ch.abs()))), mvb(ch))
         .s(format!("  {}", tf.label()), fg(T::DIM)) };
     if s.has_quote
         && let Some(e) = &s.ex
@@ -819,7 +819,7 @@ fn draw_chart_panel(buf: &mut Buffer, r: Rect, app: &App) {
         let zc = if z.abs() >= 2.0 { T::ACCENT } else { T::TEXT };
         l2.push("   ", Style::new());
         l2.push(" z ", fg_bg(T::DIM, T::RAISED));
-        l2.push(format!("{z:+.2}σ "), fg_bg(zc, T::RAISED).add_modifier(ratatui::style::Modifier::BOLD));
+        l2.push(format!("{}σ ", crate::model::sgn(z, 2)), fg_bg(zc, T::RAISED).add_modifier(ratatui::style::Modifier::BOLD));
         l2.push(format!("  1Y μ {}  σ {}", s.px_of(mu), s.px_of(sd)), fg(T::DIM));
     }
     // how old this price is, from the exchange's own clock
@@ -890,7 +890,7 @@ pub fn keystats_lines(s: &Security, legs: &[Security], w: usize) -> Vec<Ln> {
             leg_cells.push((sym.as_str(), legs.get(*li).map_or("—".into(), |l| l.px())));
         }
         if let (Some(z), Some(mu), Some(sd)) = e.z {
-            leg_cells.extend([("z 1Y", format!("{z:+.2}σ")), ("μ", s.px_of(mu)), ("σ", s.px_of(sd))]);
+            leg_cells.extend([("z 1Y", format!("{}σ", crate::model::sgn(z, 2))), ("μ", s.px_of(mu)), ("σ", s.px_of(sd))]);
         }
     }
     let cells: Vec<(&str, String)> = if s.ex.is_some() {

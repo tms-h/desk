@@ -79,7 +79,7 @@ pub fn big(x: Option<f64>, money: bool) -> String {
 pub fn pctf(x: Option<f64>, digits: usize, sign: bool) -> String {
     match x {
         None => "–".into(),
-        Some(v) if sign => format!("{:+.*}%", digits, v * 100.0),
+        Some(v) if sign => format!("{}%", crate::model::sgn(v * 100.0, digits)),
         Some(v) => format!("{:.*}%", digits, v * 100.0),
     }
 }
@@ -411,8 +411,8 @@ pub fn chips(app: &App, r: &Research) -> Vec<Ln> {
                 items.push(chip("IV30", &pctf(Some(iv), 0, false), T::ACCENT));
                 if let Some(rv) = rv20 {
                     let sp = iv - rv;
-                    crate::explain::set_worked("IV−RV", || crate::explain::iv_rv_line(iv * 100.0, rv * 100.0, &format!("{:+.0}", sp * 100.0)));
-                    items.push(chip("IV−RV", &format!("{:+.0}", sp * 100.0), if sp > 0.0 { GOOD } else { BAD }));
+                    crate::explain::set_worked("IV−RV", || crate::explain::iv_rv_line(iv * 100.0, rv * 100.0, &crate::model::sgn(sp * 100.0, 0)));
+                    items.push(chip("IV−RV", &crate::model::sgn(sp * 100.0, 0), if sp > 0.0 { GOOD } else { BAD }));
                 }
             }
             if let Some(p) = c.rv_pct {
@@ -592,7 +592,7 @@ fn hivg(h: &Hivg, w: usize, ht: usize, demo: bool) -> Vec<Ln> {
             }
             row.push(format!(" {:>5}", pctf(*v, 0, false)), fg(T::TEXT));
             if let (Some(iv), Some(v)) = (iv, v) {
-                row.push(format!(" {:+4.0}", (iv - v) * 100.0), fg(if iv > *v { GOOD } else { BAD }));
+                row.push(format!(" {:>4}", crate::model::sgn((iv - v) * 100.0, 0)), fg(if iv > *v { GOOD } else { BAD }));
             }
             out.push(row);
         }
@@ -912,7 +912,7 @@ fn fa(f: &Fa, r: &Research, w: usize, h: usize) -> (Vec<Ln>, usize) {
         if is_pct && n > back && vals[n - 1].is_some() && vals[n - 1 - back].is_some() {
             let diff = vals[n - 1].unwrap() - vals[n - 1 - back].unwrap();
             let (a, col) = arrow(Some(diff));
-            row.push(format!("{:>w$}", format!("{:+.1}pt", diff * 100.0), w = yoy_w - 2), fg(col));
+            row.push(format!("{:>w$}", format!("{}pt", crate::model::sgn(diff * 100.0, 1)), w = yoy_w - 2), fg(col));
             row.push(format!(" {a}"), fg(col));
         } else {
             let g = if n > back && !is_pct { A::growth(vals[n - 1], vals[n - 1 - back]) } else { None };
