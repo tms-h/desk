@@ -86,6 +86,16 @@ pub struct BookLeg {
     pub k: f64,
     pub expiry: Option<NaiveDate>,
     pub qty: f64,
+    /// Typed in (PNL ADD) or synced from moomoo (replaced wholesale on every sync).
+    pub src: Src,
+}
+
+/// Where a leg came from. Synced legs belong to the broker: PNL ADD/RM only change manual ones.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Src {
+    #[default]
+    Manual,
+    Moomoo,
 }
 
 const MONTHS: [&str; 12] = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
@@ -183,8 +193,8 @@ pub fn parse_leg(text: &str, today: NaiveDate) -> Result<BookLeg, String> {
     let qty = qty.filter(|q| *q != 0.0).ok_or("no quantity: +2 buys, −1 sells")?;
     let sym = sym.to_string();
     match (kind, k, expiry) {
-        (Some('S') | None, None, None) => Ok(BookLeg { sym, kind: 'S', k: 0.0, expiry: None, qty }),
-        (Some(c @ ('C' | 'P')), Some(k), Some(d)) => Ok(BookLeg { sym, kind: c, k, expiry: Some(d), qty }),
+        (Some('S') | None, None, None) => Ok(BookLeg { sym, kind: 'S', k: 0.0, expiry: None, qty, src: Src::Manual }),
+        (Some(c @ ('C' | 'P')), Some(k), Some(d)) => Ok(BookLeg { sym, kind: c, k, expiry: Some(d), qty, src: Src::Manual }),
         (Some('C' | 'P'), Some(_), None) => Err("no expiry: e.g. 20NOV26".into()),
         _ => Err("an option needs strike+C/P and expiry: 215C 20NOV26".into()),
     }
@@ -193,6 +203,9 @@ pub fn parse_leg(text: &str, today: NaiveDate) -> Result<BookLeg, String> {
 /// Add a leg; the same contract adds up its quantity (to zero = gone). The message to flash.
 pub fn book_add(book: &mut Vec<BookLeg>, leg: BookLeg) -> String {
     let key = leg.key();
+    if book.iter().any(|g| g.src == Src::Moomoo && g.key() == key) {
+        return format!("PNL: {key} is synced from moomoo; change it there (PNL SYNC to refresh)");
+    }
     if let Some(i) = book.iter().position(|g| g.key() == key) {
         book[i].qty += leg.qty;
         if book[i].qty.abs() < 1e-9 {
@@ -215,6 +228,9 @@ pub fn book_rm(book: &mut Vec<BookLeg>, arg: &str, today: NaiveDate) -> Result<S
             book.iter().position(|g| g.key() == key).ok_or(format!("not in the book: {key}"))?
         }
     };
+    if book[i].src == Src::Moomoo {
+        return Err(format!("{} is synced from moomoo; close it there (PNL SYNC to refresh)", book[i].key()));
+    }
     let g = book.remove(i);
     Ok(format!("PNL: removed {}", g.text()))
 }
@@ -233,12 +249,13 @@ fn book_from(t: &toml::Table) -> Vec<BookLeg> {
             let sym = b.get("ticker")?.as_str()?.to_uppercase();
             let qty = num(b.get("qty")?)?;
             let kind = b.get("kind").and_then(|x| x.as_str()).unwrap_or("S").chars().next()?.to_ascii_uppercase();
+            let src = if b.get("source").and_then(|x| x.as_str()) == Some("moomoo") { Src::Moomoo } else { Src::Manual };
             if kind == 'S' {
-                return Some(BookLeg { sym, kind, k: 0.0, expiry: None, qty });
+                return Some(BookLeg { sym, kind, k: 0.0, expiry: None, qty, src });
             }
             let expiry = NaiveDate::parse_from_str(b.get("expiry")?.as_str()?, "%Y-%m-%d").ok()?;
             let k = num(b.get("strike")?)?;
-            matches!(kind, 'C' | 'P').then_some(BookLeg { sym, kind, k, expiry: Some(expiry), qty })
+            matches!(kind, 'C' | 'P').then_some(BookLeg { sym, kind, k, expiry: Some(expiry), qty, src })
         })
         .collect()
 }
@@ -246,7 +263,8 @@ fn book_from(t: &toml::Table) -> Vec<BookLeg> {
 pub fn book_text(book: &[BookLeg]) -> String {
     let f = |v: f64| if v.fract() == 0.0 { format!("{v:.0}") } else { format!("{v}") };
     book.iter()
-        .map(|g| match g.expiry {
+        .map(|g| {
+            let leg = match g.expiry {
             Some(d) if g.kind != 'S' => format!(
                 "[[book]]\nticker = \"{}\"\nkind = \"{}\"\nstrike = {}\nexpiry = \"{}\"\nqty = {}",
                 g.sym,
@@ -256,6 +274,8 @@ pub fn book_text(book: &[BookLeg]) -> String {
                 f(g.qty)
             ),
             _ => format!("[[book]]\nticker = \"{}\"\nkind = \"S\"\nqty = {}", g.sym, f(g.qty)),
+            };
+            if g.src == Src::Moomoo { format!("{leg}\nsource = \"moomoo\"") } else { leg }
         })
         .collect::<Vec<_>>()
         .join("\n\n")
@@ -362,6 +382,9 @@ pub fn baseline(path: &std::path::Path, book: &[BookLeg], live: &Live, rows: &[R
     let missing: Vec<&BookLeg> = book.iter().filter(|g| !rows.iter().any(|r| r.leg == g.key())).collect();
     if missing.is_empty() {
         return;
+    }
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir); // a fresh install: `desk record` hasn't made it yet
     }
     let Ok(db) = rusqlite::Connection::open(path) else { return };
     if db.execute_batch(SCHEMA).is_err() {
@@ -511,10 +534,10 @@ pub fn sample_book() -> Vec<BookLeg> {
         first + Duration::days(off as i64 + 14)
     };
     vec![
-        BookLeg { sym: "NVDA".into(), kind: 'C', k: 215.0, expiry: Some(third_friday(1)), qty: 2.0 },
-        BookLeg { sym: "NVDA".into(), kind: 'P', k: 190.0, expiry: Some(third_friday(1)), qty: -1.0 },
-        BookLeg { sym: "NVDA".into(), kind: 'S', k: 0.0, expiry: None, qty: -100.0 },
-        BookLeg { sym: "SPY".into(), kind: 'P', k: 640.0, expiry: Some(third_friday(2)), qty: 1.0 },
+        BookLeg { sym: "NVDA".into(), kind: 'C', k: 215.0, expiry: Some(third_friday(1)), qty: 2.0, src: Src::Manual },
+        BookLeg { sym: "NVDA".into(), kind: 'P', k: 190.0, expiry: Some(third_friday(1)), qty: -1.0, src: Src::Manual },
+        BookLeg { sym: "NVDA".into(), kind: 'S', k: 0.0, expiry: None, qty: -100.0, src: Src::Manual },
+        BookLeg { sym: "SPY".into(), kind: 'P', k: 640.0, expiry: Some(third_friday(2)), qty: 1.0, src: Src::Manual },
     ]
 }
 
@@ -761,7 +784,7 @@ mod tests {
     fn parses_legs_in_any_order() {
         let today = NaiveDate::from_ymd_opt(2026, 10, 21).unwrap();
         let nov20 = NaiveDate::from_ymd_opt(2026, 11, 20);
-        let want = BookLeg { sym: "NVDA".into(), kind: 'C', k: 215.0, expiry: nov20, qty: 2.0 };
+        let want = BookLeg { sym: "NVDA".into(), kind: 'C', k: 215.0, expiry: nov20, qty: 2.0, src: Src::Manual };
         assert_eq!(parse_leg("NVDA 20NOV26 215C +2", today), Ok(want.clone()));
         assert_eq!(parse_leg("nvda +2 215c 20nov", today), Ok(want.clone()));
         assert_eq!(parse_leg("NVDA 2026-11-20 215C 2", today), Ok(want.clone()));
@@ -793,6 +816,14 @@ mod tests {
         assert!(book_rm(&mut b, "5", today).is_err());
         assert_eq!(book_rm(&mut b, "1", today).unwrap(), "PNL: removed NVDA +10");
         assert!(b.is_empty());
+        // synced legs keep their source through config.toml, and PNL ADD/RM leave them alone
+        let mut b = vec![parse_leg("AAPL +5", today).unwrap(), BookLeg { src: Src::Moomoo, ..parse_leg("NVDA 20NOV26 215C +2", today).unwrap() }];
+        let t: toml::Table = book_text(&b).parse().unwrap();
+        assert_eq!(book_from(&t), b);
+        assert!(book_text(&b).contains("source = \"moomoo\""));
+        assert!(book_add(&mut b, parse_leg("NVDA 20NOV26 215C +1", today).unwrap()).contains("synced from moomoo"));
+        assert!(book_rm(&mut b, "2", today).unwrap_err().contains("synced from moomoo"));
+        assert_eq!(b[1].qty, 2.0);
     }
 
     #[test]
@@ -813,7 +844,7 @@ mod tests {
         let path = dir.join("iv.sqlite");
         let db = rusqlite::Connection::open(&path).unwrap();
         db.execute_batch(SCHEMA).unwrap();
-        let g = BookLeg { sym: "NVDA".into(), kind: 'C', k: 215.0, expiry: NaiveDate::from_ymd_opt(2026, 11, 20), qty: 2.0 };
+        let g = BookLeg { sym: "NVDA".into(), kind: 'C', k: 215.0, expiry: NaiveDate::from_ymd_opt(2026, 11, 20), qty: 2.0, src: Src::Manual };
         let day = NaiveDate::from_ymd_opt(2026, 10, 20).unwrap();
         let s = Snap { spot: 207.1, mark: 9.85, iv: 0.382, delta: 0.52, gamma: 0.0169, theta: -0.174, vega: 0.346 };
         let at = Utc.with_ymd_and_hms(2026, 10, 20, 20, 20, 0).unwrap();

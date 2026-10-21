@@ -1,0 +1,50 @@
+
+  PNL   book P&L by greek                                                                                                                          BOOK 5 legs   moomoo offline   snap 21 Oct 07:28 ET
+ ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+ │          ▾                                                                                                                  ▸20 Oct close → live 07:28   0.00d                                     │
+ │   +$30 ┈┈┈┈┈┈                                                                                                                                                                                      │
+ │                                                                                                                             P&L             0                                                      │
+ │                                                                                                                             Δ delta         0                │                                     │
+ │                                                                                                                             Γ gamma         0                │                                     │
+ │                                                                                                                             Θ theta         0                │                                     │
+ │                                                                                                                             ν vega          0                │                                     │
+ │   +$20 ┈┈┈┈┈┈                                                                                                               ε resid         0                │                                     │
+ │                                                                                                                                                                                                    │
+ │                                                                                                                                leg                        P&L      Δ      Γ      Θ      ν      ε   │
+ │                                                                                                                              1   +5 AAPL                    0      0      ·      ·      ·      ·   │
+ │                                                                                                                              2   +2 NVDA 20NOV26 215C       0      0      0      0      0      0   │
+ │                                                                                                                              3   −1 NVDA 20NOV26 190P       0      0      0      0      0      0   │
+ │   +$10 ┈┈┈┈┈┈                                                                                                                4 −100 NVDA                    0      0      ·      ·      ·      ·   │
+ │                                                                                                                              5   +1 SPY 18DEC26 640P        0      0      0      0      0      0   │
+ │                                                                                                                                                                                                    │
+ │                                                                                                                             +5 AAPL                                                                │
+ │                                                                                                                             S          339.50 → 339.50  0.00                                       │
+ │                                                                                                                             Δ                      5.0  sh                                         │
+ │                                                                                                                                                                                                    │
+ │      0 ──────                                                                                                               skipped  4 moomoo positions not in the book                            │
+ │                                                                                                                             US.AAPL7261120C250000     +3  not 100 shares (mini or adjusted)        │
+ │                                                                                                                             AU.BHP                   +50  ASX market                               │
+ │                                                                                                                             HK.00700                +100  HK market                                │
+ │                                                                                                                             US.ESmain                 +1  futures market                           │
+ │                                                                                                                                                                                                    │
+ │   −$10 ┈┈┈┈┈┈                                                                                                                                                                                      │
+ │                                                                                                                                                                                                    │
+ │                                                                                                                                                                                                    │
+ │                                                                                                                                                                                                    │
+ │                                                                                                                                                                                                    │
+ │                                                                                                                                                                                                    │
+ │   −$20 ┈┈┈┈┈┈                                                                                                                                                                                      │
+ │                                                                                                                                                                                                    │
+ │                                                                                                                                                                                                    │
+ │                                                                                                                                                                                                    │
+ │                                                                                                                                                                                                    │
+ │                                                                                                                                                                                                    │
+ │   −$30 ┈┈┈┈┈┈                                                                                                                                                                                      │
+ │        live                                                                                                                                                                                        │
+ │                                                                                                                                                                                                    │
+ │        ■ Δ delta   ■ Γ gamma   ■ Θ theta   ■ ν vega   ■ ε resid   ▐ net                                                                                                                            │
+ │                                                                                                                                                                                                    │
+ ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  NVDA  ❯ command:  PNL ADD NVDA 20NOV26 215C +2  ·  PNL RM 1  ·  esc back
+  PNL   ←→ h l day  ↑↓ j k leg  a-z command  esc back  ? explain  F1 help  ^P search
+  moomoo offline: OpenD not running on 127.0.0.1:21111 (connection refused)                                                                                                              quotes 0m ago

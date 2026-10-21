@@ -672,6 +672,7 @@ impl App {
                 self.eco_status = status;
                 self.eco_rebuild();
             }
+            Resp::Moomoo(r) => self.on_moomoo(r),
         }
         self.notes();
     }

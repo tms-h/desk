@@ -73,6 +73,8 @@ pub enum Req {
     Iv30(String, String),
     /// The ForexFactory week (true = skip the disk cache)
     Eco(bool),
+    /// Read the moomoo positions from OpenD (read-only; runs on a blocking thread with timeouts).
+    Moomoo(std::net::SocketAddr),
 }
 
 /// One options response: every listed expiry plus the chain for the requested one.
@@ -98,6 +100,7 @@ pub enum Resp {
     Fund(String, Result<fund::Blob, String>),
     Iv30(String, Option<f64>),
     Eco(Option<Vec<Value>>, String),
+    Moomoo(Result<crate::moomoo::Synced, crate::moomoo::Fail>),
 }
 
 /// Start the data runtime on its own thread. Returns the request sender.
@@ -150,6 +153,10 @@ async fn handle(y: &Yahoo, req: Req) -> Vec<Resp> {
         Req::Eco(force) => {
             let (items, status) = crate::eco::fetch(y, force).await;
             vec![Resp::Eco(items, status)]
+        }
+        Req::Moomoo(addr) => {
+            let r = tokio::task::spawn_blocking(move || crate::moomoo::sync(addr)).await;
+            vec![Resp::Moomoo(r.unwrap_or_else(|e| Err(crate::moomoo::Fail::Refused(format!("sync crashed: {e}")))))]
         }
         Req::Quotes(syms) => {
             let q = y.quotes(&syms).await;

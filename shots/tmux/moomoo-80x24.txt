@@ -1,0 +1,24 @@
+
+  PNL   book P&L by greek                    BOOK 5 legs   moomoo 4 legs 19:28
+ ╭────────────────────────────────────────────────────────────────────────────╮
+ │          ▾                                                                 │
+ │   +$25 ┈┈┈┈┈┈                                                              │
+ │                                                                            │
+ │                                                                            │
+ │      0 ──────                                                              │
+ │                                                                            │
+ │                                                                            │
+ │   −$25 ┈┈┈┈┈┈                                                              │
+ │        live                                                                │
+ │  ▸20 Oct close → live  P&L 0  ■Δ0 ■Γ0 ■Θ0 ■ν0 ■ε0                          │
+ │  leg                        P&L      Δ      Γ      Θ      ν      ε         │
+ │    +5 AAPL                    0      0      ·      ·      ·      ·         │
+ │    +2 NVDA 20NOV26 215C       0      0      0      0      0      0         │
+ │    −1 NVDA 20NOV26 190P       0      0      0      0      0      0         │
+ │  −100 NVDA                    0      0      ·      ·      ·      ·         │
+ │  skipped  4: US.AAPL7261120C250000, AU.BHP, HK.00700, US.ESmain            │
+ │                                                                            │
+ ╰────────────────────────────────────────────────────────────────────────────╯
+  NVDA  ❯ command:  PNL ADD NVDA 20NOV26 215C +2  ·  PNL RM 1  ·  esc back
+  PNL   ←→ h l day  ↑↓ j k leg  a-z command  esc back  ? explain  F1 help
+  PNL RM: NVDA 20NOV26 215C is synced from moomoo; close it there (PNL SYNC to

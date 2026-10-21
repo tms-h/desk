@@ -183,6 +183,7 @@ pub fn main() -> anyhow::Result<i32> {
     println!("recorded {ok}/{} into {}", cfg.watchlist.len(), path.display());
     // PNL: every book leg's mark, spot, IV and greeks for the day (a quoted mark replaces the day's
     // row; a last-trade one only fills a gap, so the off-hours retry never overwrites the close)
+    sync_moomoo();
     let book = crate::pnl::load_book();
     if !book.is_empty() {
         db.execute_batch(crate::pnl::SCHEMA)?;
@@ -202,6 +203,32 @@ pub fn main() -> anyhow::Result<i32> {
     }
     // a run that only met zeroed (out-of-hours) chains isn't a failure: the other timer slot records
     Ok(if ok > 0 || zeroed > 0 { 0 } else { 1 })
+}
+
+/// moomoo: replace the book's synced legs with what OpenD holds now (manual legs untouched). OpenD
+/// offline or refusing = the saved book is snapped as it is.
+fn sync_moomoo() {
+    let addr = match crate::moomoo::configured_addr() {
+        None => return,
+        Some(Err(e)) => return println!("moomoo: {e}"),
+        Some(Ok(a)) => a,
+    };
+    let r = crate::moomoo::sync(addr);
+    let mut n = 0;
+    if let Ok(s) = &r {
+        let old = crate::pnl::load_book();
+        let (book, clash) = crate::moomoo::merge(&old, &s.legs);
+        for k in s.skipped.iter().chain(&clash) {
+            println!("moomoo skipped {} {} ({})", k.code, crate::pnl::qty_text(k.qty), k.why);
+        }
+        n = s.skipped.len() + clash.len();
+        if book != old
+            && let Err(e) = crate::pnl::save_book(&book)
+        {
+            println!("moomoo: book not saved: {e}");
+        }
+    }
+    println!("{}", crate::moomoo::summary(&r, n));
 }
 
 #[cfg(test)]
