@@ -1,0 +1,24 @@
+
+  EE   NVDA NVIDIA Corporation                        15m delayed · 13:06 ET
+ ╭────────────────────────────────────────────────────────────────────────────╮
+ │   loading…                                                                 │
+ │                                                                            │
+ │                                                                            │
+ │                                                                            │
+ │                                                                            │
+ │                                                                            │
+ │                                                                            │
+ │                                                                            │
+ │                                                                            │
+ │                                                                            │
+ │                                                                            │
+ │                                                                            │
+ │                                                                            │
+ │                                                                            │
+ │                                                                            │
+ │                                                                            │
+ │                                                                            │
+ ╰────────────────────────────────────────────────────────────────────────────╯
+  NVDA  ❯ command:  NVDA EE  ·  ANR  ·  GP  ·  esc back
+  EE   ↑↓ j k scroll  tab ANR  a-z command  esc back  ? explain  F1 help
+

@@ -3,7 +3,7 @@
 //! Mirrors desk/fund.py (which goes through yfinance) using the same Yahoo endpoints directly.
 use crate::live::{Yahoo, enc};
 use crate::options as O;
-use chrono::{DateTime, Duration, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -130,6 +130,8 @@ pub enum Blob {
     Gc(crate::market::Gc),
     Wirp(crate::market::Wirp),
     Uni(crate::market::Uni),
+    /// CONE: daily closes (2 years) for the realised-vol cone.
+    Closes(Daily),
 }
 
 /// (Yahoo timeseries type, label) per statement, as desk/fund.py STATEMENTS.
@@ -335,9 +337,20 @@ pub(crate) async fn summary(y: &Yahoo, sym: &str, modules: &str) -> Result<Value
     if r.is_null() { Err("no data".into()) } else { Ok(r.clone()) }
 }
 
+/// The last 2 years of adjusted daily closes, cut from the shared 3-year fetch (Yahoo's own "2y").
 pub async fn daily(y: &Yahoo, sym: &str) -> Result<Daily, String> {
-    let d = parse_daily(&y.chart(sym, "2y", "1d").await?);
+    let d = last_years(parse_daily(&*y.daily_bars(sym).await?), 2);
     if d.closes.len() < 2 { Err("no data".into()) } else { Ok(d) }
+}
+
+/// Keep the closes within `years` of the last one.
+pub fn last_years(mut d: Daily, years: i32) -> Daily {
+    let Some(&last) = d.dates.last() else { return d };
+    let from = last.with_year(last.year() - years).unwrap_or(last - Duration::days(365 * years as i64));
+    let n = d.dates.partition_point(|x| *x <= from);
+    d.dates.drain(..n);
+    d.closes.drain(..n);
+    d
 }
 
 pub async fn des(y: &Yahoo, sym: &str) -> Result<Des, String> {
@@ -709,6 +722,22 @@ mod tests {
             assert_eq!(d.to_string(), *wd);
             assert!((a - wa).abs() < 1e-12 && e.zip(*we).is_none_or(|(x, y)| (x - y).abs() < 1e-12) && e.is_some() == we.is_some());
         }
+    }
+
+    #[test]
+    fn last_years_cuts_by_date() {
+        let start = NaiveDate::from_ymd_opt(2023, 10, 20).unwrap();
+        let mut d = Daily::default();
+        for i in 0..1100 {
+            d.dates.push(start + Duration::days(i));
+            d.closes.push(i as f64);
+        }
+        let last = *d.dates.last().unwrap();
+        let cut = last_years(d.clone(), 2);
+        assert_eq!(*cut.dates.last().unwrap(), last);
+        assert_eq!(cut.dates[0], last.with_year(last.year() - 2).unwrap() + Duration::days(1));
+        assert_eq!(cut.dates.len(), cut.closes.len());
+        assert_eq!(last_years(Daily::default(), 2).dates.len(), 0);
     }
 
     #[test]

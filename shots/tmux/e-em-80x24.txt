@@ -2,8 +2,8 @@
   EM   NVDA NVIDIA Corporation        EARNINGS Tue 17 Nov after close   in 27d
  ╭────────────────────────────────────────────────────────────────────────────╮
  │                                                                            │
- │   ±9.4%  implied by the 220.00 straddle 20.38  ·  11-20 expiry 31d         │
- │   range 197.18 ─── 217.56 ─── 237.93     event-only ±4.5%  (IV 40 vs 35 pr │
+ │   ±9.4%  implied by the 215.00 straddle 20.45  ·  11-20 expiry 31d         │
+ │   range 196.52 ─── 216.97 ─── 237.42     event-only ±4.5%  (IV 40 vs 35 pr │
  │                                    ╭─ event-only ───────────────────────────╮
  │   LAST 8 PRINTS   avg |move| 4.0%  │ the move priced for earnings day alone │
  │                                    ╰────────────────────────────────────────╯

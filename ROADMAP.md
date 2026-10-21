@@ -44,6 +44,12 @@ Pure maths in `desk/rv/maths.py` (formulas in docstrings), golden vectors in `te
 - [x] `ADR`: 19 ADR/home pairs (Asia, India, Europe, UK, ASX): parity = home × ratio × FX, premium bp, z vs 60 days, 1y range, premium history chart, hours since the home close
 - [x] `FVD`: ES/NQ/RTY/YM vs cash on the same minute bar, fair value S·e^{(r−q)t} (bill to continuous, q from the ETF yield), rich/cheap in pts and bp, implied financing vs the bill with a 5-session chart
 - [x] `OVDV`: vol surface heatmap from OTM-only IVs, 10Δp…ATM…10Δc or K/S (m) × expiry, ATM/RR25/FLY25 per expiry, earnings expiry marked ᴱ when EM has run
+- [x] `CONE`: are options rich or cheap at each expiry? ATM IV per expiry (OVDV's 2–400 day expiries) over a
+      realised-vol cone from 2y of daily closes: min/25/median/75/max of rolling RV with window = days to
+      expiry × 252/365 trading days, x at √dte, shaded bands, IV term line (● / ◆ past earnings, red above the
+      75th percentile, green below the 25th), × RV now, wings clipped ▲▼. Card: IV, IV exE (EM's event
+      variance taken out), RV percentiles, RV now, IV pct, IV − median. ←→ h l / click / wheel pick the
+      expiry; Rust only (maths in desk/rv/maths.py, vectors tests/vectors_cone.json); `./tmux_cone.sh`
 - [x] `OSA`: scenario P&L grid (spot x vol), P&L curve now vs horizon, and net greeks for a typed position (`e` edit, `t` horizon); BS with each leg's own IV
 
 ## Known issues

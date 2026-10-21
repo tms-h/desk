@@ -293,6 +293,7 @@ impl App {
                 let r = self.research.as_mut().unwrap();
                 match func {
                     Func::Ovdv => r.ovdv_row = mv(r.ovdv_row, crate::ui_rv::ovdv_picks(r, today).len()),
+                    Func::Cone => crate::ui_rv::cone_move(r, today, d as i64),
                     Func::Adr => r.adr_cur = mv(r.adr_cur, crate::rvdata::ADR_PAIRS.len()),
                     Func::Fvd => r.fvd_cur = mv(r.fvd_cur, crate::rvdata::FVD_ROWS.len()),
                     Func::Fa => r.fa_sel = (r.fa_sel as i64 + d as i64).max(0) as usize, // clamped when drawn
@@ -351,6 +352,55 @@ mod tests {
         ev(&mut app, CLICK, find(&s, " AVGO "));
         assert_eq!(app.sec().ticker, "AVGO");
         assert_eq!(app.focus, Focus::WStrip);
+    }
+
+    #[test]
+    fn cone_keys_clicks_and_every_size() {
+        let mut app = App::new_demo(200, 50);
+        app.run_command("NVDA CONE", false);
+        let today = app.opt_today();
+        let sel = |app: &App| crate::ui_rv::cone_sel(app.research.as_ref().unwrap(), today);
+        let s = frame(&mut app, 200, 50);
+        for lab in ["RV med", "IV pct", "min–max", "window"] {
+            find(&s, lab);
+        }
+        let n = crate::ui_rv::cone_rows(&app, app.research.as_ref().unwrap()).len();
+        assert!(n >= 5, "{n} expiries");
+        let a = sel(&app);
+        app.on_key(KeyEvent::from(KeyCode::Right));
+        assert_eq!(sel(&app), (a + 1).min(n - 1));
+        app.on_key(KeyEvent::from(KeyCode::Char('h')));
+        assert_eq!(sel(&app), a);
+        for _ in 0..30 {
+            app.on_key(KeyEvent::from(KeyCode::Char('l')));
+        }
+        assert_eq!(sel(&app), n - 1, "clamped at the last expiry");
+        // click the first expiry's date label, then wheel forward one
+        let s = frame(&mut app, 200, 50);
+        let first = crate::ui_rv::short_date(crate::ui_rv::cone_rows(&app, app.research.as_ref().unwrap())[0].d);
+        let (x, y) = find(&s[s.len() - 12..], &first);
+        ev(&mut app, CLICK, (x, y + s.len() as u16 - 12));
+        assert_eq!(sel(&app), 0);
+        let s = frame(&mut app, 200, 50);
+        ev(&mut app, MouseEventKind::ScrollDown, find(&s, "RV med"));
+        assert_eq!(sel(&app), 1);
+        for (w, h) in [(120, 35), (80, 24), (60, 18), (40, 12), (24, 8)] {
+            let s = frame(&mut app, w, h);
+            if (w, h) == (80, 24) {
+                find(&s, "IV pct"); // the narrow card keeps the ranked numbers
+            }
+        }
+        // the legend lists only marks on screen: demo has no clipped marker, so no "clipped"
+        let s = frame(&mut app, 200, 50);
+        let legend = s.iter().find(|l| l.contains("min–max")).expect("legend");
+        let chart = s.iter().filter(|l| !l.contains("min–max")).cloned().collect::<Vec<_>>().join("\n");
+        for (glyphs, word) in [(&["▲", "▼"][..], "clipped"), (&["◆"], "IVᴱ"), (&["●"], "IV "), (&["×"], "RV now")] {
+            let drawn = glyphs.iter().any(|g| chart.contains(g));
+            assert_eq!(drawn, legend.contains(word), "{glyphs:?} drawn vs legend '{word}':\n{legend}");
+        }
+        app.run_command("LP ADD NVDA CONE", false);
+        frame(&mut app, 160, 45);
+        frame(&mut app, 80, 24);
     }
 
     #[test]

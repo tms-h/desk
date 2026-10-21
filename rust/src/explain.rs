@@ -217,6 +217,7 @@ pub static GLOSSARY: &[(&str, &str)] = &[
     ("RR25", "25Δ call IV − 25Δ put IV; below 0 = puts dearer"),
     ("FLY25", "avg of the 25Δ call and put IV, minus ATM IV"),
     ("IV30", "ATM IV for a constant 30 days, blended across expiries"),
+    ("loaded", "expiry chains fetched so far, of those shown"),
     ("Δ axis", "columns are deltas: 25Δp = the put with Δ −0.25"),
     ("m axis", "columns are strikes as % from the stock price"),
     ("10Δp", "IV of the put with delta −0.10"),
@@ -338,6 +339,24 @@ pub static SCOPED: &[(&str, &str, &str)] = &[
     ("SKEW", "min", "the lowest IV on this smile"),
     ("SKEW", "TERM", "ATM IV by expiry: the term structure"),
     ("SKEW", "Δ", "option delta: price change per $1 in the stock"),
+    ("CONE", "IV", "ATM implied vol of this expiry, yearly %"),
+    ("CONE", "IVᴱ", "ATM IV of an expiry past earnings: includes the event"),
+    ("CONE", "IV exE", "IVᴱ with the earnings day's variance (EM) taken out"),
+    ("CONE", "RV max", "highest realised vol of any past window this long"),
+    ("CONE", "RV 75%", "3 in 4 past windows this long realised at most this"),
+    ("CONE", "RV med", "median realised vol of past windows this long"),
+    ("CONE", "RV 25%", "1 in 4 past windows this long realised at most this"),
+    ("CONE", "RV min", "lowest realised vol of any past window this long"),
+    ("CONE", "RV now", "realised vol of the latest window this long"),
+    ("CONE", "IV pct", "share of past windows that realised at most the IV"),
+    ("CONE", "IV−med", "IV minus the median realised vol, in vol points"),
+    ("CONE", "window", "trading days per window: days to expiry × 252/365"),
+    ("CONE", "min–max", "range of realised vol over 2 years at each horizon"),
+    ("CONE", "25–75%", "middle half of past realised vols at each horizon"),
+    ("CONE", "median", "median realised vol at each horizon"),
+    ("CONE", "×", "realised vol of the latest window (RV now)"),
+    ("CONE", "hist", "daily closes behind the cone (Yahoo, up to 2 years)"),
+    ("CONE", "clipped", "a marker past the chart's range; the card has its number"),
 ];
 
 fn sep_char(c: char) -> bool {
@@ -690,10 +709,79 @@ pub fn rich_line(basis: f64, fair: f64, result: &str) -> Option<String> {
     Some(format!("basis {b} − fair {f} = {result} pt"))
 }
 
+/// CONE IV percentile: "278 of 480 windows ≤ IV: 278 ÷ 480 = 58%".
+pub fn share_line(k: usize, n: usize, result: &str) -> Option<String> {
+    (n > 0 && adds_up(k as f64 / n as f64 * 100.0, result)).then(|| format!("{k} of {n} windows ≤ IV: {k} ÷ {n} = {result}"))
+}
+
+/// Two vols in percent: "IV 39.7 − RV med 37.8 = +1.9".
+pub fn diff_line(a_name: &str, a: f64, b_name: &str, b: f64, result: &str) -> Option<String> {
+    let [a, b] = finer([(a, 1, Style::Plain, 0), (b, 1, Style::Plain, 0)], |[a, b]| a - b, result)?;
+    Some(format!("{a_name} {a} − {b_name} {b} = {result}"))
+}
+
+/// IV less the earnings day, in percent: "√(39.7² − 9.0² × 365/30) = 24.2" (event sd, days to expiry).
+pub fn ex_event_line(iv: f64, sd: f64, days: f64, result: &str) -> Option<String> {
+    let [i, s, d] = finer(
+        [(iv, 1, Style::Plain, 0), (sd, 1, Style::Plain, 1), (days, 0, Style::Plain, 2)],
+        |[i, s, d]| (i * i - s * s * 365.0 / d).sqrt(),
+        result,
+    )?;
+    Some(format!("√({i}² − {s}² × 365/{d}) = {result}"))
+}
+
+/// RV of the latest window: "21 days to 20 Oct: 1.47%/day × √252 = 23.3".
+pub fn rv_now_line(window: usize, last: &str, daily_sd: f64, result: &str) -> Option<String> {
+    let [s] = finer([(daily_sd, 2, Style::Pct, 0)], |[s]| s * 252f64.sqrt(), result)?;
+    Some(format!("{window} days to {last}: {s}/day × √252 = {result}"))
+}
+
+/// Days to expiry in trading days: "30 days × 252/365 = 20.7 → 21".
+pub fn window_line(dte: i64, window: usize) -> Option<String> {
+    let x = dte as f64 * 252.0 / 365.0;
+    let floor = if (x + 0.5) as usize == window { "" } else { " (at least 2)" };
+    Some(format!("{dte} days × 252/365 = {x:.1} → {window}{floor}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::options::bs_full;
+
+    #[test]
+    fn cone_lines_add_up_and_fit() {
+        let sq = |s: &str| -> f64 { shown(s).unwrap().0 };
+        let ex = (39.71f64 * 39.71 - 9.023 * 9.023 * 365.0 / 29.6).sqrt();
+        let l = ex_event_line(39.71, 9.023, 29.6, &format!("{ex:.1}")).unwrap();
+        let (lhs, rhs) = l.split_once(" = ").unwrap();
+        let n: Vec<f64> = lhs.split(['(', ')', ' ', '²', '/', '√']).filter_map(|w| shown(w).map(|x| x.0)).collect();
+        assert_eq!(n.len(), 4, "{l}");
+        assert!(adds_up((n[0] * n[0] - n[1] * n[1] * n[2] / n[3]).sqrt(), rhs), "{l}");
+        assert_eq!(diff_line("IV", 39.52, "RV med", 37.81, "+1.7").unwrap(), "IV 39.5 − RV med 37.8 = +1.7");
+        let l = diff_line("IV", 39.74, "RV med", 37.86, "+1.9").unwrap();
+        assert_eq!(l, "IV 39.74 − RV med 37.86 = +1.9", "39.7 − 37.9 would read 1.8: one more decimal");
+        assert!(adds_up(sq("39.74") - sq("37.86"), "+1.9"), "{l}");
+        let l = rv_now_line(21, "20 Oct", 23.3 / 252f64.sqrt(), "23.3").unwrap();
+        let s = l.split(": ").nth(1).unwrap().split('/').next().unwrap();
+        assert!(adds_up(sq(s) * 252f64.sqrt(), "23.3"), "{l}");
+        assert_eq!(share_line(278, 480, "58%").unwrap(), "278 of 480 windows ≤ IV: 278 ÷ 480 = 58%");
+        assert_eq!(share_line(278, 480, "60%"), None, "never a false =");
+        assert_eq!(diff_line("IV", 39.5, "RV med", 37.8, "+5.0"), None);
+        assert!(adds_up(278.0 / 480.0 * 100.0, "58%"));
+        assert_eq!(window_line(30, crate::rvmath::cone_window(30)).unwrap(), "30 days × 252/365 = 20.7 → 21");
+        assert_eq!(window_line(2, crate::rvmath::cone_window(2)).unwrap(), "2 days × 252/365 = 1.4 → 2 (at least 2)");
+        let long = [ex_event_line(139.71, 19.023, 92.6, "134.5"), rv_now_line(276, "20 Oct", 5.3, "84.1"), window_line(400, 276), share_line(500, 500, "100%")];
+        for l in long {
+            let l = l.expect("adds up");
+            assert!(l.chars().count() <= MAX_LINE, "{l}");
+        }
+        for s in SCOPED {
+            assert!(s.2.chars().count() <= MAX_LINE, "{}: {}", s.1, s.2);
+        }
+        let labs: Vec<&str> = tokens_in("IVᴱ  39.7  IV exE 24.2  RV 75% 44.3  IV−med +1.9  × RV now  25–75%", "CONE").iter().map(|t| t.2).collect();
+        assert_eq!(labs, ["IVᴱ", "IV exE", "RV 75%", "IV−med", "×", "RV now", "25–75%"]);
+        assert_eq!(define("CONE", "×"), Some("realised vol of the latest window (RV now)"));
+    }
 
     /// NVDA 215 strike, ~31 days, spot 218.12, IV 41.2%, live two-sided quote.
     fn card(call: bool, parity: bool) -> Card {

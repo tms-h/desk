@@ -269,6 +269,7 @@ async fn fund_task(y: Arc<Yahoo>, ui: mpsc::Sender<Msg>, key: String, func: Func
         Func::Gc => crate::market::gc_fetch(&y, &|r| send(r.map(Blob::Gc))).await,
         Func::Wirp => crate::market::wirp_fetch(&y, &|r| send(r.map(Blob::Wirp))).await,
         Func::Eqs | Func::Most => crate::market::uni_fetch(&y, &|r| send(r.map(Blob::Uni))).await,
+        Func::Cone => send(fund::daily(&y, &sym).await.map(Blob::Closes)),
         Func::Omon | Func::Skew | Func::Fwd | Func::Ovdv | Func::Osa => {}
     }
 }
@@ -279,7 +280,15 @@ pub struct Yahoo {
     pub http: wreq::Client,
     crumb: Mutex<Option<String>>,
     rate: Mutex<Option<(std::time::Instant, f64)>>,
+    /// 3 years of daily bars per symbol (adjusted and raw closes), fetched once and shared by every
+    /// screen that needs daily closes; concurrent askers wait on the one request.
+    daily: std::sync::Mutex<HashMap<String, (std::time::Instant, DailyCell)>>,
 }
+
+type DailyCell = Arc<tokio::sync::OnceCell<Result<Arc<Value>, String>>>;
+
+/// How long a daily-bar fetch is reused (the research screens' own refresh).
+const DAILY_TTL: Duration = Duration::from_secs(1800);
 
 fn f(v: &Value) -> Option<f64> {
     v.as_f64().filter(|x| x.is_finite())
@@ -296,7 +305,7 @@ impl Yahoo {
             .cookie_store(true)
             .timeout(Duration::from_secs(15))
             .build()?;
-        Ok(Yahoo { http, crumb: Mutex::new(None), rate: Mutex::new(None) })
+        Ok(Yahoo { http, crumb: Mutex::new(None), rate: Mutex::new(None), daily: Default::default() })
     }
 
     pub(crate) async fn get_json(&self, url: &str) -> Result<Value, String> {
@@ -429,6 +438,24 @@ impl Yahoo {
             }),
             ..Default::default()
         })
+    }
+
+    /// The shared 3-year daily chart for `sym` (one request per symbol per DAILY_TTL; errors are
+    /// not kept, so the next ask retries).
+    pub(crate) async fn daily_bars(&self, sym: &str) -> Result<Arc<Value>, String> {
+        let cell = {
+            let mut m = self.daily.lock().unwrap_or_else(|e| e.into_inner());
+            let fresh = m.get(sym).filter(|(at, c)| at.elapsed() < DAILY_TTL && !matches!(c.get(), Some(Err(_))));
+            match fresh {
+                Some((_, c)) => c.clone(),
+                None => {
+                    let c: DailyCell = Default::default();
+                    m.insert(sym.to_string(), (std::time::Instant::now(), c.clone()));
+                    c
+                }
+            }
+        };
+        cell.get_or_init(|| async { self.chart(sym, "3y", "1d").await.map(Arc::new) }).await.clone()
     }
 
     pub(crate) async fn chart(&self, sym: &str, range: &str, interval: &str) -> Result<Value, String> {
