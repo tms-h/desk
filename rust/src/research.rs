@@ -34,9 +34,10 @@ pub enum Func {
     Most,
     Gc,
     Wirp,
+    Pnl,
 }
 impl Func {
-    pub const ALL: [Func; 19] = [
+    pub const ALL: [Func; 20] = [
         Func::Omon,
         Func::Skew,
         Func::Hivg,
@@ -56,6 +57,7 @@ impl Func {
         Func::Most,
         Func::Gc,
         Func::Wirp,
+        Func::Pnl,
     ];
     pub fn label(self) -> &'static str {
         match self {
@@ -78,6 +80,7 @@ impl Func {
             Func::Most => "MOST",
             Func::Gc => "GC",
             Func::Wirp => "WIRP",
+            Func::Pnl => "PNL",
         }
     }
     pub fn parse(s: &str) -> Option<Func> {
@@ -88,7 +91,7 @@ impl Func {
     }
     /// Phase 4 relative-value screens (drawn by ui_rv).
     pub fn is_rv(self) -> bool {
-        matches!(self, Func::Fwd | Func::Ovdv | Func::Cone | Func::Osa | Func::Em | Func::Etf | Func::Adr | Func::Fvd) || self.is_market()
+        matches!(self, Func::Fwd | Func::Ovdv | Func::Cone | Func::Osa | Func::Em | Func::Etf | Func::Adr | Func::Fvd | Func::Pnl) || self.is_market()
     }
     /// EQS, MOST, GC, WIRP (drawn by ui_mkt): not tied to the loaded security; tab cycles them.
     pub fn is_market(self) -> bool {
@@ -116,6 +119,7 @@ impl Func {
             Func::Most => Func::Gc,
             Func::Gc => Func::Wirp,
             Func::Wirp => Func::Eqs,
+            Func::Pnl => Func::Pnl,
         }
     }
 }
@@ -196,6 +200,9 @@ pub struct Research {
     pub ovdv_delta: bool,
     /// CONE: selected expiry (index into ovdv_picks); None = the one nearest 30 days.
     pub cone_sel: Option<usize>,
+    /// PNL: selected day (index into the sessions; None = the latest) and leg (card row).
+    pub pnl_day: Option<usize>,
+    pub pnl_leg: usize,
     /// OSA: the applied position, the input line, whether it is being edited, horizon index.
     pub osa_text: Option<String>,
     pub osa_input: String,
@@ -250,6 +257,9 @@ impl Research {
         }
         if matches!(self.func, Func::Eqs | Func::Most) {
             return "UNI".into(); // one universe snapshot behind both
+        }
+        if self.func == Func::Pnl {
+            return "PNL".into(); // the whole book, whatever security is loaded
         }
         if matches!(self.func, Func::Adr | Func::Fvd) || self.func.is_market() {
             return self.func.label().into(); // one board for every security
@@ -426,6 +436,8 @@ impl App {
                     ovdv_row: 0,
                     ovdv_delta: true,
                     cone_sel: None,
+                    pnl_day: None,
+                    pnl_leg: 0,
                     osa_text: None,
                     osa_input: String::new(),
                     osa_edit: false,
@@ -492,10 +504,21 @@ impl App {
             Func::Eqs | Func::Most => Duration::from_secs(300),
             Func::Gc => Duration::from_secs(3600),
             Func::Wirp => Duration::from_secs(900),
+            Func::Pnl => Duration::from_secs(60),
             _ => FUND_TTL,
         };
         if self.opt.fund.get(&key).is_some_and(|s| s.blob.is_some() && s.at.elapsed() < ttl) {
             return;
+        }
+        if r.func == Func::Pnl && (self.demo || self.book.is_empty()) {
+            // no saved legs: the sample book, labelled SAMPLE (same sessions and attribution as a real one)
+            let blob = crate::fund::Blob::Pnl(crate::pnl::sample(Utc::now()));
+            self.opt.fund.insert(key, FundSlot { at: Instant::now(), blob: Some(blob), err: String::new() });
+            return;
+        }
+        if r.func == Func::Pnl {
+            let spec = self.book.iter().map(|g| g.text()).collect::<Vec<_>>().join("|");
+            return self.fund_want(key, Func::Pnl, spec, false);
         }
         if self.demo {
             use crate::fund::{self as F, Blob};
@@ -588,6 +611,12 @@ impl App {
         } else {
             self.fund_want(key, Func::Etf, s, false);
         }
+    }
+
+    /// The book changed: drop PNL's data (and forget a fetch of the old book) so it loads anew.
+    pub fn pnl_reload(&mut self) {
+        self.opt.fund.remove("PNL");
+        self.opt.fund_inflight.remove("PNL");
     }
 
     /// Ask the data thread for one research blob unless it is in flight.
@@ -842,7 +871,7 @@ impl App {
     }
 
     fn research_tick_one(&mut self, now: Instant) {
-        if self.research.as_ref().is_some_and(|r| matches!(r.func, Func::Etf | Func::Adr | Func::Fvd) || r.func.is_market()) {
+        if self.research.as_ref().is_some_and(|r| matches!(r.func, Func::Etf | Func::Adr | Func::Fvd | Func::Pnl) || r.func.is_market()) {
             return self.fund_load(); // refetches only what is older than its TTL
         }
         let Some(r) = self.research.as_mut() else { return };
@@ -858,6 +887,10 @@ impl App {
     }
 
     pub(crate) fn set_expiry(&mut self, d: i32) {
+        if self.research.as_ref().is_some_and(|r| r.func == Func::Pnl) {
+            let n = crate::ui_pnl::counts(self).0;
+            return crate::ui_pnl::move_day(self.research.as_mut().unwrap(), n, d as i64);
+        }
         let Some(r) = self.research.as_mut() else { return };
         if r.expiries.is_empty() {
             return;
@@ -902,6 +935,7 @@ impl App {
     /// Keys while a research screen is up and the command line is not focused. True when handled.
     pub fn research_key(&mut self, k: KeyEvent) -> bool {
         let today = self.opt_today();
+        let pnl_n = if self.research.as_ref().is_some_and(|r| r.func == Func::Pnl) { crate::ui_pnl::counts(self) } else { (0, 0) };
         let Some(r) = self.research.as_mut() else { return false };
         let ctrl = k.modifiers.contains(KeyModifiers::CONTROL);
         let func = r.func;
@@ -980,6 +1014,10 @@ impl App {
             KeyCode::Left | KeyCode::Up | KeyCode::Char('h') | KeyCode::Char('k') if func == Func::Cone && !ctrl => crate::ui_rv::cone_move(r, today, -1),
             KeyCode::Right | KeyCode::Down | KeyCode::Char('l') | KeyCode::Char('j') if func == Func::Cone && !ctrl => crate::ui_rv::cone_move(r, today, 1),
             KeyCode::Char('t') if func == Func::Osa && !ctrl => r.osa_h = (r.osa_h + 1) % 3,
+            KeyCode::Left | KeyCode::Char('h') if func == Func::Pnl && !ctrl => crate::ui_pnl::move_day(r, pnl_n.0, -1),
+            KeyCode::Right | KeyCode::Char('l') if func == Func::Pnl && !ctrl => crate::ui_pnl::move_day(r, pnl_n.0, 1),
+            KeyCode::Up | KeyCode::Char('k') if func == Func::Pnl && !ctrl => r.pnl_leg = r.pnl_leg.min(pnl_n.1.saturating_sub(1)).saturating_sub(1),
+            KeyCode::Down | KeyCode::Char('j') if func == Func::Pnl && !ctrl => r.pnl_leg = (r.pnl_leg + 1).min(pnl_n.1.saturating_sub(1)),
             KeyCode::Up | KeyCode::Char('k') if func == Func::Adr && !ctrl => {
                 let r = self.research.as_mut().unwrap();
                 r.adr_cur = r.adr_cur.saturating_sub(1);

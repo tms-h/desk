@@ -193,7 +193,7 @@ fn chip(label: &str, value: &str, colour: Color) -> Ln {
 
 /// The loaded security's freshness chip, on screens about one security (not EQS/ETF/ADR/FVD lists).
 pub(crate) fn fresh_chip(app: &App, r: &Research) -> Option<Ln> {
-    if r.func.is_market() || matches!(r.func, Func::Etf | Func::Adr | Func::Fvd) {
+    if r.func.is_market() || matches!(r.func, Func::Etf | Func::Adr | Func::Fvd | Func::Pnl) {
         return None;
     }
     ui::fresh_label(app, r.sec).map(|(t, c)| ui::fresh_chip(&t, c))
@@ -305,6 +305,7 @@ fn draw_head(buf: &mut Buffer, rr: Rect, app: &App, r: &Research) {
         Func::Etf => "  premium / discount to NAV",
         Func::Adr => "  ADR vs home listing",
         Func::Fvd => "  index futures fair value",
+        Func::Pnl => "  book P&L by greek",
         f if f.is_market() => crate::ui_mkt::label(f),
         _ => "",
     };
@@ -333,7 +334,9 @@ fn draw_cmdline(buf: &mut Buffer, rr: Rect, app: &App, r: &Research) {
     if focused {
         ln.push(" ", fg_bg(T::BG, T::ACCENT));
     }
-    if app.cmd.is_empty() && r.func.is_market() {
+    if app.cmd.is_empty() && r.func == Func::Pnl {
+        ln.push("command:  PNL ADD NVDA 20NOV26 215C +2  ·  PNL RM 1  ·  esc back", fg(T::DIM));
+    } else if app.cmd.is_empty() && r.func.is_market() {
         ln.push(format!("command:  EQS · MOST · GC · WIRP · {} GP · esc back", sec.ticker), fg(T::DIM));
     } else if app.cmd.is_empty() {
         ln.push(format!("command:  {} {}  ·  {}  ·  GP  ·  esc back", sec.ticker, r.func.label(), r.func.swap().label()), fg(T::DIM));

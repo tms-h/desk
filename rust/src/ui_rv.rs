@@ -243,6 +243,7 @@ pub fn hints(func: Func) -> Vec<(&'static str, &'static str)> {
         Func::Fwd => vec![("[ ]", "expiry"), ("↑↓ j k", "scroll"), ("0", "ATM"), ("tab", "OMON"), ("a-z", "command"), ("esc", "back")],
         Func::Ovdv => vec![("↑↓ j k", "expiry"), ("m", "delta/moneyness"), ("tab", "SKEW"), ("a-z", "command"), ("esc", "back")],
         Func::Cone => vec![("←→ h l", "expiry"), ("tab", "OVDV"), ("a-z", "command"), ("esc", "back")],
+        Func::Pnl => crate::ui_pnl::hints(),
         Func::Osa => vec![("e", "edit position"), ("t", "horizon"), ("⏎", "apply"), ("a-z", "command"), ("esc", "back")],
         Func::Fvd => vec![("↑↓ j k", "contract"), ("a-z", "command"), ("esc", "back")],
         f if f.is_market() => crate::ui_mkt::hints(f),
@@ -258,6 +259,7 @@ pub fn chips(app: &App, r: &Research) -> Vec<Ln> {
         Func::Fwd => fwd_chips(app, r),
         Func::Ovdv => ovdv_chips(app, r),
         Func::Cone => cone_chips(app, r),
+        Func::Pnl => crate::ui_pnl::chips(app),
         Func::Osa => osa_chips(app, r),
         Func::Em => em_chips(app, r),
         Func::Etf => etf_chips(app, r),
@@ -273,6 +275,9 @@ pub fn draw(buf: &mut Buffer, a: Rect, app: &App, r: &Research) {
     let (w, h) = (a.width as usize, a.height as usize);
     if w < 20 || h < 3 {
         return;
+    }
+    if r.func == Func::Pnl {
+        return crate::ui_pnl::draw(buf, a, app, r);
     }
     let lines = match r.func {
         Func::Fwd => fwd_body(app, r, w, h),
@@ -1403,7 +1408,9 @@ fn signed_commas(v: f64, dp: usize) -> String {
     let (sign, rest) = s.split_at(1);
     let (int, frac) = rest.split_once('.').map(|(a, b)| (a, format!(".{b}"))).unwrap_or((rest, String::new()));
     let n = int.len();
-    let mut o = String::from(sign);
+    // a value that rounds to zero has no sign: "0.00", never "+0.00" / "-0.00"
+    let zero = rest.bytes().all(|b| b == b'0' || b == b'.');
+    let mut o = String::from(if zero { "" } else { sign });
     for (i, c) in int.chars().enumerate() {
         if i > 0 && (n - i) % 3 == 0 {
             o.push(',');

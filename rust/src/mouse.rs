@@ -281,6 +281,11 @@ impl App {
         let today = self.opt_today();
         let Some(func) = self.research.as_ref().map(|r| r.func) else { return };
         match func {
+            Func::Pnl => {
+                let n = crate::ui_pnl::counts(self).1;
+                let r = self.research.as_mut().unwrap();
+                r.pnl_leg = mv(r.pnl_leg, n);
+            }
             Func::Omon => self.move_strike(d),
             Func::Eqs | Func::Most => self.mkt_step(d),
             Func::Etf => self.etf_move(d as i64),

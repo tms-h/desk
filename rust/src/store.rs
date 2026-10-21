@@ -48,6 +48,11 @@ fn write_table(header: &str, block: &str) -> std::io::Result<String> {
     Ok(path.display().to_string())
 }
 
+/// Replace every `[[header]]` table in config.toml with `block` (the PNL book).
+pub fn write_table_pub(header: &str, block: &str) -> std::io::Result<String> {
+    write_table(header, block)
+}
+
 fn q(s: &str) -> String {
     format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
 }

@@ -180,6 +180,25 @@ pub fn main() -> anyhow::Result<i32> {
         );
     }
     println!("recorded {ok}/{} into {}", cfg.watchlist.len(), path.display());
+    // PNL: every book leg's mark, spot, IV and greeks for the day (a quoted mark replaces the day's
+    // row; a last-trade one only fills a gap, so the off-hours retry never overwrites the close)
+    let book = crate::pnl::load_book();
+    if !book.is_empty() {
+        db.execute_batch(crate::pnl::SCHEMA)?;
+        let now = Utc::now();
+        let mut n = 0;
+        for (g, r) in rt.block_on(crate::pnl::marks(&y, &book)) {
+            match r {
+                Ok((s, quoted)) => {
+                    crate::pnl::write_snap(&db, trading_day(now), &g, now, &s, quoted)?;
+                    n += 1;
+                    println!("{:24} mark {:.2}  spot {:.2}  iv {:.1}%{}", g.key(), s.mark, s.spot, s.iv * 100.0, if quoted { "" } else { "  (last trade)" });
+                }
+                Err(e) => println!("{:24} {e}", g.key()),
+            }
+        }
+        println!("PNL: snapped {n}/{} legs", book.len());
+    }
     // a run that only met zeroed (out-of-hours) chains isn't a failure: the other timer slot records
     Ok(if ok > 0 || zeroed > 0 { 0 } else { 1 })
 }

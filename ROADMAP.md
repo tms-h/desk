@@ -50,6 +50,21 @@ Pure maths in `desk/rv/maths.py` (formulas in docstrings), golden vectors in `te
       75th percentile, green below the 25th), × RV now, wings clipped ▲▼. Card: IV, IV exE (EM's event
       variance taken out), RV percentiles, RV now, IV pct, IV − median. ←→ h l / click / wheel pick the
       expiry; Rust only (maths in desk/rv/maths.py, vectors tests/vectors_cone.json); `./tmux_cone.sh`
+- [x] `PNL`: daily P&L attribution for a saved book of option and stock legs. One stacked bar per session
+      (Δ delta, Γ gamma, Θ theta, ν vega, ε residual in fixed colours, gains up and losses down) with a
+      green/red net bar beside it; the last column is the latest snapshot against live marks. Card: the day's
+      P&L and parts with bars, every leg (P&L Δ Γ Θ ν ε in $), and the selected leg's S/IV/mark moves and
+      start-of-period greeks in position units, each written with just enough decimals that greek × move =
+      its column. Book in config.toml `[[book]]`: `PNL ADD NVDA 20NOV26 215C +2` (same contract adds up),
+      `PNL ADD NVDA +100` (shares), `PNL RM 2` / `PNL RM NVDA 20NOV26 215C`. Snapshots (mark, spot, IV,
+      per-share greeks, qty) go in iv.sqlite table `pnl`, written by `desk record` after the close (a
+      quoted mark replaces the day's row, a last-trade one only fills a gap) and once when a leg is first
+      seen, so a new leg has a "today" at once. Empty book (or `--demo`): a SAMPLE book run through the same
+      code. Cross terms (vanna ΔS·ΔIV, volga ΔIV²) stay in the residual: on ordinary days they are a few
+      dollars, under the bid/ask noise in the marks; only a crash day (spot −7%, IV +12) makes vanna
+      bar-sized, and the residual bar shows it then. ←→ h l day, ↑↓ j k leg, click a bar/date/leg, wheel;
+      `?` explains every label with worked lines that add up. Maths in desk/pnl.py, vectors
+      tests/vectors_pnl.json (`python -m tests.vectors_pnl`); `./tmux_pnl.sh`
 - [x] `OSA`: scenario P&L grid (spot x vol), P&L curve now vs horizon, and net greeks for a typed position (`e` edit, `t` horizon); BS with each leg's own IV
 
 ## Known issues
