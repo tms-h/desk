@@ -26,6 +26,7 @@ pub const FUNCS: &[(&str, &str)] = &[
     ("OVDV", "implied vol surface heatmap: delta or moneyness x expiry, RR and fly"),
     ("CONE", "vol cone: ATM IV per expiry over 2y of realised-vol percentiles"),
     ("OSA", "scenario P&L (spot x vol) and greeks for a typed position"),
+    ("PNL", "daily P&L split into delta, gamma, theta, vega; PNL ADD NVDA 20NOV26 215C +2, PNL RM 1"),
     ("EM", "earnings implied move vs past reactions; watchlist earnings calendar"),
     ("ETF", "ETF premium/discount to NAV, top-holdings basket check"),
     ("ADR", "ADR vs home listing parity: premium bp, z-score vs history"),
@@ -202,6 +203,8 @@ pub struct App {
     pub eco_rows: Vec<crate::eco::Row>,
     pub eco_next_fetch: Instant,
     pub eco_next_build: Instant,
+    /// PNL: the saved book (config.toml [[book]]); demo keeps an empty one (the sample shows).
+    pub book: Vec<crate::pnl::BookLeg>,
 }
 
 impl App {
@@ -281,6 +284,7 @@ impl App {
             eco_rows: if demo { crate::eco::demo_rows() } else { vec![] },
             eco_next_fetch: Instant::now(),
             eco_next_build: Instant::now(),
+            book: if demo { vec![] } else { crate::pnl::load_book() },
         }
     }
 
@@ -824,6 +828,12 @@ impl App {
             return true;
         }
         self.alrt = None; // any other command leaves the alert list
+        if toks[0] == "PNL" && matches!(toks.get(1), Some(&"ADD") | Some(&"RM") | Some(&"DEL")) {
+            let m = self.pnl_command(raw);
+            self.open_research(crate::research::Func::Pnl, self.sel);
+            self.flash_msg(m);
+            return true;
+        }
         if self.lp.is_some() && self.lp_command(raw) {
             self.cmd.clear();
             self.completions.clear();
@@ -956,7 +966,7 @@ impl App {
             }
             "HELP" => self.help(),
             "OMON" | "SKEW" | "HIVG" | "DES" | "FA" | "EE" | "ANR" | "FWD" | "OVDV" | "CONE" | "OSA" | "EM" | "ETF" | "ADR" | "FVD" | "EQS" | "MOST" | "GC"
-            | "WIRP" => {
+            | "WIRP" | "PNL" => {
                 if let Some(f) = crate::research::Func::parse(&func) {
                     self.open_research(f, self.sel);
                 }
@@ -980,6 +990,34 @@ impl App {
         let msg = format!("{} {} {}", self.sec().ticker, func, args.join(" "));
         self.flash_msg(msg.trim().to_string());
         true
+    }
+
+    /// `PNL ADD NVDA 20NOV26 215C +2`, `PNL RM 2` / `PNL RM NVDA 20NOV26 215C`: change the saved book.
+    pub fn pnl_command(&mut self, raw: &str) -> String {
+        let up = raw.trim().to_uppercase();
+        let rest = up.strip_prefix("PNL").unwrap_or(&up).trim_start();
+        let (verb, arg) = rest.split_once(' ').unwrap_or((rest, ""));
+        let today = self.opt_today();
+        let mut msg = match verb {
+            "ADD" => match crate::pnl::parse_leg(arg, today) {
+                Ok(g) => crate::pnl::book_add(&mut self.book, g),
+                Err(e) => return format!("PNL ADD: {e}"),
+            },
+            _ => match crate::pnl::book_rm(&mut self.book, arg, today) {
+                Ok(m) => m,
+                Err(e) => return format!("PNL RM: {e}"),
+            },
+        };
+        if self.demo {
+            msg += "  (demo: not saved, sample shown)";
+        } else if let Err(e) = crate::pnl::save_book(&self.book) {
+            msg += &format!("  (not saved: {e})");
+        }
+        self.pnl_reload();
+        if let Some(r) = self.research.as_mut().filter(|r| r.func == crate::research::Func::Pnl) {
+            r.pnl_day = None;
+        }
+        msg
     }
 
     // ---------------------------------------------------------------- modals

@@ -383,7 +383,7 @@ pub fn body(app: &App, r: &Research, w: usize, h: usize) -> Vec<Ln> {
 // ---------------------------------------------------------------- GC
 
 fn bp(x: Option<f64>) -> String {
-    x.map(|v| format!("{v:+.0}")).unwrap_or("–".into())
+    x.map(|v| crate::model::sgn(v, 0)).unwrap_or("–".into())
 }
 
 fn gc_body(d: &Gc, w: usize, h: usize) -> Vec<Ln> {
@@ -481,21 +481,21 @@ fn gc_body(d: &Gc, w: usize, h: usize) -> Vec<Ln> {
         out.push(Ln::new());
         let mut t = Ln::new()
             .s(" 2s10s ", st(Some(T::BG), Some(T::ACCENT), true))
-            .s(format!(" {:+.0}bp ", ss.now), st(Some(T::ACCENT), None, true));
+            .s(format!(" {}bp ", crate::model::sgn(ss.now, 0)), st(Some(T::ACCENT), None, true));
         if ss.now < 0.0 {
             t.push("inverted ", fg(T::DOWN));
         }
         for (v, lab) in [(ss.m1, "1M"), (ss.y1, "1Y")] {
             if let Some(v) = v {
                 t.push(format!("  {lab} "), fg(T::DIM));
-                t.push(format!("{v:+.0}"), fg(T::MUTED));
+                t.push(crate::model::sgn(v, 0), fg(T::MUTED));
             }
         }
         let sw = (w as i64 - t.width() as i64 - 12).max(10) as usize;
         let vals: Vec<f64> = d.s2s10.iter().map(|x| x.1).collect();
         t.push("   ", Style::new());
         t.push(spark(&vals, sw), fg(T::ACCENT));
-        t.push(format!(" {:+.0}…{:+.0}", ss.lo, ss.hi), fg(T::DIM));
+        t.push(format!(" {}…{}", crate::model::sgn(ss.lo, 0), crate::model::sgn(ss.hi, 0)), fg(T::DIM));
         out.push(t);
     }
     out
@@ -554,7 +554,7 @@ fn wirp_next(d: &Wirp, meet: Option<NaiveDate>, today: NaiveDate, w: usize, meet
         Ln::new()
             .s(" implied after ", fg(T::DIM))
             .s(format!("{post:.3}%"), st(Some(T::ACCENT), None, true))
-            .s(format!("  {mv:+.1}bp"), fg(if post > effr { T::UP } else if post < effr { T::DOWN } else { T::MUTED }))
+            .s(format!("  {}bp", crate::model::sgn(mv, 1)), fg(if post > effr { T::UP } else if post < effr { T::DOWN } else { T::MUTED }))
             .s(format!(" vs EFFR {effr:.2}"), fg(T::DIM))
             .s(format!("   from {src}"), fg(T::DIM)),
     );
@@ -594,7 +594,7 @@ fn wirp_path(d: &Wirp, w: usize, rows: usize, meetings: &[NaiveDate]) -> Vec<Ln>
             line.push(if *x > 0.0 { hbar(x / span, right) } else { " ".repeat(right) }, fg(up));
         }
         let c = if *x < -0.5 { T::DOWN } else if *x > 0.5 { T::UP } else { T::MUTED };
-        line.push(format!(" {x:+5.1}"), st(Some(c), None, true));
+        line.push(format!(" {:>5}", crate::model::sgn(*x, 1)), st(Some(c), None, true));
         line.push(format!("  {:.3}%", d.implied[k]), fg(T::MUTED));
         out.push(line);
     }
@@ -650,7 +650,7 @@ fn eqs_tiles(all: &[Row], s: &EqsState, w: usize) -> Ln {
     let sel = sector_opt(s.f[1]);
     let mut t = Ln::new();
     for (a, sec) in avg {
-        let label = format!(" {sec} {a:+.1} ");
+        let label = format!(" {sec} {} ", crate::model::sgn(a, 1));
         if t.width() + label.chars().count() + 1 > w {
             break;
         }
@@ -659,7 +659,7 @@ fn eqs_tiles(all: &[Row], s: &EqsState, w: usize) -> Ln {
         } else {
             let bg = heat_bg(a, 2.0);
             t.push(format!(" {sec} "), st(Some(T::TEXT), Some(bg), false));
-            t.push(format!("{a:+.1} "), st(Some(if a >= 0.0 { T::UP } else { T::DOWN }), Some(bg), true));
+            t.push(format!("{} ", crate::model::sgn(a, 1)), st(Some(if a >= 0.0 { T::UP } else { T::DOWN }), Some(bg), true));
         }
         t.push(" ", Style::new());
     }
@@ -767,7 +767,7 @@ fn eqs_row(r: &Row, cols: &[(&str, usize)], sel: bool, cap_hi: f64, tmax: f64) -
             "chg" => {
                 let x = r.chg;
                 let b = if sel { bg } else { Some(heat_bg(x, 4.0)) };
-                t.push(rpad(&format!("{x:+.2}%"), wd - 1) + " ", st(Some(if x >= 0.0 { T::UP } else { T::DOWN }), b, true));
+                t.push(rpad(&format!("{}%", crate::model::sgn(x, 2)), wd - 1) + " ", st(Some(if x >= 0.0 { T::UP } else { T::DOWN }), b, true));
             }
             "chgbar" => {
                 // diverging bar, ±5% full scale
@@ -893,7 +893,7 @@ fn most_pane(i: usize, rows: &[&Row], s: &MostState, pw: usize, n: usize) -> Vec
         }
         t.push(rpad(&price(r, false), px_w - 1) + " ", st(Some(T::TEXT), bg, false));
         let x = r.chg;
-        t.push(rpad(&format!("{x:+.2}%"), chg_w - 1) + " ", st(Some(if x >= 0.0 { T::UP } else { T::DOWN }), bg.or(Some(heat_bg(x, 5.0))), true));
+        t.push(rpad(&format!("{}%", crate::model::sgn(x, 2)), chg_w - 1) + " ", st(Some(if x >= 0.0 { T::UP } else { T::DOWN }), bg.or(Some(heat_bg(x, 5.0))), true));
         if i == 0 {
             // sqrt: the leader doesn't flatten the rest
             let frac = if scale > 0.0 { (r.turnover / scale).sqrt() } else { 0.0 };

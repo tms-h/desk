@@ -1,5 +1,5 @@
 [Unit]
-Description=desk: record implied-vol snapshot for the watchlist (for HIVG)
+Description=desk: record implied-vol snapshot for the watchlist (HIVG) and the PNL book legs
 Wants=network-online.target
 After=network-online.target
 

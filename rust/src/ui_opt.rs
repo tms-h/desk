@@ -193,7 +193,7 @@ fn chip(label: &str, value: &str, colour: Color) -> Ln {
 
 /// The loaded security's freshness chip, on screens about one security (not EQS/ETF/ADR/FVD lists).
 pub(crate) fn fresh_chip(app: &App, r: &Research) -> Option<Ln> {
-    if r.func.is_market() || matches!(r.func, Func::Etf | Func::Adr | Func::Fvd) {
+    if r.func.is_market() || matches!(r.func, Func::Etf | Func::Adr | Func::Fvd | Func::Pnl) {
         return None;
     }
     ui::fresh_label(app, r.sec).map(|(t, c)| ui::fresh_chip(&t, c))
@@ -225,7 +225,7 @@ pub(crate) fn chips(app: &App, r: &Research, room: usize) -> Ln {
     if let Some(ch) = ch {
         let atm = O::fit_atm(ch).filter(|v| *v != 0.0);
         items.push(chip("ATM IV", &atm.map(|a| format!("{:.0}%", a * 100.0)).unwrap_or("–".into()), T::ACCENT));
-        let rr = O::rr25(ch).map(|v| format!("{:+.1}", v * 100.0).replace('-', "−")).unwrap_or("–".into());
+        let rr = O::rr25(ch).map(|v| crate::model::sgn(v * 100.0, 1).replace('-', "−")).unwrap_or("–".into());
         if let (Some(c), Some(p)) = (O::iv_at_delta(ch, 0.25, true), O::iv_at_delta(ch, -0.25, false)) {
             crate::explain::set_worked("RR", || crate::explain::rr_line(c * 100.0, p * 100.0, 0, &rr));
         }
@@ -305,6 +305,7 @@ fn draw_head(buf: &mut Buffer, rr: Rect, app: &App, r: &Research) {
         Func::Etf => "  premium / discount to NAV",
         Func::Adr => "  ADR vs home listing",
         Func::Fvd => "  index futures fair value",
+        Func::Pnl => "  book P&L by greek",
         f if f.is_market() => crate::ui_mkt::label(f),
         _ => "",
     };
@@ -333,7 +334,9 @@ fn draw_cmdline(buf: &mut Buffer, rr: Rect, app: &App, r: &Research) {
     if focused {
         ln.push(" ", fg_bg(T::BG, T::ACCENT));
     }
-    if app.cmd.is_empty() && r.func.is_market() {
+    if app.cmd.is_empty() && r.func == Func::Pnl {
+        ln.push("command:  PNL ADD NVDA 20NOV26 215C +2  ·  PNL RM 1  ·  esc back", fg(T::DIM));
+    } else if app.cmd.is_empty() && r.func.is_market() {
         ln.push(format!("command:  EQS · MOST · GC · WIRP · {} GP · esc back", sec.ticker), fg(T::DIM));
     } else if app.cmd.is_empty() {
         ln.push(format!("command:  {} {}  ·  {}  ·  GP  ·  esc back", sec.ticker, r.func.label(), r.func.swap().label()), fg(T::DIM));
@@ -817,15 +820,15 @@ fn card_fmt(key: &str, c: &Card) -> String {
             }
         },
         "iv" => c.iv.map(|v| format!("{:.1}%", v * 100.0)).unwrap_or_else(dash),
-        "delta" => g.map(|g| format!("{:+.2}", g.delta)).unwrap_or_else(dash),
+        "delta" => g.map(|g| crate::model::sgn(g.delta, 2)).unwrap_or_else(dash),
         "gamma" => g.map(|g| format!("{:.4}", g.gamma)).unwrap_or_else(dash),
-        "theta" => g.map(|g| format!("{:+.2}", g.theta)).unwrap_or_else(dash),
+        "theta" => g.map(|g| crate::model::sgn(g.theta, 2)).unwrap_or_else(dash),
         "vega" => g.map(|g| format!("{:.2}", g.vega)).unwrap_or_else(dash),
-        "rho" => g.map(|g| format!("{:+.2}", g.rho)).unwrap_or_else(dash),
+        "rho" => g.map(|g| crate::model::sgn(g.rho, 2)).unwrap_or_else(dash),
         "oi" => c.oi.map(compact).unwrap_or_else(dash),
         "vol" => c.vol.map(compact).unwrap_or_else(dash),
         "be" => px_opt(c.be),
-        "be_pct" => c.be_pct.map(|v| format!("{v:+.1}%")).unwrap_or_else(dash),
+        "be_pct" => c.be_pct.map(|v| format!("{}%", crate::model::sgn(v, 1))).unwrap_or_else(dash),
         "lot" => c.lot.map(|v| format!("${}", crate::model::num(v, 0, true))).unwrap_or_else(dash),
         _ => dash(),
     }
@@ -1268,9 +1271,9 @@ fn smile_plot(buf: &mut Buffer, x: u16, y: u16, w: usize, ph: usize, app: &App, 
             if t.abs() < 1e-9 {
                 "0%".into()
             } else if (t - t.round()).abs() > 1e-6 {
-                format!("{t:+.1}%")
+                format!("{}%", crate::model::sgn(t, 1))
             } else {
-                format!("{t:+.0}%")
+                format!("{}%", crate::model::sgn(t, 0))
             }
         } else {
             strike((t * 100.0).round() / 100.0)

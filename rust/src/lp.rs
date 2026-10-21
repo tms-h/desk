@@ -5,7 +5,7 @@ pub const MAX_PANELS: usize = 4;
 /// An options / ETF market maker's screen: chain, smile, ETF premium to NAV, Fed odds.
 pub const DEFAULT_LAYOUT: [&str; 4] = ["NVDA OMON", "NVDA SKEW", "SPY ETF", "WIRP"];
 /// Functions about the market, not one security (no ticker in the spec).
-pub const MARKET_WIDE: [&str; 10] = ["WIRP", "GC", "EQS", "MOST", "WEI", "ECO", "TOP", "ETF", "ADR", "FVD"];
+pub const MARKET_WIDE: [&str; 11] = ["WIRP", "GC", "EQS", "MOST", "WEI", "ECO", "TOP", "ETF", "ADR", "FVD", "PNL"];
 
 pub fn market_wide(f: &str) -> bool {
     MARKET_WIDE.contains(&f)

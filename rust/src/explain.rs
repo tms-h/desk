@@ -85,7 +85,7 @@ pub static TABLE: [(&str, &str, Worked); 14] = [
         greek(e, |g| format!("{} +$1 → this option {} ({} per contract)", e.sym, signed2(g.delta), signed(g.delta * MULT)))
     }),
     ("gamma", "how much Δ changes when the stock moves $1", |e| {
-        greek(e, |g| format!("{} +$1 → Δ {:+.4} ({:+.2} shares per contract)", e.sym, g.gamma, g.gamma * MULT))
+        greek(e, |g| format!("{} +$1 → Δ {} ({} shares per contract)", e.sym, crate::model::sgn(g.gamma, 4), crate::model::sgn(g.gamma * MULT, 2)))
     }),
     ("theta", "what one day of waiting costs, all else equal", |e| {
         greek(e, |g| format!("one day passes → {} per contract", signed(g.theta * MULT)))
@@ -173,12 +173,23 @@ fn greek(e: &Ex, f: impl Fn(crate::options::Greeks) -> String) -> String {
 /// $ amount with a sign: cents under $10 so small numbers don't round to nothing.
 fn signed(v: f64) -> String {
     let dp = if v.abs() >= 10.0 { 0 } else { 2 };
-    format!("{}{}", if v < 0.0 { "−" } else { "+" }, usd(v.abs(), dp))
+    sign_of(v, dp) + &usd(v.abs(), dp)
 }
 
 /// Per-share $ change with a sign, always cents.
 fn signed2(v: f64) -> String {
-    format!("{}{}", if v < 0.0 { "−" } else { "+" }, usd(v.abs(), 2))
+    sign_of(v, 2) + &usd(v.abs(), 2)
+}
+
+/// "+", "−", or nothing when `v` rounds to zero at `dp` decimals (never "+$0.00" / "−$0").
+fn sign_of(v: f64, dp: usize) -> String {
+    if format!("{:.dp$}", v.abs()).bytes().all(|b| b == b'0' || b == b'.') {
+        String::new()
+    } else if v < 0.0 {
+        "−".into()
+    } else {
+        "+".into()
+    }
 }
 
 fn usd(v: f64, dp: usize) -> String {
@@ -357,6 +368,29 @@ pub static SCOPED: &[(&str, &str, &str)] = &[
     ("CONE", "×", "realised vol of the latest window (RV now)"),
     ("CONE", "hist", "daily closes behind the cone (Yahoo, up to 2 years)"),
     ("CONE", "clipped", "a marker past the chart's range; the card has its number"),
+    ("PNL", "P&L", "what the position made: qty × 100 × change in mark"),
+    ("PNL", "Δ delta", "P&L from the stock moving: Δ × ΔS"),
+    ("PNL", "Γ gamma", "extra P&L from Δ changing as it moved: ½ × Γ × ΔS²"),
+    ("PNL", "Θ theta", "P&L from time passing: Θ × days"),
+    ("PNL", "ν vega", "P&L from IV changing: ν × ΔIV (points)"),
+    ("PNL", "ε resid", "P&L the four greeks don't explain: P&L − their sum"),
+    ("PNL", "net", "the day's P&L: the parts added up"),
+    ("PNL", "Δ", "the position moves like this many shares (at the start)"),
+    ("PNL", "Γ", "shares Δ grows by per $1 up (at the start)"),
+    ("PNL", "Θ", "$ the position loses per day passing (at the start)"),
+    ("PNL", "ν", "$ the position makes per IV point up (at the start)"),
+    ("PNL", "ε", "vanna, volga, rates, quotes moving in the spread"),
+    ("PNL", "S", "the stock: start snapshot → end, and the move ΔS"),
+    ("PNL", "IV", "the option's own IV: start → end, and ΔIV in points"),
+    ("PNL", "mark", "option mid per share (last trade if no quote)"),
+    ("PNL", "days", "calendar days between the two snapshots"),
+    ("PNL", "live", "the last snapshot against live marks now"),
+    ("PNL", "snap", "the latest daily snapshot (desk record, 16:20 ET)"),
+    ("PNL", "SAMPLE", "made-up book: add yours with PNL ADD"),
+    ("PNL", "BOOK", "legs saved in config.toml ([[book]])"),
+    ("PNL", "Σ", "P&L over the closed days shown"),
+    ("PNL", "leg", "one contract or share line in the book"),
+    ("PNL", "intraday", "ends on a snapshot taken before today's close"),
 ];
 
 fn sep_char(c: char) -> bool {
@@ -632,7 +666,7 @@ pub enum Style {
 fn style(v: f64, dp: usize, s: Style) -> String {
     match s {
         Style::Plain => format!("{v:.dp$}").replace('-', "−"),
-        Style::Signed => format!("{}{}", if v < 0.0 { "−" } else { "+" }, num(v.abs(), dp, true)),
+        Style::Signed => crate::model::signed(v, dp).replace('-', "−"),
         Style::Pct => format!("{v:.dp$}%").replace('-', "−"),
         Style::Price => format!("{}{}", if v < 0.0 { "−" } else { "" }, num(v.abs(), dp, true)),
     }
@@ -654,6 +688,33 @@ fn finer<const N: usize>(inputs: [(f64, usize, Style, usize); N], calc: impl Fn(
             continue;
         }
         if adds_up(calc(write(&extra).map(|s| shown(&s).map_or(f64::NAN, |x| x.0))), result) {
+            best = Some((total, extra));
+        }
+    }
+    best.map(|b| write(&b.1))
+}
+
+/// An input written in a screen's style.
+pub fn styled(v: f64, dp: usize, s: Style) -> String {
+    style(v, dp, s)
+}
+
+/// [`finer`] for several results that share inputs (ΔS feeds both Δ·ΔS and ½·Γ·ΔS²): the inputs
+/// written with the fewest extra decimals (0..=4 per group) for every check to add up; a "·" result
+/// (nothing there) adds up only to an exact 0. `None` when no choice makes them all add up.
+pub fn fit(inputs: &[(f64, usize, Style, usize)], checks: &[(&dyn Fn(&[f64]) -> f64, &str)]) -> Option<Vec<String>> {
+    const MAX: usize = 4;
+    let groups = inputs.iter().map(|x| x.3 + 1).max().unwrap_or(1);
+    let write = |extra: &[usize]| -> Vec<String> { inputs.iter().map(|&(v, dp, s, g)| style(v, dp + extra[g], s)).collect() };
+    let mut best: Option<(usize, Vec<usize>)> = None;
+    for code in 0..(MAX + 1).pow(groups as u32) {
+        let extra: Vec<usize> = (0..groups).map(|i| code / (MAX + 1).pow(i as u32) % (MAX + 1)).collect();
+        let total: usize = extra.iter().sum();
+        if best.as_ref().is_some_and(|b| b.0 <= total) {
+            continue;
+        }
+        let vals: Vec<f64> = write(&extra).iter().map(|s| shown(s).map_or(f64::NAN, |x| x.0)).collect();
+        if checks.iter().all(|(calc, result)| if *result == "·" { calc(&vals) == 0.0 } else { adds_up(calc(&vals), result) }) {
             best = Some((total, extra));
         }
     }

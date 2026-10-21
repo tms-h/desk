@@ -78,6 +78,8 @@ screen des   "NVDA DES"  "EV/EBITDA"
 screen fa    "NVDA FA"   "YoY"
 screen ee    "NVDA EE"   "EPS est"
 screen anr   "NVDA ANR"  "PT mean"   "RATINGS"
+screen pnl   "PNL"       "ν vega"    "P&L"
+screen pnlleg "PNL"      "mark"      "ε"
 # CONE card: each worked line adds up with "=" for the selected expiry
 if [ -z "${ONLY:-}" ] || [[ " $ONLY " == *" cone "* ]]; then
     tmux resize-window -t $S -x 200 -y 50; sleep 0.3
@@ -86,6 +88,17 @@ if [ -z "${ONLY:-}" ] || [[ " $ONLY " == *" cone "* ]]; then
         p=$(pos "$lab"); [ -z "$p" ] && { echo "SKIP worked '$lab' not on screen"; continue; }
         set -- $p; move $1 $2
         if tmux capture-pane -p -t $S | grep -A6 -F "╭─ $lab " | grep -q " = "; then echo "PASS CONE worked '$lab'"; else echo "FAIL CONE worked '$lab'"; fails=$((fails+1)); fi
+        move 1 1
+    done
+fi
+# PNL card: each worked line adds up with "=" for the selected day and leg (sample book when yours is empty)
+if [ -z "${ONLY:-}" ] || [[ " $ONLY " == *" pnl "* ]]; then
+    tmux resize-window -t $S -x 200 -y 50; sleep 0.3
+    tmux send-keys -t $S Escape; sleep 0.3; typ "PNL"; tmux send-keys -t $S Enter; sleep "${NET:-9}"
+    for lab in "P&L" "Δ delta" "Γ gamma" "Θ theta" "ν vega" "ε resid" "net" "Δ" "Γ" "Θ" "ν" "ε" "S" "IV" "mark" "days"; do
+        p=$(pos "$lab"); [ -z "$p" ] && { echo "SKIP PNL worked '$lab' not on screen"; continue; }
+        set -- $p; move $1 $2
+        if tmux capture-pane -p -t $S | grep -A6 -F "╭─ $lab " | grep -q " = "; then echo "PASS PNL worked '$lab'"; else echo "FAIL PNL worked '$lab'"; fails=$((fails+1)); fi
         move 1 1
     done
 fi

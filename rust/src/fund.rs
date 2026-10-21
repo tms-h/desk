@@ -132,6 +132,8 @@ pub enum Blob {
     Uni(crate::market::Uni),
     /// CONE: daily closes (2 years) for the realised-vol cone.
     Closes(Daily),
+    /// PNL: the book's saved snapshots and live marks.
+    Pnl(crate::pnl::Data),
 }
 
 /// (Yahoo timeseries type, label) per statement, as desk/fund.py STATEMENTS.

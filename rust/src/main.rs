@@ -23,6 +23,8 @@ mod research;
 mod resolve;
 mod rvdata;
 mod rvmath;
+mod pnl;
+mod ui_pnl;
 mod store;
 mod ui_alrt;
 mod ui_fund;
@@ -108,7 +110,7 @@ fn main() -> anyhow::Result<()> {
     let demo_mode = args.iter().any(|a| a == "--demo");
     let perf_path = args.iter().position(|a| a == "--perf").and_then(|i| args.get(i + 1)).cloned();
     if args.iter().any(|a| a == "-h" || a == "--help") {
-        println!("desk-rs [--demo] [--perf FILE] | record\n  record   save today's IV snapshot for the watchlist (HIVG history)\n  --demo   fake data, no network\n  --perf   log first-frame and per-key frame times (µs)");
+        println!("desk-rs [--demo] [--perf FILE] | record\n  record   save today's IV snapshot for the watchlist (HIVG history) and the PNL book legs\n  --demo   fake data, no network\n  --perf   log first-frame and per-key frame times (µs)");
         return Ok(());
     }
     // rustls (websocket TLS) needs one crypto provider chosen up front

@@ -226,10 +226,37 @@ pub fn num(v: f64, dec: usize, commas: bool) -> String {
     out
 }
 
-/// Signed with commas: `{:+,.0f}`.
+/// Signed with commas: `{:+,.0f}`, except that a value which rounds to zero has no sign ("0", never
+/// "+0" or "-0": a sign claims a direction the shown number doesn't have).
 pub fn signed(v: f64, dec: usize) -> String {
     let body = num(v.abs(), dec, true);
-    if v < 0.0 && body.bytes().any(|b| b.is_ascii_digit() && b != b'0') {
+    if !body.bytes().any(|b| b.is_ascii_digit() && b != b'0') {
+        body
+    } else if v < 0.0 {
+        format!("-{body}")
+    } else {
+        format!("+{body}")
+    }
+}
+
+/// `{:+.dp}` (no commas, ASCII minus), except that a value which rounds to zero has no sign: "0.0",
+/// never "+0.0" / "-0.0". Every signed number on screen goes through this or [`signed`].
+pub fn sgn(v: f64, dp: usize) -> String {
+    let s = format!("{:.dp$}", v.abs());
+    if !s.bytes().any(|b| b.is_ascii_digit() && b != b'0') {
+        s
+    } else if v < 0.0 {
+        format!("-{s}")
+    } else {
+        format!("+{s}")
+    }
+}
+
+/// `body` (|v| as shown) with v's sign in front, unless the shown body is all zeros.
+pub fn sign_on(v: f64, body: String) -> String {
+    if !body.bytes().any(|b| b.is_ascii_digit() && b != b'0') {
+        body
+    } else if v < 0.0 {
         format!("-{body}")
     } else {
         format!("+{body}")
