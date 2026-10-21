@@ -26,7 +26,7 @@ pub const FUNCS: &[(&str, &str)] = &[
     ("OVDV", "implied vol surface heatmap: delta or moneyness x expiry, RR and fly"),
     ("CONE", "vol cone: ATM IV per expiry over 2y of realised-vol percentiles"),
     ("OSA", "scenario P&L (spot x vol) and greeks for a typed position"),
-    ("PNL", "daily P&L split into delta, gamma, theta, vega; PNL ADD NVDA 20NOV26 215C +2, PNL RM 1"),
+    ("PNL", "daily P&L split into delta, gamma, theta, vega; PNL ADD NVDA 20NOV26 215C +2, PNL RM 1, PNL SYNC (moomoo)"),
     ("EM", "earnings implied move vs past reactions; watchlist earnings calendar"),
     ("ETF", "ETF premium/discount to NAV, top-holdings basket check"),
     ("ADR", "ADR vs home listing parity: premium bp, z-score vs history"),
@@ -205,6 +205,8 @@ pub struct App {
     pub eco_next_build: Instant,
     /// PNL: the saved book (config.toml [[book]]); demo keeps an empty one (the sample shows).
     pub book: Vec<crate::pnl::BookLeg>,
+    /// PNL: the moomoo sync's state (chip, skipped positions).
+    pub moomoo: crate::moomoo::State,
 }
 
 impl App {
@@ -285,6 +287,7 @@ impl App {
             eco_next_fetch: Instant::now(),
             eco_next_build: Instant::now(),
             book: if demo { vec![] } else { crate::pnl::load_book() },
+            moomoo: Default::default(),
         }
     }
 
@@ -828,6 +831,11 @@ impl App {
             return true;
         }
         self.alrt = None; // any other command leaves the alert list
+        if toks[0] == "PNL" && toks.get(1) == Some(&"SYNC") {
+            self.open_research(crate::research::Func::Pnl, self.sel);
+            self.moomoo_want(true);
+            return true;
+        }
         if toks[0] == "PNL" && matches!(toks.get(1), Some(&"ADD") | Some(&"RM") | Some(&"DEL")) {
             let m = self.pnl_command(raw);
             self.open_research(crate::research::Func::Pnl, self.sel);

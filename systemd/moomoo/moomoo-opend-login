@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# First (interactive) moomoo OpenD login. You type your password into OpenD itself (masked);
+# desk and this script never see it. Usage: moomoo-opend-login MOOMOO_ID
+#   if OpenD asks for a phone code:  req_phone_verify_code
+#                                    input_phone_verify_code -code=123456
+#   when it says the login succeeded, close this window and enable the service:
+#     systemctl --user enable --now moomoo-opend
+set -u
+D=$HOME/.local/opt/moomoo-opend
+acct=${1:?usage: moomoo-opend-login MOOMOO_ID   (your moomoo ID / login account, not a password)}
+mkdir -p "$HOME/.config/moomoo-opend"
+printf 'MOOMOO_LOGIN_ACCOUNT=%s\n' "$acct" > "$HOME/.config/moomoo-opend/account.env"
+chmod 600 "$HOME/.config/moomoo-opend/account.env"
+systemctl --user stop moomoo-opend 2>/dev/null   # one OpenD at a time on port 11111
+cd "$D" || exit 1
+echo "moomoo OpenD first login for $acct. Type your moomoo password when asked (it is masked)."
+echo "Phone code: type  req_phone_verify_code  then  input_phone_verify_code -code=NNNNNN"
+echo "When it says the login succeeded: close this window, then run"
+echo "  systemctl --user enable --now moomoo-opend"
+echo
+exec ./OpenD -cfg_file="$D/OpenD.desk.xml" -console=1 -no_monitor=1 -login_account="$acct"

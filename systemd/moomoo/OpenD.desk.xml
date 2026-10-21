@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hardened OpenD config for desk (read-only position import).
+     - API listens on loopback only (127.0.0.1:11111).
+     - No telnet port, no websocket port, no RSA key (desk speaks plain protobuf).
+     - No login_account / login_pwd here: you log in yourself, interactively.
+     The stock config shipped by moomoo is kept untouched next to this file as OpenD.xml. -->
+<moomoo_opend>
+	<ip>127.0.0.1</ip>
+	<api_port>11111</api_port>
+	<lang>en</lang>
+	<log_level>info</log_level>
+	<push_proto_type>0</push_proto_type>
+	<!-- Price alerts are not used by desk. -->
+	<price_reminder_push>0</price_reminder_push>
+	<!-- Never fight the phone app for the quote right; desk prices from Yahoo. -->
+	<auto_hold_quote_right>0</auto_hold_quote_right>
+	<future_trade_api_time_zone>UTC+8</future_trade_api_time_zone>
+	<pdt_protection>1</pdt_protection>
+	<dtcall_confirmation>1</dtcall_confirmation>
+	<!-- Deliberately absent: telnet_ip, telnet_port, websocket_ip, websocket_port,
+	     websocket_key_md5, rsa_private_key, login_account, login_pwd, login_pwd_md5. -->
+</moomoo_opend>

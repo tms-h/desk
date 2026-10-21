@@ -20,6 +20,8 @@ pub const COLS: [Color; 5] = [rgb(0x5fb3f9), rgb(0x4fd1c5), rgb(0xe8c468), rgb(0
 pub const NAMES: [&str; 5] = ["Δ delta", "Γ gamma", "Θ theta", "ν vega", "ε resid"];
 const SYMS: [&str; 5] = ["Δ", "Γ", "Θ", "ν", "ε"];
 const SAMPLE_BG: Color = rgb(0xe8c468);
+/// moomoo's orange: the chip and the numbers of legs synced from it.
+const MOOMOO: Color = rgb(0xff7a3d);
 const EIGHTHS: [&str; 9] = [" ", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
 /// Card width beside the chart; narrower windows put it below.
 const SIDE: usize = 70;
@@ -108,16 +110,53 @@ fn chip(label: &str, value: &str, c: Color) -> Ln {
 
 pub fn chips(app: &App) -> Vec<Ln> {
     let mut out = vec![];
-    let Some(d) = data(app) else { return out };
+    // moomoo before snap: at 80 columns the last chip drops, and the card repeats the snap date
+    let synced = app.book.iter().filter(|g| g.src == P::Src::Moomoo).count();
+    let mm = crate::moomoo::chip(&app.moomoo, synced).map(|(text, ok)| chip("moomoo", &text, if ok { MOOMOO } else { T::MUTED }));
+    let Some(d) = data(app) else {
+        out.extend(mm);
+        return out;
+    };
     if d.sample {
         out.push(Ln::new().s(" SAMPLE ", st(Some(T::BG), Some(SAMPLE_BG), true)));
     }
     let n = if d.sample { P::sample_book().len() } else { app.book.len() };
     out.push(chip("BOOK", &format!("{n} legs"), T::TEXT));
+    out.extend(mm);
     if let Some(last) = d.rows.iter().map(|r| r.ts).reduce(f64::max) {
         out.push(chip("snap", &et(last, "%-d %b %H:%M ET"), T::MUTED));
     }
     out
+}
+
+/// Positions moomoo holds that the book doesn't: a header, then one per line (at most `max`).
+fn skipped_lines(app: &App, w: usize, max: usize) -> Vec<Ln> {
+    let sk = &app.moomoo.skipped;
+    if sk.is_empty() || max < 2 {
+        return vec![];
+    }
+    let mut out = vec![Ln::new().s("skipped", fg(T::MUTED)).s(format!("  {} moomoo position{} not in the book", sk.len(), if sk.len() == 1 { "" } else { "s" }), fg(T::DIM))];
+    let room = max - 1;
+    for (i, k) in sk.iter().enumerate().take(room) {
+        if i + 1 == room && sk.len() > room {
+            out.push(crate::ui_rv::dim(&format!("… {} more (desk-rs moomoo lists all)", sk.len() - i)));
+            break;
+        }
+        let line = format!("{:<22} {:>5}  {}", k.code, P::qty_text(k.qty), k.why);
+        out.push(Ln::new().s(crate::ui::fit(&line, w), fg(T::DIM)));
+    }
+    out
+}
+
+/// The same in one line, for the narrow layout.
+fn skipped_line(app: &App, w: usize) -> Option<Ln> {
+    let sk = &app.moomoo.skipped;
+    if sk.is_empty() {
+        return None;
+    }
+    let codes = sk.iter().map(|k| k.code.as_str()).collect::<Vec<_>>().join(", ");
+    let text = crate::ui::fit(&format!("  {}: {codes}", sk.len()), w.saturating_sub(8));
+    Some(Ln::new().s(" skipped", fg(T::MUTED)).s(text, fg(T::DIM)))
 }
 
 /// Book order: a day's legs sorted as the book lists them (the number `PNL RM n` takes), legs
@@ -138,7 +177,9 @@ pub fn draw(buf: &mut Buffer, a: Rect, app: &App, r: &Research) {
     let days = sessions(app);
     if days.is_empty() {
         let why = if d.rows.is_empty() { "no snapshots yet: the first is taken now, then daily after the US close" } else { "one snapshot so far: the first day shows after the next" };
-        crate::ui_rv::draw_lines(buf, a, &[Ln::new(), crate::ui_rv::dim(why)]);
+        let mut lines = vec![Ln::new(), crate::ui_rv::dim(why), Ln::new()];
+        lines.extend(skipped_lines(app, w, h.saturating_sub(4)));
+        crate::ui_rv::draw_lines(buf, a, &lines);
         return;
     }
     let n = days.len();
@@ -150,7 +191,7 @@ pub fn draw(buf: &mut Buffer, a: Rect, app: &App, r: &Research) {
     let axis = 7usize;
     let cw = if side { w.saturating_sub(axis + SIDE + 3) } else { w.saturating_sub(axis + 1) };
     let legs_shown = if side { order.len() } else { order.len().min(h.saturating_sub(12).clamp(1, 4)) };
-    let card_h = if side { 0 } else { 2 + legs_shown };
+    let card_h = if side { 0 } else { 2 + legs_shown + (!app.moomoo.skipped.is_empty()) as usize };
     let legend = h >= 20;
     let ch = h.saturating_sub(2 + 1 + legend as usize * 2 + card_h);
     if cw < 12 || ch < 4 {
@@ -397,6 +438,7 @@ fn card_lines(app: &App, d: &P::Data, days: &[Day], sel: usize, leg_i: usize, or
     worked(day, order, &at, &nums, qty, mult, s0, s1);
     let tot = day.tot;
     let qty_s = |q: f64| P::qty_text(q);
+    let synced = |i: usize| !d.sample && app.book.get(i).is_some_and(|g| g.src == P::Src::Moomoo);
     let leg_row = |o: &(Option<usize>, usize), cur: bool, num: bool| -> Ln {
         let l = &day.legs[o.1];
         let a = &l.4;
@@ -404,7 +446,7 @@ fn card_lines(app: &App, d: &P::Data, days: &[Day], sel: usize, leg_i: usize, or
         let s = |c: Color| st(Some(c), b, false);
         let mut ln = Ln::new();
         if num {
-            ln.push(o.0.map(|i| format!("{:>2} ", i + 1)).unwrap_or("   ".into()), s(T::DIM));
+            ln.push(o.0.map(|i| format!("{:>2} ", i + 1)).unwrap_or("   ".into()), s(if o.0.is_some_and(synced) { MOOMOO } else { T::DIM }));
         }
         ln.push(format!("{:>4} ", qty_s(l.1)), s(if l.1 > 0.0 { T::UP } else { T::DOWN }));
         ln.push(format!("{:<18}", l.0), s(T::TEXT));
@@ -481,7 +523,12 @@ fn card_lines(app: &App, d: &P::Data, days: &[Day], sel: usize, leg_i: usize, or
             out.push(Ln::new());
             out.push(Ln::new().s(format!("Σ {closed} days "), fg(T::MUTED)).s(cell(&money(sum), 8), crate::theme::mv(sum)));
         }
-        let _ = (app, d, cur, w);
+        let sk = skipped_lines(app, w, 8);
+        if !sk.is_empty() {
+            out.push(Ln::new());
+            out.extend(sk);
+        }
+        let _ = (d, cur);
         return (out, (first_row, 0));
     }
     // below the chart: one totals line, then the legs around the selected one
@@ -509,6 +556,7 @@ fn card_lines(app: &App, d: &P::Data, days: &[Day], sel: usize, leg_i: usize, or
         ln.append(leg_row(o, o.1 == leg_i, false));
         out.push(ln);
     }
+    out.extend(skipped_line(app, w));
     (out, (2, first))
 }
 

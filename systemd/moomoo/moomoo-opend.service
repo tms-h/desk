@@ -1,0 +1,31 @@
+[Unit]
+Description=moomoo OpenD gateway for desk (read-only position import; 127.0.0.1:11111 only)
+Documentation=https://openapi.moomoo.com/moomoo-api-doc/en/opend/opend-cmd.html
+Wants=network-online.target
+After=network-online.target
+# Needs one interactive login first (moomoo-opend-login), which also writes account.env.
+ConditionPathExists=%h/.config/moomoo-opend/account.env
+
+[Service]
+Type=simple
+EnvironmentFile=%h/.config/moomoo-opend/account.env
+WorkingDirectory=%h/.local/opt/moomoo-opend
+# -no_monitor=1: one process, supervised by systemd instead of OpenD's own watchdog.
+# -login_by_remember=1: reuse the login saved by your interactive first login; no password here.
+ExecStart=%h/.local/opt/moomoo-opend/OpenD -cfg_file=%h/.local/opt/moomoo-opend/OpenD.desk.xml -console=0 -no_monitor=1 -login_by_remember=1 -login_account=${MOOMOO_LOGIN_ACCOUNT}
+Restart=on-failure
+RestartSec=60
+Nice=10
+# hardening: OpenD needs its own folder (read), its state in ~/.com.moomoo.OpenD and the network
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=%h/.com.moomoo.OpenD
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+LockPersonality=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=default.target

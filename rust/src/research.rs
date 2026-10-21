@@ -397,6 +397,9 @@ impl App {
         self.completions.clear();
         self.focus_list();
         self.research_set(func, i);
+        if func == Func::Pnl {
+            self.moomoo_want(false);
+        }
     }
 
     /// Point the current research view (self.research, or a Launchpad panel swapped into it) at
@@ -617,6 +620,80 @@ impl App {
     pub fn pnl_reload(&mut self) {
         self.opt.fund.remove("PNL");
         self.opt.fund_inflight.remove("PNL");
+    }
+
+    /// Read the moomoo positions (PNL SYNC = `manual`, else at most once a minute when PNL opens).
+    /// Off the key path: the data thread does the TCP work with timeouts; `on_moomoo` merges.
+    pub fn moomoo_want(&mut self, manual: bool) {
+        use crate::moomoo::{AUTO_EVERY, Fail, configured_addr};
+        if self.demo {
+            if manual {
+                self.flash_msg("PNL SYNC: the demo never reads moomoo");
+            }
+            return;
+        }
+        let addr = match configured_addr() {
+            None => {
+                self.moomoo.off = true;
+                if manual {
+                    self.flash_msg("moomoo is off (moomoo = false in config.toml)");
+                }
+                return;
+            }
+            Some(Err(e)) => {
+                self.moomoo.off = false;
+                if manual {
+                    self.flash_msg(e.clone());
+                }
+                self.moomoo.last = Some(Err(Fail::Refused(e)));
+                return;
+            }
+            Some(Ok(a)) => a,
+        };
+        self.moomoo.off = false;
+        self.moomoo.manual |= manual;
+        if self.moomoo.inflight || (!manual && self.moomoo.asked.is_some_and(|t| t.elapsed() < AUTO_EVERY)) {
+            return;
+        }
+        if let Some(l) = &self.live
+            && l.tx.send(Req::Moomoo(addr)).is_ok()
+        {
+            self.moomoo.inflight = true;
+            self.moomoo.asked = Some(Instant::now());
+            if manual {
+                self.flash_msg("PNL SYNC: reading moomoo positions…");
+            }
+        }
+    }
+
+    /// A sync came back: synced legs replaced wholesale (manual legs untouched), the book saved
+    /// when it changed. A failed sync keeps the last synced legs and says why on the chip.
+    pub fn on_moomoo(&mut self, r: Result<crate::moomoo::Synced, crate::moomoo::Fail>) {
+        self.moomoo.inflight = false;
+        let manual = std::mem::take(&mut self.moomoo.manual);
+        let mut note = String::new();
+        if let Ok(s) = &r {
+            let (book, clash) = crate::moomoo::merge(&self.book, &s.legs);
+            let mut skipped = s.skipped.clone();
+            skipped.extend(clash);
+            self.moomoo.skipped = skipped;
+            self.moomoo.at = Some(Utc::now().timestamp());
+            if book != self.book {
+                self.book = book;
+                if let Err(e) = crate::pnl::save_book(&self.book) {
+                    note = format!("  (not saved: {e})");
+                }
+                self.pnl_reload();
+                if let Some(r) = self.research.as_mut().filter(|r| r.func == Func::Pnl) {
+                    r.pnl_day = None;
+                }
+            }
+        }
+        let msg = crate::moomoo::summary(&r, self.moomoo.skipped.len()) + &note;
+        self.moomoo.last = Some(r);
+        if manual || !note.is_empty() {
+            self.flash_msg(msg);
+        }
     }
 
     /// Ask the data thread for one research blob unless it is in flight.

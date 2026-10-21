@@ -24,6 +24,7 @@ mod resolve;
 mod rvdata;
 mod rvmath;
 mod pnl;
+mod moomoo;
 mod ui_pnl;
 mod store;
 mod ui_alrt;
@@ -110,7 +111,7 @@ fn main() -> anyhow::Result<()> {
     let demo_mode = args.iter().any(|a| a == "--demo");
     let perf_path = args.iter().position(|a| a == "--perf").and_then(|i| args.get(i + 1)).cloned();
     if args.iter().any(|a| a == "-h" || a == "--help") {
-        println!("desk-rs [--demo] [--perf FILE] | record\n  record   save today's IV snapshot for the watchlist (HIVG history) and the PNL book legs\n  --demo   fake data, no network\n  --perf   log first-frame and per-key frame times (µs)");
+        println!("desk-rs [--demo] [--perf FILE] | record | moomoo | fake-opend [PORT]\n  record   save today's IV snapshot for the watchlist (HIVG history) and the PNL book legs (after a moomoo sync)\n  moomoo   read your moomoo positions from OpenD once and print them (changes nothing)\n  fake-opend  a stand-in OpenD with a demo account, for trying PNL SYNC\n  --demo   fake data, no network\n  --perf   log first-frame and per-key frame times (µs)");
         return Ok(());
     }
     // rustls (websocket TLS) needs one crypto provider chosen up front
@@ -120,6 +121,14 @@ fn main() -> anyhow::Result<()> {
         // the daily IV recorder (systemd timer): same sqlite file and rows as `desk record` in Python
         default_sigpipe();
         std::process::exit(record::main()?);
+    }
+    if args.get(1).is_some_and(|a| a == "moomoo") {
+        default_sigpipe();
+        std::process::exit(moomoo::cli()?);
+    }
+    if args.get(1).is_some_and(|a| a == "fake-opend") {
+        let port = args.get(2).and_then(|p| p.parse().ok()).unwrap_or(11111);
+        return moomoo::fake::main(port);
     }
     if args.iter().any(|a| a == "--get" || a == "--probe" || a == "--resolve") {
         default_sigpipe();
