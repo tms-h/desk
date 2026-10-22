@@ -167,14 +167,14 @@ pub fn render_chart(
             let k_top = top - cell_bottom;
             if k_top <= 0 {
                 if Some(r) == ref_row {
-                    cell(buf, x, y, if c % 2 == 0 { "╌" } else { " " }, fg(T::DIM));
+                    cell(buf, x, y, if c % 2 == 0 { "╌" } else { " " }, fg(T::RULE));
                 } else if is_tick && c % 4 == 0 {
                     cell(buf, x, y, "·", fg(T::GRID));
                 }
             } else if cell_bottom + 8 <= bot {
                 if Some(r) == ref_row && c % 2 == 0 {
                     // the reference stays visible through the fill (an alert's level often sits under it)
-                    cell(buf, x, y, "╌", fg_bg(T::lerp(T::DIM, fill, 0.35), fill));
+                    cell(buf, x, y, "╌", fg_bg(T::lerp(T::RULE, fill, 0.35), fill));
                 } else {
                     cell(buf, x, y, " ", s_fill);
                 }
