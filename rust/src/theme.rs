@@ -11,12 +11,8 @@ pub const RAISED: Color = rgb(0x151922);
 pub const BORDER: Color = rgb(0x222833);
 pub const GRID: Color = rgb(0x2a313d);
 pub const TEXT: Color = rgb(0xd7dce4);
-/// Text tiers clear the 3:1 floor on every surface (BG, PANEL, RAISED, SELECT_BG, ITM_BG and the
-/// OMON spread wash) and aim for 4.5:1: TEXT 11.7–14, MUTED 6.2–7.5, DIM 4.4–5.3 (3.2 on the widest wash).
-pub const MUTED: Color = rgb(0x98a1b1);
-pub const DIM: Color = rgb(0x7d8697);
-/// Non-text line marks (the previous-close dash): stays quieter than any text tier.
-pub const RULE: Color = rgb(0x5a6372);
+pub const MUTED: Color = rgb(0x8a93a3);
+pub const DIM: Color = rgb(0x5a6372);
 pub const ACCENT: Color = rgb(0xf2a541);
 pub const ACCENT_BG: Color = rgb(0x2a2113);
 pub const UP: Color = rgb(0x3ecf8e);
@@ -37,12 +33,6 @@ pub fn lerp(a: Color, b: Color, t: f64) -> Color {
         }
         _ => a,
     }
-}
-
-/// A hue faded for secondary text (far strikes, the ECO "now" rule): 70% of the hue over PANEL,
-/// which keeps ACCENT, CALL and PUT at 4.4:1 or better on PANEL. Never fade text further than this.
-pub fn soft(c: Color) -> Color {
-    lerp(c, PANEL, 0.3)
 }
 
 /// Accent at 70% over the background: focused panel borders.

@@ -722,7 +722,7 @@ fn draw_eco(buf: &mut Buffer, r: Rect, rows: &[crate::eco::Row], min_impact: u8,
         }
         if !e.is_event() {
             let lab = format!(" {} ", e.phase);
-            let col = if e.phase == "now" { T::soft(T::ACCENT) } else { T::DIM };
+            let col = if e.phase == "now" { T::lerp(T::ACCENT, T::PANEL, 0.45) } else { T::DIM };
             let s = format!(" ───{lab}{}", "─".repeat(w.saturating_sub(wlen(&lab) + 5)));
             put(buf, r.x, y, &s, r.width, fg(col));
             y += 1;

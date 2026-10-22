@@ -454,8 +454,8 @@ fn fwd_table(r: &Research, pr: &Parity, w: usize, h: i64) -> Vec<Ln> {
         let mut t = Ln::new();
         let kcol = if (row.k - pr.s).abs() == min_gap { T::ACCENT } else { T::TEXT };
         t.push(rj(&crate::ui_opt::strike(row.k), kw - 1) + "  ", st(Some(kcol), Some(T::RAISED), true));
-        t.push(rj(&px(row.cm), mw) + " ", fg(if row.near { T::CALL } else { T::soft(T::CALL) }));
-        t.push(rj(&px(row.pm), mw) + "  ", fg(if row.near { T::PUT } else { T::soft(T::PUT) }));
+        t.push(rj(&px(row.cm), mw) + " ", fg(if row.near { T::CALL } else { lerp(T::CALL, T::PANEL, 0.5) }));
+        t.push(rj(&px(row.pm), mw) + "  ", fg(if row.near { T::PUT } else { lerp(T::PUT, T::PANEL, 0.5) }));
         let mut cells = vec![" "; plot_w];
         let mut styles = vec![st(None, bg, false); plot_w];
         let (a, b, m) = (col(row.lo), col(row.hi), col(row.mid));
