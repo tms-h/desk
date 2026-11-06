@@ -302,6 +302,54 @@ impl App {
         self.find_yahoo(&p.ysym).or_else(|| self.find(&p.ticker))
     }
 
+    /// AUD per one unit of `ccy` for the Portfolio panel, from the hidden FX lines (AUDUSD=X is
+    /// USD per AUD, as on the finance page); None until the FX line is quoted.
+    pub fn port_fx(&self, ccy: &str) -> Option<f64> {
+        if ccy == "AUD" {
+            return Some(1.0);
+        }
+        let (_, sym) = crate::app_live::PORT_FX.iter().find(|(c, _)| *c == ccy)?;
+        let s = &self.all[self.find_yahoo(sym)?];
+        (s.has_quote && s.last > 0.0).then(|| 1.0 / s.last)
+    }
+
+    /// The panel's money unit: the one currency every row shares (no conversion), else AUD.
+    /// (symbol, units of it per one unit of `ccy`).
+    pub fn port_unit(&self) -> (&'static str, Option<String>) {
+        let one = self.portfolio.first().map(|p| p.ccy.clone()).filter(|c| self.portfolio.iter().all(|p| &p.ccy == c));
+        let sym = match one.as_deref() {
+            Some("USD") => "US$",
+            Some("HKD") => "HK$",
+            _ => "A$",
+        };
+        (sym, one)
+    }
+
+    /// A row's rate into the panel unit (1 when every row shares one currency).
+    pub fn port_rate(&self, ccy: &str) -> Option<f64> {
+        if self.port_unit().1.is_some() { Some(1.0) } else { self.port_fx(ccy) }
+    }
+
+    /// Rows largest first by value in the panel unit (as the finance page orders them); rows
+    /// without a price or FX yet go last. The cursor stays on the same holding.
+    pub fn sort_portfolio(&mut self) {
+        let keep = self.portfolio.get(self.pl.cursor).map(|p| p.ysym.clone());
+        let val: Vec<f64> = (0..self.portfolio.len())
+            .map(|i| {
+                let p = &self.portfolio[i];
+                let px = self.port_sec(i).map(|si| &self.all[si]).filter(|s| s.has_quote).map_or(p.avg, |s| s.last);
+                self.port_rate(&p.ccy).map_or(f64::NEG_INFINITY, |f| p.qty * px * f)
+            })
+            .collect();
+        let mut idx: Vec<usize> = (0..self.portfolio.len()).collect();
+        idx.sort_by(|&a, &b| val[b].total_cmp(&val[a]));
+        let old = std::mem::take(&mut self.portfolio);
+        self.portfolio = idx.into_iter().map(|i| old[i].clone()).collect();
+        if let Some(y) = keep {
+            self.pl.cursor = self.portfolio.iter().position(|p| p.ysym == y).unwrap_or(0);
+        }
+    }
+
     pub fn sec(&self) -> &Security {
         &self.all[self.sel]
     }

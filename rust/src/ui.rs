@@ -623,9 +623,14 @@ fn draw_watchlist(buf: &mut Buffer, r: Rect, app: &mut App) {
 
 fn draw_portfolio(buf: &mut Buffer, r: Rect, app: &mut App) {
     let w = r.width as usize;
+    // one unit per column: AVG and LAST carry their own currency mark (US$ 673.97, HK$ 31.00);
+    // P&L is in the panel unit, the same as TOTAL (A$ at the finance page's Yahoo FX, or the one
+    // currency every row shares), so the rows add up to the total
+    let (unit, _) = app.port_unit();
+    let pl_head = format!("{unit} P&L");
     let mut cols: Vec<(&str, usize, bool)> =
-        vec![("TICKER", 6, true), ("CCY", 4, false), ("QTY", 6, false), ("AVG", 9, false), ("LAST", 9, false), ("P&L", 9, false), ("%", 8, false)];
-    for drop in ["CCY", "AVG", "QTY", "LAST"] {
+        vec![("TICKER", 6, true), ("QTY", 6, false), ("AVG", 11, false), ("LAST", 11, false), ("P&L", 9, false), ("%", 8, false)];
+    for drop in ["AVG", "QTY", "LAST"] {
         if cols.iter().map(|c| c.1).sum::<usize>() < w {
             break;
         }
@@ -639,42 +644,32 @@ fn draw_portfolio(buf: &mut Buffer, r: Rect, app: &mut App) {
         }
     }
     let just = |s: &str, cw: usize, l: bool| if l { ljust(s, cw) } else { rjust(s, cw) };
-    let hdr: String = std::iter::once(" ".to_string()).chain(cols.iter().map(|(n, cw, l)| just(n, *cw, *l))).collect();
+    let hdr: String = std::iter::once(" ".to_string()).chain(cols.iter().map(|(n, cw, l)| just(if *n == "P&L" { &pl_head } else { n }, *cw, *l))).collect();
     put(buf, r.x, r.y, &hdr, r.width, fg(T::DIM));
-    // AUD per unit of a row's currency, from the hidden FX lines (AUDUSD=X is USD per AUD)
-    let fx = |ccy: &str| -> Option<f64> {
-        if ccy == "AUD" {
-            return Some(1.0);
-        }
-        let (_, sym) = crate::app_live::PORT_FX.iter().find(|(c, _)| *c == ccy)?;
-        let s = &app.all[app.find_yahoo(sym)?];
-        (s.has_quote && s.last > 0.0).then(|| 1.0 / s.last)
+    let cur = |ccy: &str| match ccy {
+        "USD" => "US$",
+        "AUD" => "A$",
+        "HKD" => "HK$",
+        _ => "",
     };
-    // TOTAL in AUD (or in the one currency every row shares); None while an FX quote is missing
-    let one = app.portfolio.first().map(|p| p.ccy.clone()).filter(|c| app.portfolio.iter().all(|p| &p.ccy == c));
-    let tot_sym = match one.as_deref() {
-        Some("USD") => "US$",
-        Some("HKD") => "HK$",
-        _ => "A$",
-    };
-    let fx = |ccy: &str| if one.is_some() { Some(1.0) } else { fx(ccy) };
     let (mut tot_cost, mut tot_val) = (Some(0.0), Some(0.0));
+    // (security, qty, avg, P&L in the panel unit (None until FX is quoted), %, row, currency mark)
     let mut rows = vec![];
     for (pi, p) in app.portfolio.iter().enumerate() {
         let Some(si) = app.port_sec(pi) else { continue };
         let s = &app.all[si];
         let cost = p.qty * p.avg;
         let val = p.qty * if s.has_quote { s.last } else { p.avg };
-        let f = fx(&p.ccy);
+        let f = app.port_rate(&p.ccy);
         tot_cost = tot_cost.zip(f).map(|(t, f)| t + cost * f);
         tot_val = tot_val.zip(f).map(|(t, f)| t + val * f);
-        rows.push((si, p.qty, p.avg, val - cost, (val / cost - 1.0) * 100.0, pi));
+        rows.push((si, p.qty, p.avg, f.map(|f| (val - cost) * f), (val / cost - 1.0) * 100.0, pi, cur(&p.ccy)));
     }
     let visible = r.height.saturating_sub(3) as usize;
     let focused = app.focus == Focus::Port;
     let win = app.pl.window(rows.len(), visible);
     for (k, i) in win.enumerate() {
-        let (si, qty, avg, pnl, pp, pi) = rows[i];
+        let (si, qty, avg, pnl, pp, pi, mark) = rows[i];
         let s = &app.all[si];
         let sel = si == app.sel;
         let y = r.y + 1 + k as u16;
@@ -687,11 +682,13 @@ fn draw_portfolio(buf: &mut Buffer, r: Rect, app: &mut App) {
             let (v, st) = match *n {
                 "TICKER" => (s.ticker.clone(), fgb(if sel { T::ACCENT } else { T::TEXT })),
                 "LAST" | "P&L" | "%" if !s.has_quote => ("—".into(), fg(T::DIM)),
-                "CCY" => (app.portfolio[pi].ccy.clone(), fg(T::DIM)),
                 "QTY" => (num(qty, if qty.fract().abs() > 1e-9 { 2 } else { 0 }, true), fg(T::MUTED)),
-                "AVG" => (num(avg, 2, true), fg(T::MUTED)),
-                "LAST" => (num(s.last, 2, true), fg(T::TEXT)),
-                "P&L" => (signed(pnl, 0), mv(pnl)),
+                "AVG" => (format!("{mark}{}", num(avg, 2, true)), fg(T::MUTED)),
+                "LAST" => (format!("{mark}{}", num(s.last, 2, true)), fg(T::TEXT)),
+                "P&L" => match pnl {
+                    Some(v) => (signed(v, 0), mv(v)),
+                    None => ("—".into(), fg(T::DIM)),
+                },
                 _ => (pct(pp), mv(pp)),
             };
             ln.push(just(&v, *cw, *l), st);
@@ -708,7 +705,7 @@ fn draw_portfolio(buf: &mut Buffer, r: Rect, app: &mut App) {
     {
         let (pnl, pp) = (tot_val - tot_cost, (tot_val / tot_cost - 1.0) * 100.0);
         let right = Ln::new()
-            .s(format!("{tot_sym}{}  ", fmt_big(tot_val)), fgb(T::TEXT))
+            .s(format!("{unit}{}  ", fmt_big(tot_val)), fgb(T::TEXT))
             .s(signed(pnl, 0), mvb(pnl))
             .s(rjust(&pct(pp), 8), mvb(pp));
         put(buf, r.x, y + 1, " TOTAL", r.width, fgb(T::MUTED));

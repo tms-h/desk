@@ -190,6 +190,7 @@ impl App {
         let keep = self.portfolio.get(self.pl.cursor).map(|p| p.ysym.clone());
         self.portfolio = rows;
         self.pl.cursor = keep.and_then(|y| self.portfolio.iter().position(|p| p.ysym == y)).unwrap_or(0);
+        self.sort_portfolio();
         if added {
             if let Some(l) = self.live.as_mut() {
                 l.quotes_inflight = false; // the new lines need quotes now, not in a minute
@@ -572,6 +573,7 @@ impl App {
                     Err(e) => l.quote_err = e,
                 }
                 self.expr_quotes();
+                self.sort_portfolio();
                 if !self.alerts.is_empty() {
                     self.check_alerts();
                 }
