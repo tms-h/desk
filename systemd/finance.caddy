@@ -1,0 +1,4 @@
+# desk finance page: http://finance.localhost/ → desk-rs serve --port 8050 (systemd/desk-finance.service)
+http://finance.localhost {
+	reverse_proxy 127.0.0.1:8050
+}

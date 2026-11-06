@@ -253,7 +253,7 @@ impl App {
             List::Port if i < self.portfolio.len() => {
                 self.focus = Focus::Port;
                 self.pl.cursor = i;
-                if let Some(s) = self.find(&self.portfolio[i].ticker.clone()) {
+                if let Some(s) = self.port_sec(i) {
                     self.load_security(s);
                 }
             }

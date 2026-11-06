@@ -52,8 +52,9 @@ Press `?` in the app to see every key and command.
 
 ## moomoo positions (read-only)
 
-`PNL` can fill the book from your moomoo account. desk reads your positions from **OpenD**, moomoo's own gateway program, running on this machine. desk can't trade: its client only has the four read-only messages (connect, keep-alive, list accounts, list positions). No unlock, order, modify or cancel message exists in desk, and a test fails if any other message is ever sent. desk never sees your password: you type it into OpenD yourself.
+`PNL` can fill the book from your moomoo account. desk reads your positions from **OpenD**, moomoo's own gateway program, running on this machine. desk can't trade: its client only has five read-only messages (connect, keep-alive, list accounts, list positions, read funds). No unlock, order, modify or cancel message exists in desk, and a test fails if any other message is ever sent. desk never sees your password: you type it into OpenD yourself.
 
+- **One source of holdings:** the dashboard Portfolio panel, `PNL` and the finance page all read the moomoo account. The panel shows every holding (ASX and HK too) with moomoo's cost price and an A$ total, and its title chip says `moomoo 11:52am`. When moomoo is off, offline or not logged in, the panel and the finance page fall back to config.toml `[[portfolio]]` and say `sample: moomoo offline`.
 - **When it syncs:** when PNL opens (at most once a minute), on `PNL SYNC`, and in `desk record` before the daily snapshot. `desk-rs moomoo` prints what a sync would give and changes nothing.
 - **What goes in the book:** US stocks and options from real accounts. Simulated accounts are never read. Synced legs are saved in `[[book]]` with `source = "moomoo"`, and each sync replaces all of them. Legs you added with `PNL ADD` are never touched. `PNL ADD` and `PNL RM` refuse to change a synced leg; change the position in moomoo instead.
 - **Skipped:** anything desk can't price from Yahoo is listed under *skipped* in the PNL card, with the reason. That covers HK, ASX, futures, mini or adjusted options (not 100 shares) and a contract you already hold as a manual leg. Nothing is dropped silently.
@@ -69,3 +70,22 @@ Press `?` in the app to see every key and command.
 5. Check with `desk-rs moomoo`, or open `PNL`.
 
 To try the screen without an account, run `desk-rs fake-opend 21111` (a stand-in OpenD with a demo account) and put `moomoo = "127.0.0.1:21111"` in a throwaway config. `./tmux_moomoo.sh` does this in a temporary HOME.
+
+## Finance page (finance.localhost)
+
+`desk-rs serve` runs a small local web page on `127.0.0.1:8050` with your moomoo portfolio and the risk numbers a quant would ask for. It uses the same read-only OpenD client as `PNL` (plus the read-only funds message, for cash) and prices every holding from Yahoo, ASX (`.AX`) and HK (`.HK`) included.
+
+- **Money:** everything is in AUD. USD and HKD convert at Yahoo's `AUDUSD=X` and `AUDHKD=X`, shown in the header.
+- **On the page:** value, day and since-cost P&L, cash; each holding's weight against its share of risk; allocation by market, currency and sector or fund type; replayed value against SPY and the ASX 200 with drawdown; the daily return histogram with VaR and ES; a correlation heatmap. Hover any number for how it was worked out.
+- **What history means:** risk stats replay today's holdings over the last 252 trading days of prices, in AUD. Vol, Sharpe, Sortino, drawdown, VaR and ES use daily returns. Beta, correlation and risk shares use weekly returns, because ASX and HK close before New York opens. The real account value is saved once a day (iv.sqlite table `nav`) so a real curve can build up.
+- **moomoo offline:** the page says so, with the reason, and keeps showing the last good sync dimmed (or the config.toml `[[portfolio]]` list, labelled SAMPLE, if it never synced).
+- **Sample:** `http://127.0.0.1:8050/?demo=1` (or `desk-rs serve --demo`) shows a made-up book on synthetic prices, labelled SAMPLE.
+
+![finance page, sample book](shots/finance-sample-1280.png)
+
+Run it as a user service and give it a name through Caddy:
+
+```sh
+cp systemd/desk-finance.service ~/.config/systemd/user/ && systemctl --user enable --now desk-finance
+pkexec sh -c 'cp systemd/finance.caddy /etc/caddy/conf.d/ && systemctl reload caddy'
+```

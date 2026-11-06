@@ -207,6 +207,9 @@ pub struct App {
     pub book: Vec<crate::pnl::BookLeg>,
     /// PNL: the moomoo sync's state (chip, skipped positions).
     pub moomoo: crate::moomoo::State,
+    /// Portfolio panel: where the rows came from (chip text, true = the real moomoo account).
+    /// None in demo mode and before the first holdings read lands.
+    pub port_src: Option<(String, bool)>,
 }
 
 impl App {
@@ -288,7 +291,15 @@ impl App {
             eco_next_build: Instant::now(),
             book: if demo { vec![] } else { crate::pnl::load_book() },
             moomoo: Default::default(),
+            port_src: None,
         }
+    }
+
+    /// The security a Portfolio row is priced from (by Yahoo symbol first, so BHP.AX never
+    /// resolves to a US "BHP").
+    pub fn port_sec(&self, i: usize) -> Option<usize> {
+        let p = self.portfolio.get(i)?;
+        self.find_yahoo(&p.ysym).or_else(|| self.find(&p.ticker))
     }
 
     pub fn sec(&self) -> &Security {
@@ -381,8 +392,7 @@ impl App {
         if let Some(p) = self.idx.iter().position(|&w| w == i) {
             self.strip_cursor = p;
         }
-        let t = self.all[i].ticker.clone();
-        if let Some(p) = self.portfolio.iter().position(|p| p.ticker == t) {
+        if let Some(p) = (0..self.portfolio.len()).find(|&k| self.port_sec(k) == Some(i)) {
             self.pl.cursor = p;
         }
         if self.live.is_some() {
@@ -563,7 +573,7 @@ impl App {
                 if dir != 0 {
                     let n = self.portfolio.len();
                     self.pl.cursor = (self.pl.cursor as i32 + dir).clamp(0, n as i32 - 1) as usize;
-                    if let Some(i) = self.find(&self.portfolio[self.pl.cursor].ticker.clone()) {
+                    if let Some(i) = self.port_sec(self.pl.cursor) {
                         self.load_security(i);
                     }
                     return;

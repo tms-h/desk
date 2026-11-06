@@ -305,8 +305,18 @@ pub struct NewsItem {
 #[derive(Clone, Debug)]
 pub struct Position {
     pub ticker: String,
+    /// The Yahoo symbol the row is priced from (0005.HK), so a display code never picks the wrong line.
+    pub ysym: String,
     pub qty: f64,
+    /// Average cost per share, in `ccy`.
     pub avg: f64,
+    pub ccy: String,
+}
+
+impl Position {
+    pub fn from_holding(h: &crate::holdings::Holding) -> Position {
+        Position { ticker: h.code.clone(), ysym: h.ysym.clone(), qty: h.qty, avg: h.cost.unwrap_or(h.broker_px), ccy: h.ccy.to_string() }
+    }
 }
 
 #[derive(Clone, Debug)]

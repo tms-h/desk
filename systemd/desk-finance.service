@@ -1,0 +1,16 @@
+[Unit]
+Description=desk: finance page on 127.0.0.1:8050 (http://finance.localhost via Caddy); moomoo holdings read-only
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/desk-rs serve --port 8050
+Restart=on-failure
+RestartSec=10
+Nice=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=default.target

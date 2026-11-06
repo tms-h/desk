@@ -365,7 +365,12 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         draw_watchlist(buf, inner, app);
     }
     if let Some(r) = a.port {
-        let t = tab_title(app, View::Port, "PORTFOLIO");
+        let mut t = tab_title(app, View::Port, "PORTFOLIO");
+        if let Some((chip, real)) = &app.port_src {
+            // where the rows came from: the real account, or the config sample (and why)
+            t.push("  ", fg(T::DIM));
+            t.push(chip.as_str(), if *real { fg(T::MUTED) } else { fgb(T::ACCENT) });
+        }
         let inner = panel(buf, r, &t, "", app.focus == Focus::Port);
         draw_portfolio(buf, inner, app);
     }
@@ -619,8 +624,8 @@ fn draw_watchlist(buf: &mut Buffer, r: Rect, app: &mut App) {
 fn draw_portfolio(buf: &mut Buffer, r: Rect, app: &mut App) {
     let w = r.width as usize;
     let mut cols: Vec<(&str, usize, bool)> =
-        vec![("TICKER", 6, true), ("QTY", 5, false), ("AVG", 9, false), ("LAST", 9, false), ("P&L", 9, false), ("%", 8, false)];
-    for drop in ["AVG", "QTY", "LAST"] {
+        vec![("TICKER", 6, true), ("CCY", 4, false), ("QTY", 6, false), ("AVG", 9, false), ("LAST", 9, false), ("P&L", 9, false), ("%", 8, false)];
+    for drop in ["CCY", "AVG", "QTY", "LAST"] {
         if cols.iter().map(|c| c.1).sum::<usize>() < w {
             break;
         }
@@ -636,15 +641,33 @@ fn draw_portfolio(buf: &mut Buffer, r: Rect, app: &mut App) {
     let just = |s: &str, cw: usize, l: bool| if l { ljust(s, cw) } else { rjust(s, cw) };
     let hdr: String = std::iter::once(" ".to_string()).chain(cols.iter().map(|(n, cw, l)| just(n, *cw, *l))).collect();
     put(buf, r.x, r.y, &hdr, r.width, fg(T::DIM));
-    let (mut tot_cost, mut tot_val) = (0.0, 0.0);
+    // AUD per unit of a row's currency, from the hidden FX lines (AUDUSD=X is USD per AUD)
+    let fx = |ccy: &str| -> Option<f64> {
+        if ccy == "AUD" {
+            return Some(1.0);
+        }
+        let (_, sym) = crate::app_live::PORT_FX.iter().find(|(c, _)| *c == ccy)?;
+        let s = &app.all[app.find_yahoo(sym)?];
+        (s.has_quote && s.last > 0.0).then(|| 1.0 / s.last)
+    };
+    // TOTAL in AUD (or in the one currency every row shares); None while an FX quote is missing
+    let one = app.portfolio.first().map(|p| p.ccy.clone()).filter(|c| app.portfolio.iter().all(|p| &p.ccy == c));
+    let tot_sym = match one.as_deref() {
+        Some("USD") => "US$",
+        Some("HKD") => "HK$",
+        _ => "A$",
+    };
+    let fx = |ccy: &str| if one.is_some() { Some(1.0) } else { fx(ccy) };
+    let (mut tot_cost, mut tot_val) = (Some(0.0), Some(0.0));
     let mut rows = vec![];
     for (pi, p) in app.portfolio.iter().enumerate() {
-        let Some(si) = app.find(&p.ticker) else { continue };
+        let Some(si) = app.port_sec(pi) else { continue };
         let s = &app.all[si];
         let cost = p.qty * p.avg;
         let val = p.qty * if s.has_quote { s.last } else { p.avg };
-        tot_cost += cost;
-        tot_val += val;
+        let f = fx(&p.ccy);
+        tot_cost = tot_cost.zip(f).map(|(t, f)| t + cost * f);
+        tot_val = tot_val.zip(f).map(|(t, f)| t + val * f);
         rows.push((si, p.qty, p.avg, val - cost, (val / cost - 1.0) * 100.0, pi));
     }
     let visible = r.height.saturating_sub(3) as usize;
@@ -664,7 +687,8 @@ fn draw_portfolio(buf: &mut Buffer, r: Rect, app: &mut App) {
             let (v, st) = match *n {
                 "TICKER" => (s.ticker.clone(), fgb(if sel { T::ACCENT } else { T::TEXT })),
                 "LAST" | "P&L" | "%" if !s.has_quote => ("—".into(), fg(T::DIM)),
-                "QTY" => (num(qty, 0, true), fg(T::MUTED)),
+                "CCY" => (app.portfolio[pi].ccy.clone(), fg(T::DIM)),
+                "QTY" => (num(qty, if qty.fract().abs() > 1e-9 { 2 } else { 0 }, true), fg(T::MUTED)),
                 "AVG" => (num(avg, 2, true), fg(T::MUTED)),
                 "LAST" => (num(s.last, 2, true), fg(T::TEXT)),
                 "P&L" => (signed(pnl, 0), mv(pnl)),
@@ -678,10 +702,13 @@ fn draw_portfolio(buf: &mut Buffer, r: Rect, app: &mut App) {
     if y < r.bottom() {
         put(buf, r.x, y, &format!(" {}", "─".repeat(w.saturating_sub(2))), r.width, fg(T::GRID));
     }
-    if y + 1 < r.bottom() && tot_cost > 0.0 {
+    if y + 1 < r.bottom()
+        && let (Some(tot_cost), Some(tot_val)) = (tot_cost, tot_val)
+        && tot_cost > 0.0
+    {
         let (pnl, pp) = (tot_val - tot_cost, (tot_val / tot_cost - 1.0) * 100.0);
         let right = Ln::new()
-            .s(format!("{}  ", fmt_big(tot_val)), fgb(T::TEXT))
+            .s(format!("{tot_sym}{}  ", fmt_big(tot_val)), fgb(T::TEXT))
             .s(signed(pnl, 0), mvb(pnl))
             .s(rjust(&pct(pp), 8), mvb(pp));
         put(buf, r.x, y + 1, " TOTAL", r.width, fgb(T::MUTED));

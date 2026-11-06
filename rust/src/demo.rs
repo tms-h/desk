@@ -348,7 +348,7 @@ pub fn top_stories() -> Vec<NewsItem> {
 pub fn portfolio() -> Vec<Position> {
     [("NVDA", 120.0, 142.10), ("MSFT", 40.0, 421.55), ("TSLA", 25.0, 480.20), ("AVGO", 60.0, 288.40), ("JPM", 80.0, 251.75)]
         .iter()
-        .map(|&(t, q, a)| Position { ticker: t.into(), qty: q, avg: a })
+        .map(|&(t, q, a)| Position { ticker: t.into(), ysym: t.into(), qty: q, avg: a, ccy: "USD".into() })
         .collect()
 }
 

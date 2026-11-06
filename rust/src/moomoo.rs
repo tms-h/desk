@@ -1,8 +1,8 @@
 //! moomoo: read-only import of the account's positions into the PNL book, from the local OpenD
 //! gateway (moomoo's own program, logged in by the trader; default 127.0.0.1:11111).
 //!
-//! Read-only by construction: [`Proto`] lists the only four messages this client can build or send
-//! (InitConnect, KeepAlive, GetAccList, GetPositionList). There is no unlock, order, modify or cancel
+//! Read-only by construction: [`Proto`] lists the only five messages this client can build or send
+//! (InitConnect, KeepAlive, GetAccList, GetPositionList, GetFunds; all reads). There is no unlock, order, modify or cancel
 //! message anywhere in desk, and [`Session::call`] takes a `Proto`, not a number. Passwords never
 //! pass through desk: the login is done in OpenD itself.
 //!
@@ -30,16 +30,19 @@ pub enum Proto {
     KeepAlive,
     GetAccList,
     GetPositionList,
+    /// Trd_GetFunds: cash and total assets (read-only; used by `desk-rs serve`).
+    GetFunds,
 }
 
 impl Proto {
-    pub const ALL: [Proto; 4] = [Proto::InitConnect, Proto::KeepAlive, Proto::GetAccList, Proto::GetPositionList];
+    pub const ALL: [Proto; 5] = [Proto::InitConnect, Proto::KeepAlive, Proto::GetAccList, Proto::GetPositionList, Proto::GetFunds];
     pub const fn id(self) -> u32 {
         match self {
             Proto::InitConnect => 1001,
             Proto::KeepAlive => 1004,
             Proto::GetAccList => 2001,
             Proto::GetPositionList => 2102,
+            Proto::GetFunds => 2101,
         }
     }
     pub fn from_id(id: u32) -> Option<Proto> {
@@ -331,6 +334,58 @@ pub fn position_list_req(acc_id: u64, market: i64) -> Vec<u8> {
     request(&c)
 }
 
+/// Trd_GetFunds for one account and market, in `currency` (universal accounts need one).
+pub fn funds_req(acc_id: u64, market: i64, currency: i64) -> Vec<u8> {
+    let mut h = W::default();
+    h.int(1, ENV_REAL).uint(2, acc_id).int(3, market);
+    let mut c = W::default();
+    c.msg(1, &h).bool(2, true).int(3, currency);
+    request(&c)
+}
+
+pub const CCY_HKD: i64 = 1;
+pub const CCY_USD: i64 = 2;
+pub const CCY_AUD: i64 = 6;
+
+pub fn ccy_name(c: i64) -> &'static str {
+    match c {
+        1 => "HKD",
+        2 => "USD",
+        3 => "CNH",
+        4 => "JPY",
+        5 => "SGD",
+        6 => "AUD",
+        7 => "CAD",
+        8 => "MYR",
+        _ => "?",
+    }
+}
+
+/// An account's funds as OpenD reports them, in `currency`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Funds {
+    pub total: f64,
+    pub cash: f64,
+    pub market_val: f64,
+    pub currency: i64,
+    /// Cash held per currency (cashInfoList), when OpenD gives it.
+    pub cash_by_ccy: Vec<(i64, f64)>,
+}
+
+pub fn parse_funds(s2c: &[u8]) -> Result<Funds, String> {
+    let fs = fields(s2c)?;
+    let f = fields(get(&fs, 2).ok_or("no funds in reply")?.bytes())?;
+    let d = |n: u32| get(&f, n).map_or(0.0, |v| v.double());
+    let mut cash_by_ccy = vec![];
+    for (_, v) in f.iter().filter(|x| x.0 == 15) {
+        let c = fields(v.bytes())?;
+        if let (Some(ccy), Some(cash)) = (get(&c, 1).map(|v| v.int()), get(&c, 2).map(|v| v.double())) {
+            cash_by_ccy.push((ccy, cash));
+        }
+    }
+    Ok(Funds { total: d(2), cash: d(3), market_val: d(4), currency: get(&f, 8).map_or(0, |v| v.int()), cash_by_ccy })
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct InitInfo {
     pub server_ver: i64,
@@ -384,6 +439,10 @@ pub struct Pos {
     pub val: f64,
     pub sec_market: Option<i64>,
     pub trd_market: Option<i64>,
+    /// Today's P&L on this position (td_plVal), in the position's currency.
+    pub td_pl: Option<f64>,
+    /// Currency (Trd_Common.Currency: 1 HKD, 2 USD, 6 AUD…).
+    pub currency: Option<i64>,
 }
 
 impl Pos {
@@ -415,6 +474,8 @@ pub fn parse_positions(s2c: &[u8]) -> Result<Vec<Pos>, String> {
                 val: d(9).unwrap_or(0.0),
                 sec_market: get(&p, 12).map(|v| v.int()),
                 trd_market: get(&p, 31).map(|v| v.int()),
+                td_pl: d(21),
+                currency: get(&p, 30).map(|v| v.int()),
             })
         })
         .collect()
@@ -624,14 +685,21 @@ impl Session {
     }
 }
 
-/// Read every real account's positions and turn them into book legs and skips.
-pub fn sync(addr: SocketAddr) -> Result<Synced, Fail> {
+/// Every real, active account's positions (with the market each was listed under), and, when
+/// `funds` is set, each account's funds. Simulated accounts are never read.
+struct Raw {
+    accounts: usize,
+    positions: Vec<(i64, Pos)>,
+    funds: Vec<Funds>,
+    notes: Vec<String>,
+}
+
+fn read_accounts(addr: SocketAddr, want_funds: bool) -> Result<Raw, Fail> {
     let t0 = Instant::now();
     let mut s = Session::connect(addr)?;
     let accs = parse_accs(&s.call(Proto::GetAccList, &acc_list_req())?).map_err(Fail::Refused)?;
-    let mut out = Synced::default();
+    let mut out = Raw { accounts: 0, positions: vec![], funds: vec![], notes: vec![] };
     let mut seen = std::collections::HashSet::new();
-    let mut positions: Vec<(i64, Pos)> = vec![];
     for a in accs.iter().filter(|a| a.env == ENV_REAL && a.status != ACC_DISABLED) {
         out.accounts += 1;
         for &m in &a.markets {
@@ -647,21 +715,69 @@ pub fn sync(addr: SocketAddr) -> Result<Synced, Fail> {
                         if p.id != 0 && !seen.insert(p.id) {
                             continue;
                         }
-                        positions.push((m, p));
+                        out.positions.push((m, p));
                     }
                 }
                 Err(Fail::Refused(e)) => out.notes.push(format!("account …{} {}: {e}", a.id % 10000, market_name(m))),
                 Err(e) => return Err(e),
             }
         }
+        if want_funds && let Some(&m) = a.markets.first() {
+            // one funds read per account (a universal account's funds cover all its markets), in AUD
+            // when OpenD allows it, else in USD
+            let mut got = None;
+            for ccy in [CCY_AUD, CCY_USD] {
+                match s.call(Proto::GetFunds, &funds_req(a.id, m, ccy)) {
+                    Ok(b) => {
+                        let mut f = parse_funds(&b).map_err(Fail::Refused)?;
+                        if f.currency == 0 {
+                            f.currency = ccy;
+                        }
+                        got = Some(f);
+                        break;
+                    }
+                    Err(Fail::Refused(e)) => out.notes.push(format!("account …{} funds in {}: {e}", a.id % 10000, ccy_name(ccy))),
+                    Err(e) => return Err(e),
+                }
+            }
+            out.funds.extend(got);
+        }
     }
     if out.accounts == 0 {
         return Err(Fail::Refused("no real accounts (only simulated ones)".into()));
     }
-    let (legs, skipped) = map_positions(&positions);
-    out.legs = legs;
-    out.skipped = skipped;
     Ok(out)
+}
+
+/// Read every real account's positions and turn them into book legs and skips. Same position read
+/// as the dashboard and the finance page ([`read`]); only the mapping differs.
+pub fn sync(addr: SocketAddr) -> Result<Synced, Fail> {
+    let acc = read(addr, false)?;
+    let (legs, skipped) = map_positions(&acc.positions);
+    Ok(Synced { accounts: acc.accounts, legs, skipped, notes: acc.notes })
+}
+
+/// Every position in every market (not only US) of every real account, and, with funds, each
+/// account's funds. The one position read behind PNL's sync, the dashboard Portfolio panel
+/// ([`crate::holdings::load`]) and `desk-rs serve`.
+#[derive(Clone, Debug, Default)]
+pub struct Account {
+    pub accounts: usize,
+    /// (market it was listed under, position); zero-quantity rows (closed today) dropped.
+    pub positions: Vec<(i64, Pos)>,
+    pub funds: Vec<Funds>,
+    pub notes: Vec<String>,
+}
+
+pub fn read(addr: SocketAddr, funds: bool) -> Result<Account, Fail> {
+    let mut raw = read_accounts(addr, funds)?;
+    raw.positions.retain(|(_, p)| p.qty.abs() > 1e-12);
+    Ok(Account { accounts: raw.accounts, positions: raw.positions, funds: raw.funds, notes: raw.notes })
+}
+
+/// Positions and funds (`desk-rs serve`).
+pub fn account(addr: SocketAddr) -> Result<Account, Fail> {
+    read(addr, true)
 }
 
 /// US stocks and options → legs (same contract summed); the rest → skips with the reason. A zero
@@ -772,7 +888,7 @@ pub fn summary(r: &Result<Synced, Fail>, skipped: usize) -> String {
 // ================================================================ a fake OpenD (tests, tmux check)
 
 pub mod fake {
-    //! A stand-in OpenD that answers the four read-only messages from the documented fields, and
+    //! A stand-in OpenD that answers the five read-only messages from the documented fields, and
     //! records every proto id it is sent (so a test can prove nothing else ever is).
     use super::*;
     use std::net::TcpListener;
@@ -791,7 +907,7 @@ pub mod fake {
     }
 
     pub fn pos(id: u64, code: &str, name: &str, qty: f64, short: bool, market: i64) -> Pos {
-        Pos { id, side: short as i64, code: code.into(), name: name.into(), qty, price: 1.0, cost: Some(1.0), val: qty, sec_market: None, trd_market: Some(market) }
+        Pos { id, side: short as i64, code: code.into(), name: name.into(), qty, price: 1.0, cost: Some(1.0), val: qty, sec_market: None, trd_market: Some(market), td_pl: None, currency: None }
     }
 
     /// The demo account: two real accounts (US options + stock, ASX and HK holdings), a simulated
@@ -902,6 +1018,26 @@ pub mod fake {
                 }
                 resp(0, "", Some(&s))
             }
+            Some(Proto::GetFunds) => {
+                let f = fields(&c2s).unwrap_or_default();
+                let h = get(&f, 1).map(|v| fields(v.bytes()).unwrap_or_default()).unwrap_or_default();
+                let (env, acc) = (get(&h, 1).map_or(-1, |v| v.int()), get(&h, 2).map_or(0, |v| v.uint()));
+                let ccy = get(&f, 3).map_or(0, |v| v.int());
+                if !sc.accounts.iter().any(|a| a.0 == env && a.1 == acc) {
+                    return resp(-1, "account does not match", None);
+                }
+                if ccy != CCY_AUD {
+                    return resp(-1, "demo funds are in AUD", None);
+                }
+                let mut fu = W::default();
+                fu.double(1, 0.0).double(2, 25_000.0).double(3, 4_000.0).double(4, 21_000.0).double(5, 0.0).double(6, 0.0).double(7, 4_000.0).int(8, CCY_AUD);
+                fu.msg(15, W::default().int(1, CCY_AUD).double(2, 2_500.0));
+                fu.msg(15, W::default().int(1, CCY_USD).double(2, 1_000.0));
+                let mut s = W::default();
+                s.msg(1, W::default().int(1, env).uint(2, acc).int(3, 2));
+                s.msg(2, &fu);
+                resp(0, "", Some(&s))
+            }
             None => resp(-1, "unsupported", None),
         }
     }
@@ -992,11 +1128,12 @@ mod tests {
     // ---------------------------------------------------------------- read-only
 
     #[test]
-    fn only_the_four_read_only_protos_exist() {
+    fn only_the_five_read_only_protos_exist() {
         let ids: Vec<u32> = Proto::ALL.iter().map(|p| p.id()).collect();
-        assert_eq!(ids, vec![1001, 1004, 2001, 2102]);
+        // 2101 = Trd_GetFunds (read-only: cash and total assets, for `desk-rs serve`)
+        assert_eq!(ids, vec![1001, 1004, 2001, 2102, 2101]);
         // 1111 unlock, 2005 unlock trade, 2202 place order, 2205 modify/cancel, 2237 cancel all…
-        for id in [1111, 2005, 2202, 2205, 2237, 2008, 2101, 2111, 2201, 2211, 2221, 2222, 2223, 2225, 2226] {
+        for id in [1111, 2005, 2202, 2205, 2237, 2008, 2111, 2201, 2211, 2221, 2222, 2223, 2225, 2226] {
             assert_eq!(Proto::from_id(id), None, "{id} must not be sendable");
         }
     }
@@ -1005,11 +1142,15 @@ mod tests {
     fn a_full_sync_sends_only_read_only_proto_ids() {
         let (a, log) = fake(fake::demo());
         let r = sync(a).unwrap();
+        let acc = account(a).unwrap();
         let mut s = Session::connect(a).unwrap();
         s.keep_alive().unwrap();
         let sent = log.lock().unwrap().clone();
-        assert!(sent.contains(&1001) && sent.contains(&1004) && sent.contains(&2001) && sent.contains(&2102), "{sent:?}");
-        let allowed = [1001u32, 1004, 2001, 2102];
+        assert!(sent.contains(&1001) && sent.contains(&1004) && sent.contains(&2001) && sent.contains(&2102) && sent.contains(&2101), "{sent:?}");
+        assert_eq!(acc.funds.len(), 3, "one funds read per real account");
+        assert_eq!(acc.funds[0].currency, CCY_AUD);
+        assert_eq!(acc.funds[0].cash_by_ccy, vec![(CCY_AUD, 2_500.0), (CCY_USD, 1_000.0)]);
+        let allowed = [1001u32, 1004, 2001, 2102, 2101];
         let other: Vec<u32> = sent.iter().copied().filter(|id| !allowed.contains(id)).collect();
         assert!(other.is_empty(), "sent proto ids outside the read-only set: {other:?}");
         assert_eq!(r.accounts, 3);

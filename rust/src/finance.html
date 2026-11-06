@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>desk finance</title>
+<style>
+:root{--bg:#0a0a0b;--panel:#121214;--line:#232327;--text:#e8e6e1;--muted:#a19f99;--dim:#77756f;--accent:#ffb000;--up:#3fb950;--down:#f0524a;--blue:#5aa9e6;--tip:#1b1b1f}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:12px/1.35 ui-monospace,"JetBrains Mono","SF Mono",Menlo,Consolas,monospace}
+body{height:100vh;display:flex;flex-direction:column;overflow:hidden}
+.num{font-variant-numeric:tabular-nums}
+header{display:flex;gap:14px;align-items:center;padding:6px 12px;border-bottom:1px solid var(--line);white-space:nowrap;overflow:hidden}
+header .brand{color:var(--accent);font-weight:700;letter-spacing:.08em}
+.chip{display:inline-flex;align-items:center;gap:6px;color:var(--muted)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--up)}
+.dot.bad{background:var(--down)}
+.sample{color:#0a0a0b;background:var(--accent);padding:1px 6px;font-weight:700}
+#call{padding:6px 12px;font-size:14px;border-bottom:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:clip}
+#call b{color:var(--accent)}
+#kpis{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));border-bottom:1px solid var(--line)}
+.kpi{padding:6px 10px;border-right:1px solid var(--line);cursor:help;min-width:0}
+.kpi .l{color:var(--dim);font-size:11px;white-space:nowrap;overflow:hidden}
+.kpi .v{font-size:16px;font-weight:600;white-space:nowrap}
+.kpi .s{color:var(--muted);font-size:11px;white-space:nowrap;overflow:hidden}
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(0,.9fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr)}
+section{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:6px 10px;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+section h2{margin:0 0 4px;font-size:11px;font-weight:600;color:var(--muted);letter-spacing:.06em;display:flex;justify-content:space-between;gap:8px;white-space:nowrap}
+section h2 span{color:var(--dim);font-weight:400;letter-spacing:0;overflow:hidden}
+#hold{grid-row:1 / span 2}
+.tbl{overflow:auto;flex:1;min-height:0}
+table{width:100%;border-collapse:collapse}
+th{position:sticky;top:0;background:var(--bg);color:var(--dim);font-weight:400;text-align:right;padding:2px 4px;font-size:11px;cursor:help;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+td{padding:2px 4px;text-align:right;white-space:nowrap;border-top:1px solid #18181b}
+tr.h:hover td{background:#1a1a1e}
+td.code{color:var(--text);font-weight:600}
+td.code small{color:var(--dim);font-weight:400;margin-left:4px}
+.bars{position:relative;width:100%;min-width:70px;height:12px}
+.bars i{position:absolute;left:0;height:6px;background:var(--accent)}
+.bars i.r{top:6px;background:var(--blue)}
+.bars i.w{top:0}
+svg{display:block;width:100%;flex:1;min-height:0}
+.legend{display:flex;gap:12px;color:var(--muted);font-size:11px;flex-wrap:wrap}
+.legend i{display:inline-block;width:10px;height:3px;vertical-align:middle;margin-right:4px}
+.alloc{display:flex;flex-direction:column;gap:6px;flex:1;min-height:0;overflow:auto}
+.arow .t{color:var(--dim);font-size:11px;margin-bottom:2px}
+.stack{display:flex;height:16px;width:100%;gap:1px}
+.stack div{height:100%;min-width:2px;cursor:help;overflow:hidden;color:#0a0a0b;font-size:10px;line-height:16px;padding-left:3px;white-space:nowrap}
+footer{padding:4px 12px;color:var(--dim);font-size:11px;white-space:nowrap;overflow:hidden}
+#tip{position:fixed;z-index:9;pointer-events:none;background:var(--tip);border:1px solid #3a3a40;padding:6px 8px;max-width:360px;color:var(--text);display:none;font-size:12px}
+#tip .k{color:var(--accent);font-weight:600}
+#tip .w{color:var(--muted);margin-top:3px}
+#tip div{margin-top:1px}
+#off{display:none;padding:10px 12px;border-bottom:1px solid var(--line);background:#1d0f0e;color:var(--text);font-size:14px}
+#off b{color:var(--down)}
+body.stale main,body.stale #kpis,body.stale #call{opacity:.45}
+#empty{display:none;flex:1;align-items:center;justify-content:center;flex-direction:column;gap:8px;color:var(--muted)}
+#empty .big{font-size:28px;color:var(--down);font-weight:700}
+.pos{color:var(--up)}.neg{color:var(--down)}
+@media (max-width:1100px){
+  body{height:auto;overflow:auto}
+  #call{white-space:normal}
+  #kpis{grid-template-columns:repeat(7,minmax(0,1fr))}
+  .kpi{border-bottom:1px solid var(--line)}
+  main{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto 320px 320px}
+  #hold{grid-row:auto;grid-column:1 / span 2}
+  footer{white-space:normal}
+}
+@media (max-width:700px){
+  body{height:auto;overflow:auto}
+  header{flex-wrap:wrap;white-space:normal;gap:6px 12px}
+  #call{white-space:normal;font-size:13px}
+  #kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .kpi{border-bottom:1px solid var(--line)}
+  main{display:block}
+  section{border-right:0;height:auto}
+  #hold .tbl{max-height:none}
+  svg{height:200px;flex:none}
+  #corr svg{height:auto}
+  .hide-s{display:none}
+  footer{white-space:normal}
+}
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">DESK FINANCE</span>
+  <span id="sample" class="sample" style="display:none">SAMPLE BOOK</span>
+  <span class="chip" id="src" data-k="src"><span class="dot"></span><span>loading…</span></span>
+  <span class="chip num" id="fx" data-k="fx"></span>
+  <span class="chip" data-k="delay">Yahoo prices, US ~15 min delayed</span>
+</header>
+<div id="off"></div>
+<div id="call"></div>
+<div id="kpis"></div>
+<div id="empty"><div class="big">moomoo offline</div><div id="emptywhy"></div></div>
+<main id="main">
+  <section id="hold"><h2>HOLDINGS <span id="holdsub"></span></h2><div class="tbl"><table class="num"><thead><tr>
+    <th data-k="h_code">TICKER</th><th data-k="h_bars">WEIGHT / RISK</th><th data-k="h_value">A$ VALUE</th><th data-k="h_day">DAY</th><th data-k="h_pl">SINCE COST</th><th data-k="h_vol" class="hide-s">VOL</th><th data-k="h_beta" class="hide-s">β SPY</th>
+  </tr></thead><tbody id="rows"></tbody></table></div></section>
+  <section id="curve"><h2>REPLAYED VALUE <span id="curvesub"></span></h2><div class="legend" id="curveleg"></div><svg id="curvesvg"></svg></section>
+  <section id="alloc"><h2>ALLOCATION <span>% of A$ value</span></h2><div class="alloc" id="allocs"></div></section>
+  <section id="dist"><h2>DAILY RETURNS <span id="distsub"></span></h2><div class="legend" id="distleg"></div><svg id="distsvg"></svg></section>
+  <section id="corr"><h2>CORRELATION <span>weekly AUD returns</span></h2><svg id="corrsvg"></svg></section>
+</main>
+<footer id="foot"></footer>
+<div id="tip"></div>
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const SQ=Math.sqrt(252);
+let D=null;
+// ---------------------------------------------------------------- formatting (one formatter for every signed number)
+function z(x,d){const s=Math.abs(x).toFixed(d);return Number(s)===0?(0).toFixed(d):s}
+function money(x,d=0){if(x==null||!isFinite(x))return"·";const s=Number(z(x,d)).toLocaleString("en-AU",{minimumFractionDigits:d,maximumFractionDigits:d});return(x<0&&Number(z(x,d))!==0?"−":"")+s}
+function smoney(x,d=0){if(x==null||!isFinite(x))return"·";const m=money(x,d);return Number(z(x,d))===0?m:(x>0?"+"+m:m)}
+function pct(x,d=1){if(x==null||!isFinite(x))return"·";const v=z(x*100,d);return Number(v)===0?(0).toFixed(d)+"%":(x<0?"−":"")+v+"%"}
+function spct(x,d=1){if(x==null||!isFinite(x))return"·";const p=pct(x,d);return Number(z(x*100,d))===0?p:(x>0?"+"+p:p)}
+function n(x,d=2){if(x==null||!isFinite(x))return"·";const v=z(x,d);return Number(v)===0?(0).toFixed(d):(x<0?"−":"")+v}
+function cls(x){return x>0?"pos":x<0?"neg":""}
+function date(s){if(!s)return"·";const d=new Date(s+"T00:00:00");return d.toLocaleDateString("en-AU",{day:"numeric",month:"short",year:"numeric"})}
+function tint(x,scale){// green/red heat for a move, scale = the move that reaches full tint
+  if(x==null||!isFinite(x))return"";const a=Math.min(1,Math.abs(x)/scale)*.45;return`background:rgba(${x>0?"63,185,80":"240,82,74"},${a.toFixed(3)})`}
+// ---------------------------------------------------------------- explanations: definition + a worked line with the live numbers
+const S=()=>D.stats||{};
+const EX={
+  src:()=>[["Source","Holdings and cash from moomoo OpenD (read-only)"],D.ok?["","Synced "+(D.synced||"·")+", refreshed every minute"]:["",D.reason||""]],
+  fx:()=>[["FX","AUD per unit, Yahoo AUDUSD=X and AUDHKD=X now"],["","USD "+n(D.fx.USD,4)+" = 1 / AUDUSD"],["","Used for values, P&L and every AUD return"]],
+  delay:()=>[["Prices","Yahoo quotes: US about 15 min delayed, ASX and HK about 20"],["","moomoo's own price is used only when Yahoo has none"]],
+  nav:()=>[["Value","Σ qty × last × FX + cash"],["",`A$${money(D.invested)} holdings + A$${money(D.cash)} cash = A$${money(D.nav)}`],D.broker_total!=null?["",`moomoo's own total A$${money(D.broker_total)} (gap A$${money(D.nav-D.broker_total)}, FX and price timing)`]:null],
+  day:()=>[["Day P&L","Σ qty × (last − previous close) × FX, each market's own session"],["",`A$${smoney(D.day)} on A$${money(D.nav-D.day)} = ${spct(D.day_pct,2)}`]],
+  pl:()=>[["Since cost","Σ qty × (last − moomoo avg cost) × today's FX"],["",`A$${smoney(D.pl)} on cost A$${money(D.cost)} = ${spct(D.pl_pct,2)}`],["","FX at purchase is not known, so FX gains are not split out"]],
+  cash:()=>[["Cash","moomoo cash per currency, converted at the FX above"],["",D.cash_by_ccy.map(c=>c.ccy==="AUD"?`${money(c.amt,2)}`:`${c.ccy} ${money(c.amt,2)}×${n(D.fx[c.ccy],4)}`).join(" + ")+` = A$${money(D.cash)}`],["","Counted at 0 return in every history stat"]],
+  vol:()=>[["Volatility","Annualised sd of daily AUD returns, today's weights replayed"],["",`sd ${pct(S().sd_d,3)} × √252 = ${pct(S().vol)}`],["",`SPY ${pct(S().spy_vol)}, ASX 200 ${pct(S().asx_vol)} (both in AUD)`]],
+  beta:()=>[["Beta","cov(book, index) / var(index), weekly AUD returns"],["",`SPY ${n(S().cov_spy*1e4,3)} / ${n(S().var_spy*1e4,3)} (×10⁻⁴) = ${n(S().beta_spy)}`],["",`ASX 200 ${n(S().cov_asx*1e4,3)} / ${n(S().var_asx*1e4,3)} = ${n(S().beta_asx)}`],["",`correlation SPY ${n(S().corr_spy)}, ASX 200 ${n(S().corr_asx)}; weekly because ASX and HK close before New York opens`]],
+  sharpe:()=>[["Sharpe","(mean daily return × 252 − rf) / volatility"],["",`(${pct(S().mu_ann,2)} − ${pct(S().rf,2)}) / ${pct(S().vol,2)} = ${n(S().sharpe)}`],["","rf: "+S().rf_src]],
+  sortino:()=>[["Sortino","Like Sharpe, but only days below rf count as risk"],["",`(${pct(S().mu_ann,2)} − ${pct(S().rf,2)}) / downside ${pct(S().dd_d*SQ,2)} = ${n(S().sortino)}`],["","downside = √(mean of min(r − rf/252, 0)²) × √252"]],
+  mdd:()=>[["Max drawdown","Worst peak-to-trough fall of the replayed value"],["",`${date(S().mdd_peak)} → ${date(S().mdd_trough)} = −${pct(S().mdd)}`]],
+  var:()=>[["VaR 95% 1-day","Historical: the loss beaten on 95% of days"],["",`${ord(S().var_k)} worst of ${S().n} days = −${pct(S().var95,2)} × A$${money(D.nav)} = A$${money(S().var95*D.nav)}`]],
+  es:()=>[["Expected shortfall 95%","Mean loss on the days past VaR"],["",`mean of the ${S().var_k} worst days = −${pct(S().es95,2)} × A$${money(D.nav)} = A$${money(S().es95*D.nav)}`]],
+  effn:()=>[["Effective holdings","1 / Σ w² over holdings (weights sum to 1)"],["",`${D.holdings.length} holdings act like ${n(S().eff_n,1)} equal ones`],["",`by risk share: 1 / Σ share² = ${n(S().eff_n_risk,1)}`]],
+  div:()=>[["Diversification ratio","Σ wᵢσᵢ / σ_book: how much vol cancels"],["",`${pct(S().sum_wsd,3)} / ${pct(S().sd_d,3)} = ${n(S().div_ratio)}`],["","1 = no diversification"]],
+  h_code:()=>[["Ticker","moomoo code; market and currency beside it"]],
+  h_bars:()=>[["Weight / risk","amber = share of A$ value, blue = share of risk"],["","risk share = wᵢ (Σw)ᵢ / wᵀΣw on weekly AUD returns; sums to 100%"]],
+  h_value:()=>[["A$ value","qty × last × FX"]],
+  h_day:()=>[["Day","last vs previous close, local currency; tint = size of move"]],
+  h_pl:()=>[["Since cost","last vs moomoo average cost, local currency"]],
+  h_vol:()=>[["Vol","annualised sd of the holding's daily AUD returns"]],
+  h_beta:()=>[["β SPY","cov / var against SPY on weekly AUD returns"]],
+  basis:()=>[["Basis","Risk stats replay today's holdings and cash over past prices"],["",`daily: vol, Sharpe, Sortino, drawdown, VaR, ES (${S().n} days)`],["",`weekly: beta, correlation, risk shares (${S().weeks} weeks; ASX/HK close before New York)`],["","all returns in A$, so FX moves count as risk"]],
+  real:()=>[["Real account curve","desk saves the A$ value once a day while serve runs (iv.sqlite, table nav)"],["",`${(D.real||{}).n||0} days so far${(D.real||{}).from?" since "+date(D.real.from):""}`],["","not used for stats yet: too few days, and deposits are not split out"]],
+  notes:()=>[["Notes",(D.notes||[])[0]||""],...(D.notes||[]).slice(1,3).map(x=>["",x])],
+  curve:()=>[["Replayed value","Today's holdings and cash held over the window, AUD, start = 100"],["","Not the real account: deposits and trades are not in it"]],
+  dist:()=>[["Daily returns","Replayed book, AUD; bars = days per 0.25% bin"],["","red = days at or past VaR 95%"]],
+  corr:()=>[["Correlation","Pairwise, weekly AUD returns, holdings by weight"],["","amber = move together, blue = opposite"]],
+};
+function ord(k){return k+(k%10===1&&k!==11?"st":k%10===2&&k!==12?"nd":k%10===3&&k!==13?"rd":"th")}
+function rowTip(h){
+  const r=h.risk||{};const L=[[h.code,h.name+" · "+h.market+" · "+h.ccy]];
+  L.push(["",`${n(h.qty,4).replace(/\.?0+$/,"")} × ${n(h.last,2)} ${h.ccy}${h.ccy==="AUD"?"":" × "+n(h.fx,4)} = A$${money(h.value)} (${pct(h.weight)})`]);
+  L.push(["",`day ${spct(h.day_pct,2)} = A$${smoney(h.day)}; since cost ${h.cost!=null?n(h.cost,2)+" → "+spct(h.pl_pct)+" = A$"+smoney(h.pl):"·"}`]);
+  if(r.risk!=null)L.push(["",`risk ${pct(r.risk)} of book; vol ${pct(r.vol)}; β SPY ${n(r.beta_spy)}; corr to book ${n(r.corr_port)}`]);
+  else L.push(["","no daily history: left out of risk stats"]);
+  return L}
+// ---------------------------------------------------------------- tooltip (custom, clamped to the viewport)
+const tip=$("#tip");let tipFor=null;
+function showTip(lines,x,y){
+  tip.innerHTML=lines.filter(Boolean).slice(0,4).map((l,i)=>i===0?`<div><span class="k">${esc(l[0])}</span> ${esc(l[1])}</div>`:`<div class="w">${esc(l[1])}</div>`).join("");
+  tip.style.display="block";const r=tip.getBoundingClientRect();
+  let left=x+14,top=y+14;if(left+r.width>innerWidth-4)left=x-r.width-14;if(top+r.height>innerHeight-4)top=y-r.height-14;
+  tip.style.left=Math.max(4,left)+"px";tip.style.top=Math.max(4,top)+"px"}
+function esc(s){return String(s??"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]))}
+document.addEventListener("pointermove",e=>{
+  if(!D){tip.style.display="none";return}
+  const t=e.target.closest("[data-k],[data-row],[data-cell],[data-al]");
+  if(!t){tip.style.display="none";return}
+  let L=null;
+  if(t.dataset.row!=null)L=rowTip(D.holdings[+t.dataset.row]);
+  else if(t.dataset.cell!=null){const[i,j]=t.dataset.cell.split(",").map(Number);const c=D.corr;L=[[`${c.codes[i]} × ${c.codes[j]}`,n(c.m[i][j])],["",`${S().weeks} weekly AUD returns`]]}
+  else if(t.dataset.al!=null){L=JSON.parse(t.dataset.al)}
+  else if(EX[t.dataset.k]&&(D.ok||D.last_good||["src"].includes(t.dataset.k)))try{L=EX[t.dataset.k]()}catch(_){L=null}
+  if(L)showTip(L,e.clientX,e.clientY);else tip.style.display="none"});
+document.addEventListener("pointerleave",()=>tip.style.display="none");
+// ---------------------------------------------------------------- render
+function kpi(k,l,v,s,c){return`<div class="kpi" data-k="${k}"><div class="l">${l}</div><div class="v num ${c||""}">${v}</div><div class="s num">${s||"&nbsp;"}</div></div>`}
+function render(){
+  const s=S();
+  $("#sample").style.display=D.sample?"":"none";
+  $("#fx").innerHTML=`A$ · USD ${n(D.fx.USD,4)} · HKD ${n(D.fx.HKD,4)}`;
+  const top=[...D.holdings].filter(h=>h.risk).sort((a,b)=>b.risk.risk-a.risk.risk)[0];
+  $("#call").innerHTML=top?`<b>${esc(top.code)}</b> carries <b>${pct(top.risk.risk,0)}</b> of the risk on ${pct(top.weight,0)} of the value · ${D.holdings.length} holdings act like <b>${n(s.eff_n,1)}</b> · a bad day (VaR 95%) costs <b>A$${money(s.var95*D.nav)}</b>`:"not enough history for risk stats";
+  $("#kpis").innerHTML=[
+    kpi("nav","VALUE",money(D.nav),"A$ total"),
+    kpi("day","DAY",smoney(D.day),spct(D.day_pct,2),cls(D.day)),
+    kpi("pl","SINCE COST",smoney(D.pl),spct(D.pl_pct),cls(D.pl)),
+    kpi("cash","CASH",money(D.cash),pct(D.cash/D.nav)),
+    kpi("vol","VOL",pct(s.vol),"daily "+pct(s.sd_d,2)),
+    kpi("beta","β SPY",n(s.beta_spy),"ρ "+n(s.corr_spy)),
+    kpi("beta","β ASX 200",n(s.beta_asx),"ρ "+n(s.corr_asx)),
+    kpi("sharpe","SHARPE",n(s.sharpe),"rf "+pct(s.rf)),
+    kpi("sortino","SORTINO",n(s.sortino),"↓σ "+pct(s.dd_d*SQ)),
+    kpi("mdd","MAX DD","−"+pct(s.mdd),date(s.mdd_trough)),
+    kpi("var","VaR 95%","A$"+money(s.var95*D.nav),"−"+pct(s.var95,2),"neg"),
+    kpi("es","ES 95%","A$"+money(s.es95*D.nav),"−"+pct(s.es95,2),"neg"),
+    kpi("effn","EFF. N",n(s.eff_n,1),"of "+D.holdings.length),
+  ].join("");
+  // holdings
+  const maxw=Math.max(...D.holdings.map(h=>Math.max(h.weight||0,(h.risk||{}).risk||0)),.01);
+  $("#rows").innerHTML=D.holdings.map((h,i)=>{const r=h.risk||{};return`<tr class="h" data-row="${i}">
+    <td class="code">${esc(h.code)}<small>${h.market==="US"?"":h.market}</small></td>
+    <td><div class="bars"><i class="w" style="width:${(100*h.weight/maxw).toFixed(1)}%"></i>${r.risk!=null?`<i class="r" style="width:${(100*Math.max(0,r.risk)/maxw).toFixed(1)}%"></i>`:""}</div></td>
+    <td>${money(h.value)}</td>
+    <td class="${cls(h.day_pct)}" style="${tint(h.day_pct,.04)}">${spct(h.day_pct)}</td>
+    <td class="${cls(h.pl_pct)}" style="${tint(h.pl_pct,.5)}">${spct(h.pl_pct,0)}</td>
+    <td class="hide-s">${pct(r.vol,0)}</td><td class="hide-s">${n(r.beta_spy)}</td></tr>`}).join("");
+  $("#holdsub").textContent=`${D.holdings.length} + cash, by value`;
+  drawCurve();drawDist();drawAlloc();drawCorr();
+  const real=D.real||{};
+  $("#foot").innerHTML=`<span data-k="basis">History = today's holdings replayed, ${date(s.from)} – ${date(s.to)}, ${s.n} days, A$</span> · <span data-k="basis">co-movement ${s.weeks} weeks</span> · <span data-k="real">real account curve ${real.n||0} day${real.n===1?"":"s"} saved</span>${D.notes&&D.notes.length?` · <span data-k="notes" class="neg">${D.notes.length} note${D.notes.length>1?"s":""}</span>`:""}`;
+}
+function svgSize(el){const r=el.getBoundingClientRect();return[Math.max(200,r.width),Math.max(120,r.height)]}
+function drawCurve(){
+  const s=S(),el=$("#curvesvg");if(!s.curve){el.innerHTML="";return}
+  const[W,H]=svgSize(el);el.setAttribute("viewBox",`0 0 ${W} ${H}`);
+  const lines=[["curve","var(--accent)","book"],["spy","var(--blue)","SPY in A$"],["asx","#9a8cff","ASX 200"]];
+  const all=lines.flatMap(l=>s[l[0]]);const lo=Math.min(...all),hi=Math.max(...all);
+  const ddH=H*.22,top=6,bot=H-ddH-16,N=s.curve.length;
+  const X=i=>34+(W-40)*i/(N-1),Y=v=>top+(bot-top)*(1-(v-lo)/(hi-lo||1));
+  let g="";
+  for(const t of ticks(lo,hi,4))g+=`<line x1="34" x2="${W}" y1="${Y(t)}" y2="${Y(t)}" stroke="#1e1e22"/><text x="30" y="${Y(t)+4}" fill="var(--dim)" font-size="10" text-anchor="end">${t}</text>`;
+  for(const[k,c] of lines.slice().reverse())g+=`<polyline fill="none" stroke="${c}" stroke-width="${k==="curve"?2:1.2}" points="${s[k].map((v,i)=>X(i).toFixed(1)+","+Y(v).toFixed(1)).join(" ")}"/>`;
+  // drawdown under the curve
+  let pk=-1,dd=s.curve.map(v=>{pk=Math.max(pk,v);return v/pk-1});const md=Math.min(...dd)||-.01;
+  const y0=H-ddH-4,YD=v=>y0+ddH*(v/md)*.9;
+  g+=`<path d="M${X(0)},${y0} ${dd.map((v,i)=>"L"+X(i).toFixed(1)+","+YD(v).toFixed(1)).join(" ")} L${X(N-1)},${y0}Z" fill="rgba(240,82,74,.35)" stroke="var(--down)" stroke-width="1"/>`;
+  g+=`<text x="30" y="${y0+10}" fill="var(--dim)" font-size="10" text-anchor="end">DD</text><text x="30" y="${YD(md)}" fill="var(--down)" font-size="10" text-anchor="end">${pct(md,0)}</text>`;
+  const months=[];s.dates.forEach((d,i)=>{if(i>0&&d.slice(5,7)!==s.dates[i-1].slice(5,7))months.push(i)});
+  months.filter((_,k)=>k%2===0).forEach(i=>g+=`<text x="${X(i)}" y="${H-2}" fill="var(--dim)" font-size="10" text-anchor="middle">${new Date(s.dates[i]).toLocaleDateString("en-AU",{month:"short"})}</text>`);
+  el.innerHTML=g;el.dataset.k="curve";
+  const last=k=>s[k][s[k].length-1]-100;
+  $("#curveleg").innerHTML=lines.map(([k,c,l])=>`<span><i style="background:${c}"></i>${l} ${spct(last(k)/100)}</span>`).join("");
+  $("#curvesub").textContent=`1y, A$, start = 100`;
+}
+function ticks(lo,hi,k){const step=niceStep((hi-lo)/k);const out=[];for(let t=Math.ceil(lo/step)*step;t<=hi;t+=step)out.push(+t.toFixed(6));return out}
+function niceStep(x){const p=Math.pow(10,Math.floor(Math.log10(x)));const f=x/p;return(f<1.5?1:f<3.5?2:f<7.5?5:10)*p}
+function drawDist(){
+  const s=S(),el=$("#distsvg");if(!s.rets){el.innerHTML="";return}
+  const[W,H]=svgSize(el);el.setAttribute("viewBox",`0 0 ${W} ${H}`);
+  const b=.0025,lo=Math.floor(Math.min(...s.rets)/b),hi=Math.ceil(Math.max(...s.rets)/b);
+  const cnt=new Array(hi-lo+1).fill(0);s.rets.forEach(r=>cnt[Math.min(hi-lo,Math.floor(r/b)-lo)]++);
+  const mx=Math.max(...cnt),bw=(W-10)/cnt.length,base=H-16;
+  let g="";cnt.forEach((c,i)=>{const x0=(lo+i)*b;const tail=x0+b<=-s.var95+1e-12;const h=(base-6)*c/mx;
+    g+=`<rect x="${(5+i*bw).toFixed(1)}" y="${(base-h).toFixed(1)}" width="${Math.max(1,bw-1).toFixed(1)}" height="${h.toFixed(1)}" fill="${tail?"var(--down)":x0>=0?"#3a6b44":"#6b3a37"}" data-al='${JSON.stringify([[pct(x0,2)+" to "+pct(x0+b,2),c+" day"+(c===1?"":"s")]])}'/>`});
+  const X=v=>5+(v/b-lo)*bw;
+  g+=`<line x1="${X(-s.var95)}" x2="${X(-s.var95)}" y1="4" y2="${base}" stroke="var(--down)" stroke-dasharray="3 2"/><text x="${X(-s.var95)+3}" y="12" fill="var(--down)" font-size="10">VaR −${pct(s.var95,2)}</text>`;
+  g+=`<line x1="${X(-s.es95)}" x2="${X(-s.es95)}" y1="18" y2="${base}" stroke="#ff8a80"/><text x="${X(-s.es95)+3}" y="26" fill="#ff8a80" font-size="10">ES −${pct(s.es95,2)}</text>`;
+  g+=`<line x1="${X(0)}" x2="${X(0)}" y1="4" y2="${base}" stroke="var(--dim)"/>`;
+  for(let v=Math.ceil(lo*b*100);v<=hi*b*100;v++)g+=`<text x="${X(v/100)}" y="${H-3}" fill="var(--dim)" font-size="10" text-anchor="middle">${v===0?"0":(v<0?"−":"+")+Math.abs(v)+"%"}</text>`;
+  el.innerHTML=g;el.dataset.k="dist";
+  $("#distsub").textContent=`${s.n} days, A$`;
+  $("#distleg").innerHTML=`<span data-k="var"><i style="background:var(--down)"></i>VaR A$${money(s.var95*D.nav)}</span><span data-k="es"><i style="background:#ff8a80"></i>ES A$${money(s.es95*D.nav)}</span><span data-k="div">div. ratio ${n(s.div_ratio)}</span>`;
+}
+const PAL=["#ffb000","#5aa9e6","#9a8cff","#3fb950","#e07b39","#c678dd","#56b6c2","#d19a66","#98c379","#e06c75","#7f848e"];
+function drawAlloc(){
+  const groups=[["MARKET",h=>({US:"US",ASX:"ASX",HK:"HK"}[h.market]||h.market)],["CURRENCY",h=>h.ccy],["SECTOR / FUND TYPE",h=>h.group.replace(/^ETF: /,"")]];
+  let out="";const AW=$("#allocs").clientWidth||300;
+  const fits=(txt,w)=>w*AW>txt.length*6.6+6;
+  for(const[t,f] of groups){const m=new Map();D.holdings.forEach(h=>m.set(f(h),(m.get(f(h))||0)+h.value));
+    if(t==="CURRENCY")D.cash_by_ccy.forEach(c=>m.set(c.ccy,(m.get(c.ccy)||0)+c.aud));else m.set("cash",(m.get("cash")||0)+D.cash);
+    const rows=[...m].filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]);
+    out+=`<div class="arow"><div class="t">${t}</div><div class="stack">${rows.map(([k,v],i)=>{const w=v/D.nav;return`<div style="flex:${w.toFixed(4)};background:${k==="cash"?"#55534e":PAL[i%PAL.length]}" data-al='${esc(JSON.stringify([[k,pct(w)],["","A$"+money(v)]]))}'>${fits(k+" "+pct(w,0),w)?esc(k)+" "+pct(w,0):fits(pct(w,0),w)?pct(w,0):""}</div>`}).join("")}</div></div>`}
+  // top holdings as their own row: concentration at a glance
+  out+=`<div class="arow"><div class="t">TOP 5 HOLDINGS ${pct(D.holdings.slice(0,5).reduce((a,h)=>a+h.weight,0),0)}</div><div class="stack">${D.holdings.map((h,i)=>`<div style="flex:${h.weight.toFixed(4)};background:${i<5?PAL[i]:"#2e2d2a"}" data-row="${i}">${fits(h.code+" "+pct(h.weight,0),h.weight)?esc(h.code)+" "+pct(h.weight,0):""}</div>`).join("")}<div style="flex:${(D.cash/D.nav).toFixed(4)};background:#55534e" data-al='${esc(JSON.stringify([["cash",pct(D.cash/D.nav)]]))}'></div></div></div>`;
+  $("#allocs").innerHTML=out;
+}
+function drawCorr(){
+  const c=D.corr,el=$("#corrsvg");if(!c){el.innerHTML="";return}
+  const k=c.codes.length;const[W,H0]=svgSize(el);const H=innerWidth<=700?W:H0;
+  const lab=40,cell=Math.max(6,Math.min((W-lab-4)/k,(H-lab-4)/k));
+  el.setAttribute("viewBox",`0 0 ${lab+cell*k+4} ${lab+cell*k+4}`);if(innerWidth<=700)el.style.height=(lab+cell*k+4)+"px";
+  let g="";
+  for(let i=0;i<k;i++){g+=`<text x="${lab-3}" y="${lab+cell*i+cell/2+3}" fill="var(--muted)" font-size="${Math.min(10,cell*.8)}" text-anchor="end">${esc(c.codes[i])}</text>`;
+    g+=`<text transform="translate(${lab+cell*i+cell/2+3},${lab-3}) rotate(-60)" fill="var(--muted)" font-size="${Math.min(10,cell*.8)}">${esc(c.codes[i])}</text>`;
+    for(let j=0;j<k;j++){const v=c.m[i][j];const a=Math.min(1,Math.abs(v||0));
+      const col=v>=0?`rgba(255,176,0,${(a*.95).toFixed(3)})`:`rgba(90,169,230,${(a*.95).toFixed(3)})`;
+      g+=`<rect x="${lab+cell*j}" y="${lab+cell*i}" width="${cell-1}" height="${cell-1}" fill="${i===j?"#2a2a2e":col}" data-cell="${i},${j}"/>`}}
+  el.innerHTML=g;
+}
+// ---------------------------------------------------------------- load
+async function load(){
+  let next=60000;
+  try{
+    const ac=new AbortController();const t=setTimeout(()=>ac.abort(),30000);
+    const q=location.search.includes("demo=1")?"?demo=1":"";
+    const r=await fetch("/api/portfolio"+q,{signal:ac.signal,cache:"no-store"});clearTimeout(t);
+    const v=await r.json();
+    if(v.ok){D=v;$("#sample").textContent="SAMPLE BOOK";document.body.classList.remove("stale");$("#off").style.display="none";$("#empty").style.display="none";$("#main").style.display="";
+      setSrc(true,D.sample?"sample book (no moomoo)":"moomoo "+(D.synced||""));render()}
+    else{next=10000;offline(v)}
+  }catch(e){next=10000;offline({state:"offline",reason:"desk server not answering ("+(e.name==="AbortError"?"timed out":e.message)+")",tried:new Date().toLocaleTimeString("en-AU")})}
+  setTimeout(load,next)}
+function offline(v){
+  const what=v.state==="refused"?"moomoo not logged in":v.state==="off"?"moomoo off":"moomoo offline";
+  setSrc(false,what);
+  if(v.last_good){D=Object.assign({},v.last_good,{reason:v.reason});document.body.classList.add("stale");render();
+    $("#off").style.display="block";$("#off").innerHTML=`<b>${what}</b> · ${esc(v.reason)} · showing the last good sync from ${esc(v.last_good.synced||"?")} · retrying every 10 s`}
+  else if(v.fallback&&v.fallback.holdings&&v.fallback.holdings.length){D=Object.assign({},v.fallback,{reason:v.reason});document.body.classList.remove("stale");$("#main").style.display="";$("#empty").style.display="none";render();
+    $("#sample").textContent="SAMPLE: config.toml portfolio";
+    $("#off").style.display="block";$("#off").innerHTML=`<b>${what}</b> · ${esc(v.reason)} · showing config.toml [[portfolio]], not your account · retrying every 10 s`}
+  else{D={ok:false,reason:v.reason};$("#main").style.display="none";$("#kpis").innerHTML="";$("#call").innerHTML="";$("#foot").textContent="";
+    $("#empty").style.display="flex";$("#empty .big").textContent=what;$("#emptywhy").innerHTML=`${esc(v.reason)}<br>tried ${esc(v.tried||"")} · retrying every 10 s · start OpenD: systemctl --user start moomoo-opend`}}
+function setSrc(ok,txt){$("#src").innerHTML=`<span class="dot ${ok?"":"bad"}"></span><span>${esc(txt)}</span>`}
+let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>{if(D&&D.stats)render()},120)});
+load();
+</script>
+</body>
+</html>

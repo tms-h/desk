@@ -32,7 +32,16 @@ pub struct Live {
     pub quotes_inflight: bool,
     pub cfg_portfolio: Vec<(String, f64, f64)>,
     pub cfg_source: String,
+    /// Next Portfolio holdings read (moomoo first, the config list as the fallback).
+    pub holdings_next: Instant,
+    pub holdings_inflight: bool,
 }
+
+/// How often the Portfolio panel re-reads the moomoo account.
+pub const HOLDINGS_EVERY: Duration = Duration::from_secs(300);
+
+/// Currency → the Yahoo line quoted as AUD per… inverse (AUDUSD=X = USD per AUD).
+pub const PORT_FX: [(&str, &str); 2] = [("USD", "AUDUSD=X"), ("HKD", "AUDHKD=X")];
 
 pub fn display_code(sym: &str) -> String {
     sym.split('.').next().unwrap_or(sym).to_uppercase()
@@ -101,12 +110,14 @@ impl App {
             all.push(s);
         }
         let idx: Vec<usize> = (n..all.len()).collect();
-        for (t, _, _) in &cfg.portfolio {
-            if !all.iter().any(|s| s.ticker == display_code(t)) {
-                all.push(equity(t));
+        // until the first holdings read lands (moomoo, else this same list), the config list shows
+        let portfolio: Vec<Position> = cfg.portfolio.iter().map(|(t, q, a)| Position::from_holding(&crate::holdings::holding_from_config(t, *q, *a))).collect();
+        // hidden FX lines: the panel's TOTAL converts USD and HKD rows to AUD
+        for y in portfolio.iter().map(|p| p.ysym.clone()).chain(PORT_FX.iter().map(|(_, s)| s.to_string())) {
+            if !all.iter().any(|s| s.yahoo.eq_ignore_ascii_case(&y)) {
+                all.push(equity(&y));
             }
         }
-        let portfolio = cfg.portfolio.iter().map(|(t, q, a)| Position { ticker: display_code(t), qty: *q, avg: *a }).collect();
         let now = Instant::now();
         let live = Live {
             tx,
@@ -131,9 +142,12 @@ impl App {
             quotes_inflight: false,
             cfg_portfolio: cfg.portfolio.clone(),
             cfg_source: cfg.source,
+            holdings_next: now,
+            holdings_inflight: false,
         };
         let mut app = App::base(w, h, all, watch, idx, false, portfolio, vec![]);
         app.live = Some(live);
+        app.want_holdings(Instant::now());
         app.refresh_quotes();
         app.want_news(MARKET, false);
         app.load_security(0);
@@ -144,6 +158,43 @@ impl App {
     fn send(&self, r: Req) {
         if let Some(l) = &self.live {
             let _ = l.tx.send(r);
+        }
+    }
+
+    /// Ask for the Portfolio holdings when due (startup, then every 5 minutes), off the UI thread.
+    pub fn want_holdings(&mut self, now: Instant) {
+        let Some(l) = self.live.as_mut() else { return };
+        if l.holdings_inflight || now < l.holdings_next {
+            return;
+        }
+        l.holdings_inflight = true;
+        l.holdings_next = now + HOLDINGS_EVERY;
+        let _ = l.tx.send(Req::Holdings(l.cfg_portfolio.clone()));
+    }
+
+    /// A holdings read landed: every holding that has a price line (options stay in PNL) replaces
+    /// the panel's rows; new Yahoo symbols join `all` and get quoted.
+    pub fn on_holdings(&mut self, src: crate::holdings::Source, hs: Vec<crate::holdings::Holding>) {
+        if let Some(l) = self.live.as_mut() {
+            l.holdings_inflight = false;
+        }
+        self.port_src = Some((src.chip(), src.is_moomoo()));
+        let rows: Vec<Position> = hs.iter().filter(|h| !h.option && h.qty.abs() > 1e-12).map(Position::from_holding).collect();
+        let mut added = false;
+        for p in &rows {
+            if self.find_yahoo(&p.ysym).is_none() {
+                self.all.push(equity(&p.ysym));
+                added = true;
+            }
+        }
+        let keep = self.portfolio.get(self.pl.cursor).map(|p| p.ysym.clone());
+        self.portfolio = rows;
+        self.pl.cursor = keep.and_then(|y| self.portfolio.iter().position(|p| p.ysym == y)).unwrap_or(0);
+        if added {
+            if let Some(l) = self.live.as_mut() {
+                l.quotes_inflight = false; // the new lines need quotes now, not in a minute
+            }
+            self.refresh_quotes();
         }
     }
 
@@ -291,6 +342,7 @@ impl App {
             self.eco_next_build = now + std::time::Duration::from_secs(60); // move the "now" line along
             self.eco_rebuild();
         }
+        self.want_holdings(now);
         if let Some(qs) = due {
             let l = self.live.as_mut().unwrap();
             l.search_due = None;
@@ -673,6 +725,7 @@ impl App {
                 self.eco_rebuild();
             }
             Resp::Moomoo(r) => self.on_moomoo(r),
+            Resp::Holdings(src, h) => self.on_holdings(src, h),
         }
         self.notes();
     }

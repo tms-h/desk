@@ -75,6 +75,8 @@ pub enum Req {
     Eco(bool),
     /// Read the moomoo positions from OpenD (read-only; runs on a blocking thread with timeouts).
     Moomoo(std::net::SocketAddr),
+    /// The Portfolio panel's holdings: moomoo first, this config list as the fallback.
+    Holdings(Vec<(String, f64, f64)>),
 }
 
 /// One options response: every listed expiry plus the chain for the requested one.
@@ -101,6 +103,7 @@ pub enum Resp {
     Iv30(String, Option<f64>),
     Eco(Option<Vec<Value>>, String),
     Moomoo(Result<crate::moomoo::Synced, crate::moomoo::Fail>),
+    Holdings(crate::holdings::Source, Vec<crate::holdings::Holding>),
 }
 
 /// Start the data runtime on its own thread. Returns the request sender.
@@ -157,6 +160,12 @@ async fn handle(y: &Yahoo, req: Req) -> Vec<Resp> {
         Req::Moomoo(addr) => {
             let r = tokio::task::spawn_blocking(move || crate::moomoo::sync(addr)).await;
             vec![Resp::Moomoo(r.unwrap_or_else(|e| Err(crate::moomoo::Fail::Refused(format!("sync crashed: {e}")))))]
+        }
+        Req::Holdings(cfg) => {
+            let fallback = cfg.clone();
+            let r = tokio::task::spawn_blocking(move || crate::holdings::load(&cfg)).await;
+            let (src, h) = r.unwrap_or_else(|e| crate::holdings::load_from(Some(Err(format!("holdings read crashed: {e}"))), &fallback));
+            vec![Resp::Holdings(src, h)]
         }
         Req::Quotes(syms) => {
             let q = y.quotes(&syms).await;

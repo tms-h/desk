@@ -10,7 +10,9 @@ mod demo;
 mod eco;
 mod explain;
 mod expr;
+mod finance;
 mod fund;
+mod holdings;
 mod live;
 mod market;
 mod lp;
@@ -111,7 +113,7 @@ fn main() -> anyhow::Result<()> {
     let demo_mode = args.iter().any(|a| a == "--demo");
     let perf_path = args.iter().position(|a| a == "--perf").and_then(|i| args.get(i + 1)).cloned();
     if args.iter().any(|a| a == "-h" || a == "--help") {
-        println!("desk-rs [--demo] [--perf FILE] | record | moomoo | fake-opend [PORT]\n  record   save today's IV snapshot for the watchlist (HIVG history) and the PNL book legs (after a moomoo sync)\n  moomoo   read your moomoo positions from OpenD once and print them (changes nothing)\n  fake-opend  a stand-in OpenD with a demo account, for trying PNL SYNC\n  --demo   fake data, no network\n  --perf   log first-frame and per-key frame times (µs)");
+        println!("desk-rs [--demo] [--perf FILE] | record | moomoo | serve [--port N] [--demo] | fake-opend [PORT]\n  record   save today's IV snapshot for the watchlist (HIVG history) and the PNL book legs (after a moomoo sync)\n  moomoo   read your moomoo positions from OpenD once and print them (changes nothing)\n  serve    the finance page on http://127.0.0.1:8050 (moomoo holdings, priced from Yahoo, quant stats)\n  fake-opend  a stand-in OpenD with a demo account, for trying PNL SYNC\n  --demo   fake data, no network\n  --perf   log first-frame and per-key frame times (µs)");
         return Ok(());
     }
     // rustls (websocket TLS) needs one crypto provider chosen up front
@@ -125,6 +127,10 @@ fn main() -> anyhow::Result<()> {
     if args.get(1).is_some_and(|a| a == "moomoo") {
         default_sigpipe();
         std::process::exit(moomoo::cli()?);
+    }
+    if args.get(1).is_some_and(|a| a == "serve") {
+        // http://127.0.0.1:8050: the finance page (finance.localhost through Caddy)
+        return finance::main(&args[2..]);
     }
     if args.get(1).is_some_and(|a| a == "fake-opend") {
         let port = args.get(2).and_then(|p| p.parse().ok()).unwrap_or(11111);
