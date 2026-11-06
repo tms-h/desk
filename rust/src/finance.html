@@ -18,7 +18,7 @@ header .brand{color:var(--accent);font-weight:700;letter-spacing:.08em}
 .sample{color:#0a0a0b;background:var(--accent);padding:1px 6px;font-weight:700}
 #call{padding:6px 12px;font-size:14px;border-bottom:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:clip}
 #call b{color:var(--accent)}
-#kpis{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));border-bottom:1px solid var(--line)}
+#kpis{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));border-bottom:1px solid var(--line)}
 .kpi{padding:6px 10px;border-right:1px solid var(--line);cursor:help;min-width:0}
 .kpi .l{color:var(--dim);font-size:11px;white-space:nowrap;overflow:hidden}
 .kpi .v{font-size:16px;font-weight:600;white-space:nowrap}
@@ -151,7 +151,8 @@ const EX={
   basis:()=>[["Basis","Risk stats replay today's holdings and cash over past prices"],["",`daily: vol, Sharpe, Sortino, drawdown, VaR, ES (${S().n} days)`],["",`weekly: beta, correlation, risk shares (${S().weeks} weeks; ASX/HK close before New York)`],["","all returns in A$, so FX moves count as risk"]],
   real:()=>[["Real account curve","desk saves the A$ value once a day while serve runs (iv.sqlite, table nav)"],["",`${(D.real||{}).n||0} days so far${(D.real||{}).from?" since "+date(D.real.from):""}`],["","not used for stats yet: too few days, and deposits are not split out"]],
   notes:()=>[["Notes",(D.notes||[])[0]||""],...(D.notes||[]).slice(1,3).map(x=>["",x])],
-  curve:()=>[["Replayed value","Today's holdings and cash held over the window, AUD, start = 100"],["","Not the real account: deposits and trades are not in it"]],
+  curve:()=>[["Replayed value","Today's holdings and cash held over the window, AUD, start = 100"],["",`${date(S().from)} close → now: each market's latest price at today's FX`],["",`AUDUSD ${n(S().usd.audusd_from,4)} → ${n(S().usd.audusd_to,4)} (${spct(S().usd.audusd_move)}) cuts every US$ line in A$`],["","Not the real account: deposits and trades are not in it"]],
+  usd:()=>[["Book in US$ vs A$","Same replay, priced in US$ instead of A$"],["",`US$ ${spct(S().usd.total_ret)} vs A$ ${spct(S().total_ret)} = FX drag ${n((S().total_ret-S().usd.total_ret)*100,1)} pts`],["",`AUD rose ${spct(S().usd.audusd_move)} vs USD (${n(S().usd.audusd_from,4)} → ${n(S().usd.audusd_to,4)})`],["",`Sharpe in US$ ${n(S().usd.sharpe)} vs A$ ${n(S().sharpe)} (rf ${pct(S().rf)}, US bill)`]],
   dist:()=>[["Daily returns","Replayed book, AUD; bars = days per 0.25% bin"],["","red = days at or past VaR 95%"]],
   corr:()=>[["Correlation","Pairwise, weekly AUD returns, holdings by weight"],["","amber = move together, blue = opposite"]],
 };
@@ -195,15 +196,16 @@ function render(){
     kpi("day","DAY",smoney(D.day),spct(D.day_pct,2),cls(D.day)),
     kpi("pl","SINCE COST",smoney(D.pl),spct(D.pl_pct),cls(D.pl)),
     kpi("cash","CASH",money(D.cash),pct(D.cash/D.nav)),
-    kpi("vol","VOL",pct(s.vol),"daily "+pct(s.sd_d,2)),
+    kpi("vol","VOL",pct(s.vol),"1d "+pct(s.sd_d,2)),
     kpi("beta","β SPY",n(s.beta_spy),"ρ "+n(s.corr_spy)),
     kpi("beta","β ASX 200",n(s.beta_asx),"ρ "+n(s.corr_asx)),
     kpi("sharpe","SHARPE",n(s.sharpe),"rf "+pct(s.rf)),
     kpi("sortino","SORTINO",n(s.sortino),"↓σ "+pct(s.dd_d*SQ)),
-    kpi("mdd","MAX DD","−"+pct(s.mdd),date(s.mdd_trough)),
+    kpi("mdd","MAX DD","−"+pct(s.mdd),date(s.mdd_trough).replace(/ 20(\d\d)$/," $1")),
     kpi("var","VaR 95%","A$"+money(s.var95*D.nav),"−"+pct(s.var95,2),"neg"),
     kpi("es","ES 95%","A$"+money(s.es95*D.nav),"−"+pct(s.es95,2),"neg"),
     kpi("effn","EFF. N",n(s.eff_n,1),"of "+D.holdings.length),
+    s.usd?kpi("usd","IN US$ (1Y)",spct(s.usd.total_ret),"A$ "+spct(s.total_ret),cls(s.usd.total_ret)):"",
   ].join("");
   // holdings
   const maxw=Math.max(...D.holdings.map(h=>Math.max(h.weight||0,(h.risk||{}).risk||0)),.01);
@@ -240,7 +242,7 @@ function drawCurve(){
   el.innerHTML=g;el.dataset.k="curve";
   const last=k=>s[k][s[k].length-1]-100;
   $("#curveleg").innerHTML=lines.map(([k,c,l])=>`<span><i style="background:${c}"></i>${l} ${spct(last(k)/100)}</span>`).join("");
-  $("#curvesub").textContent=`1y, A$, start = 100`;
+  $("#curvesub").textContent=`${date(s.from)} → now, A$, start = 100`;
 }
 function ticks(lo,hi,k){const step=niceStep((hi-lo)/k);const out=[];for(let t=Math.ceil(lo/step)*step;t<=hi;t+=step)out.push(+t.toFixed(6));return out}
 function niceStep(x){const p=Math.pow(10,Math.floor(Math.log10(x)));const f=x/p;return(f<1.5?1:f<3.5?2:f<7.5?5:10)*p}

@@ -318,6 +318,14 @@ pub fn build(book: &Book, mkt: &Mkt, real: &[(NaiveDate, f64)], sample: bool) ->
             v
         };
         let sum_ws: f64 = risky.iter().enumerate().map(|(i, _)| w[i] * sd(&r_h[i])).sum();
+        // the same book measured in US$: each A$ price × AUDUSD on the day (cash stays at 0 return
+        // in either unit); the gap to the A$ return is the FX effect of holding mostly US$ assets
+        let fx_us = &cols[n_h + 2];
+        let r_hu: Vec<Vec<f64>> = (0..n_h).map(|i| rets(&aud(&cols[i], risky[i].h.ccy).iter().zip(fx_us).map(|(p, f)| p * f).collect::<Vec<_>>())).collect();
+        let rpu: Vec<f64> = (0..t).map(|k| (0..n_h).map(|i| w[i] * r_hu[i][k]).sum()).collect();
+        let curve_u: f64 = rpu.iter().fold(1.0, |c, x| c * (1.0 + x));
+        let (sd_u, mu_u) = (sd(&rpu), mean(&rpu));
+        let fx_move = fx_us[fx_us.len() - 1] / fx_us[0] - 1.0;
         let ann_ret = curve.last().unwrap().powf(ANN / t as f64) - 1.0;
         stats = json!({
             "from": cal[0].to_string(), "to": cal.last().unwrap().to_string(), "n": t,
@@ -337,6 +345,7 @@ pub fn build(book: &Book, mkt: &Mkt, real: &[(NaiveDate, f64)], sample: bool) ->
             "eff_n": r4(effective_n(&w)), "eff_n_risk": r4(1.0 / rs.iter().map(|x| x * x).sum::<f64>()),
             "w_risky": r4(w.iter().sum()),
         });
+        stats["usd"] = json!({ "total_ret": r4(curve_u - 1.0), "mu_ann": r4(mu_u * ANN), "vol": r4(sd_u * ANN.sqrt()), "sharpe": r4((mu_u * ANN - mkt.rf) / (sd_u * ANN.sqrt())), "audusd_move": r4(fx_move), "audusd_from": r4(fx_us[0]), "audusd_to": r4(fx_us[fx_us.len() - 1]) });
         stats["dates"] = json!(cal.iter().map(|d| d.to_string()).collect::<Vec<_>>());
         stats["curve"] = json!(idx(&rp).into_iter().map(r4).collect::<Vec<_>>());
         stats["spy"] = json!(idx(&r_us).into_iter().map(r4).collect::<Vec<_>>());
